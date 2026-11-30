@@ -2266,6 +2266,14 @@ function lobbyHtml() {
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
   </div>`;
 }
+function questPickHtml(canFail) {
+  const ok = `<button type="button" class="qcard ok" data-a="quest" data-v="1" aria-label="任務成功"><img src="/img/q_success.webp?v=2" alt="任務成功" width="240" height="320" decoding="async"></button>`;
+  const fail = canFail
+    ? `<button type="button" class="qcard ng" data-a="quest" data-v="0" aria-label="任務失敗"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button>`
+    : `<button type="button" class="qcard ng locked" data-a="quest" data-v="0" aria-disabled="true" aria-label="任務失敗，不可選擇"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"><span class="qlock" aria-hidden="true"><b>不可按</b></span></button>`;
+  const note = canFail ? '' : '<div class="small muted center qpick-note">你只能出「成功」</div>';
+  return `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick">${ok}${fail}</div>${note}`;
+}
 function gameHtml() {
   const g = S.game; const me = g.me; const meId = S.meId;
   const need = g.teamSizes[g.round]; const isLeader = g.leaderId === meId; const isLady = g.ladyId === meId;
@@ -2304,7 +2312,7 @@ function gameHtml() {
     const onTeam = g.team.includes(meId);
     center = `<b>任務進行中</b>${g.questDone}/${g.team.length} 已出卡`;
     panel = `<div class="phase">任務進行中</div><div>${g.team.map(id => chip(id)).join('')}</div>${g.twoFailRound === g.round ? '<div class="small result-evil" style="margin-top:6px">本輪需 2 張失敗才算任務失敗</div>' : ''}` +
-      (onTeam && !me.questSubmitted ? `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick"><button class="qcard ok" data-a="quest" data-v="1"><img src="/img/q_success.webp?v=2" alt="任務成功" width="240" height="320" decoding="async"></button><button class="qcard ng" data-a="quest" data-v="0" ${me.canFail ? '' : 'disabled'}><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button></div>${me.canFail ? '' : '<div class="small muted center" style="margin-top:6px">你只能出「成功」</div>'}`
+      (onTeam && !me.questSubmitted ? questPickHtml(!!me.canFail)
         : `<div class="center muted" style="margin-top:10px">${onTeam ? '你已交卡，等待其他隊員…' : '等待隊員秘密出卡…'}</div>`);
   } else if (g.phase === 'lady') {
     center = `<b>湖中仙女</b>${esc(P(g.ladyId).name)} 查驗中`;
@@ -3679,7 +3687,16 @@ document.addEventListener('click', async (e) => {
     }
     case 'propose': { const r = await act('propose', { team: [...selected] }); if (r.ok) selected = new Set(); return; }
     case 'vote': hideVoteRemind(); return act('vote', { approve: el.dataset.v === '1' });
-    case 'quest': hideVoteRemind(); return act('quest', { success: el.dataset.v === '1' });
+    case 'quest': {
+      hideVoteRemind();
+      const success = el.dataset.v === '1';
+      const canFail = !!(S.game && S.game.me && S.game.me.canFail);
+      if (!success && (el.getAttribute('aria-disabled') === 'true' || !canFail)) {
+        toast('你只能出「成功」', 'bad');
+        return;
+      }
+      return act('quest', { success });
+    }
     case 'votego': return focusVoteControls();
     case 'voteremind-x': return hideVoteRemind();
     case 'lady': return openActConfirm('lady');

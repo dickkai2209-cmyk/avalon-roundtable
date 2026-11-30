@@ -755,6 +755,13 @@ main{padding:8px 16px 96px}
 .qcard::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%);transform:translateX(-120%);animation:qshine 3s ease-in-out infinite}
 .qcard.ng::after{background:linear-gradient(115deg,transparent 35%,rgba(255,90,70,.3) 50%,transparent 65%);animation-delay:1.5s}
 .qcard:disabled{filter:grayscale(1);opacity:.4}.qcard:disabled::after{display:none}
+.qcard.locked{cursor:not-allowed}
+.qcard.locked img{filter:saturate(.85) brightness(.92)}
+.qcard.locked::after{content:none;animation:none}
+.qcard.locked:active{transform:none}
+.qcard .qlock{position:absolute;left:0;right:0;top:14%;z-index:3;display:flex;justify-content:center;pointer-events:none}
+.qcard .qlock b{background:rgba(42,8,14,.92);color:#fff;border:1.5px solid #ffd0d6;border-radius:999px;padding:6px 12px;font-size:14px;line-height:1.2;font-weight:800;letter-spacing:.08em;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.qpick-note{margin-top:6px}
 @keyframes qshine{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
 @media (prefers-reduced-motion:reduce){.qcard::after,.qburst{display:none}}
 html,body{overscroll-behavior-y:none}

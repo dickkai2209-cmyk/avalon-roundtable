@@ -648,8 +648,11 @@ async function act(room, pid, type, data) {
       if (g.phase !== 'quest') return '現在不是任務階段';
       if (!g.team.includes(seat.id)) return '你不在任務隊伍中';
       if (seat.id in g.questVotes) return '你已經出過任務卡';
-      let success = !!data.success;
-      if (!canPlayFail(seat.role, g.lanceSwitched)) success = true;
+      const success = !!data.success;
+      // Players who cannot play Failure (loyal roles; Lancelot follows
+      // canPlayFail) do not get the card rewritten into Success. The ballot
+      // stays uncounted.
+      if (!success && !canPlayFail(seat.role, g.lanceSwitched)) return '你只能出「成功」';
       g.questVotes[seat.id] = success;
       if (Object.keys(g.questVotes).length === g.team.length) {
         if (g.sword) { g.phase = 'swordflip'; }

@@ -3,6 +3,7 @@ const { spawn } = require('child_process');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { io } = require('socket.io-client');
 
 const PORT = 3459;
@@ -12,6 +13,68 @@ const DATA = '/tmp/lady-color-' + Date.now();
 const OUT = '/opt/cursor/artifacts';
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function decodePng(buf) {
+  if (buf[0] !== 0x89 || buf.toString('ascii', 1, 4) !== 'PNG') throw new Error('not png');
+  let pos = 8, width, height, color;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const typ = buf.toString('ascii', pos + 4, pos + 8);
+    const chunk = buf.subarray(pos + 8, pos + 8 + len);
+    pos += 12 + len;
+    if (typ === 'IHDR') {
+      width = chunk.readUInt32BE(0);
+      height = chunk.readUInt32BE(4);
+      color = chunk[9];
+      if (chunk[8] !== 8 || chunk[12] !== 0 || (color !== 2 && color !== 6)) throw new Error('png format ' + color);
+    } else if (typ === 'IDAT') idat.push(chunk);
+    else if (typ === 'IEND') break;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const bpp = color === 2 ? 3 : 4;
+  const stride = width * bpp;
+  const rows = [];
+  let i = 0;
+  let prev = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const f = raw[i++];
+    const row = Buffer.from(raw.subarray(i, i + stride));
+    i += stride;
+    if (f === 1) {
+      for (let x = 0; x < stride; x++) row[x] = (row[x] + (x >= bpp ? row[x - bpp] : 0)) & 255;
+    } else if (f === 2) {
+      for (let x = 0; x < stride; x++) row[x] = (row[x] + prev[x]) & 255;
+    } else if (f === 3) {
+      for (let x = 0; x < stride; x++) row[x] = (row[x] + (((x >= bpp ? row[x - bpp] : 0) + prev[x]) >> 1)) & 255;
+    } else if (f === 4) {
+      for (let x = 0; x < stride; x++) {
+        const a = x >= bpp ? row[x - bpp] : 0;
+        const b = prev[x];
+        const c = x >= bpp ? prev[x - bpp] : 0;
+        const p = a + b - c;
+        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        const pr = (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+        row[x] = (row[x] + pr) & 255;
+      }
+    } else if (f !== 0) throw new Error('png filter ' + f);
+    rows.push(row);
+    prev = row;
+  }
+  return { width, height, bpp, rows };
+}
+function meanRgb(png) {
+  let r = 0, g = 0, b = 0, n = 0, red = 0;
+  for (const row of png.rows) {
+    for (let x = 0; x < png.width; x++) {
+      const o = x * png.bpp;
+      const R = row[o], G = row[o + 1], B = row[o + 2];
+      r += R; g += G; b += B; n++;
+      if (R > B + 30 && R > G + 15 && R > 90) red++;
+    }
+  }
+  return { r: Math.round(r / n), g: Math.round(g / n), b: Math.round(b / n), red: red / n, n, w: png.width, h: png.height };
+}
+function pxLine(px) { return px.r + ',' + px.g + ',' + px.b + ' red ' + px.red.toFixed(2); }
 function get(url) {
   return new Promise((resolve, reject) => http.get(url, res => { let d = ''; res.on('data', c => d += c); res.on('end', () => resolve(d)); }).on('error', reject));
 }
@@ -123,33 +186,84 @@ function bot(key, name) {
   for (let i = 0; i < 40; i++) { if (await evalj(`!!document.querySelector('#flip')`).catch(() => false)) break; await sleep(100); }
   await evalj(`document.querySelector('#flip').click()`);
   for (let i = 0; i < 20; i++) { if (await evalj(`document.querySelector('#flip').classList.contains('on')`)) break; await sleep(80); }
-  await sleep(200);
-  const look = await evalj(`(() => {
-    const rn = document.querySelector('.rc.evil.lady-reveal .rn');
-    const art = document.querySelector('.rc.evil.lady-reveal .art');
-    const rc = document.querySelector('.rc.evil.lady-reveal');
-    const color = getComputedStyle(rn).color;
-    const align = getComputedStyle(rn).textAlign;
-    const border = getComputedStyle(rc).borderTopColor;
-    const bg = getComputedStyle(rc).backgroundImage;
-    const filter = getComputedStyle(art).filter;
-    const artBg = getComputedStyle(art).backgroundImage;
-    rc.classList.remove('evil'); rc.classList.add('good'); rn.textContent = '好人陣營';
-    const good = getComputedStyle(rn).color;
-    const goodBorder = getComputedStyle(rc).borderTopColor;
-    const goodBg = getComputedStyle(rc).backgroundImage;
-    rc.classList.remove('good'); rc.classList.add('evil'); rn.textContent = '壞人陣營';
-    return { text: rn.textContent, color, good, border, bg, filter, artBg, align, goodBorder, goodBg };
-  })()`);
+  for (let i = 0; i < 40; i++) {
+    const t = await evalj(`getComputedStyle(document.querySelector('#flip .in')).transform`);
+    const m = String(t || '').match(/matrix3d\(\s*(-?[\d.]+)/);
+    if (m && Number(m[1]) < -0.98) break;
+    if (i === 39) throw new Error('lady card did not finish turning');
+    await sleep(50);
+  }
+  const setSide = (side) => {
+    const text = side === 'good' ? '好人陣營' : '壞人陣營';
+    return evalj(`(() => {
+      const rc = document.querySelector('.rc.lady-reveal');
+      const rn = rc.querySelector('.rn');
+      rc.classList.remove('good', 'evil');
+      rc.classList.add(${JSON.stringify(side)});
+      rn.textContent = ${JSON.stringify(text)};
+      const art = getComputedStyle(rc.querySelector('.art'));
+      return {
+        text: rn.textContent,
+        color: getComputedStyle(rn).color,
+        align: getComputedStyle(rn).textAlign,
+        border: getComputedStyle(rc).borderTopColor,
+        bg: getComputedStyle(rc).backgroundImage,
+        filter: art.filter,
+        artBg: art.backgroundImage,
+        blend: art.backgroundBlendMode,
+        artColor: art.backgroundColor,
+      };
+    })()`);
+  };
+  const artMean = async () => {
+    const box = await evalj(`(() => {
+      const r = document.querySelector('.rc.lady-reveal .art').getBoundingClientRect();
+      const m = 0.12;
+      return { x: r.x + r.width * m, y: r.y + r.height * m, width: r.width * (1 - 2 * m), height: r.height * (1 - 2 * m) };
+    })()`);
+    if (!(box && box.width > 20 && box.height > 20)) throw new Error('art box ' + JSON.stringify(box));
+    const shot = await send('Page.captureScreenshot', {
+      format: 'png',
+      clip: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height), scale: 1 },
+    });
+    return meanRgb(decodePng(Buffer.from(shot.data, 'base64')));
+  };
+  const shot = async (name) => {
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(OUT, name), Buffer.from(data, 'base64'));
+  };
+  const fullyRed = (px) => px.r > px.g + 70 && px.r > px.b + 60 && px.red > 0.85;
+  const notRed = (px) => px.red < 0.25 && px.r < px.g + px.b;
+  const look = await setSide('evil');
+  const evilPx = await artMean();
   assert(look.text === '壞人陣營', 'the private card says 壞人陣營');
   assert(look.color === 'rgb(255, 255, 255)', 'evil label is light on the crimson card (' + look.color + ')');
   assert(look.border === 'rgb(255, 48, 72)', 'evil card border is crimson (' + look.border + ')');
   assert(/228, 37, 60|e4253c/i.test(look.bg), 'evil card surface is a red gradient');
-  assert(look.good === 'rgb(255, 255, 255)' && look.goodBorder === 'rgb(127, 176, 255)' && look.goodBg === 'none', 'good card keeps its own blue frame');
+  assert(look.blend === 'multiply' && look.artColor === 'rgb(255, 42, 62)', 'evil art is multiplied by crimson (' + look.blend + ' ' + look.artColor + ')');
   assert(look.filter === 'none' && /lady/.test(look.artBg), 'the illustration stays the lake picture');
+  assert(fullyRed(evilPx), 'evil art pixels are fully red (' + pxLine(evilPx) + ')');
   assert(look.align === 'center', 'alignment is unchanged');
-  const { data } = await send('Page.captureScreenshot', { format: 'png' });
-  fs.writeFileSync(path.join(OUT, 'lady-evil-result.png'), Buffer.from(data, 'base64'));
+  await shot('lady-evil-red-375.png');
+  await shot('lady-evil-result.png');
+  const good = await setSide('good');
+  const goodPx = await artMean();
+  assert(good.text === '好人陣營', 'the good card says 好人陣營');
+  assert(good.color === 'rgb(255, 255, 255)' && good.border === 'rgb(127, 176, 255)' && good.bg === 'none', 'good card keeps its own blue frame');
+  assert(good.blend === 'normal' && (good.artColor === 'rgba(0, 0, 0, 0)' || good.artColor === 'transparent'), 'good art is not given a red wash (' + good.blend + ' ' + good.artColor + ')');
+  assert(good.filter === 'none' && /lady/.test(good.artBg), 'good illustration stays the lake picture');
+  assert(notRed(goodPx), 'good art pixels stay non-red (' + pxLine(goodPx) + ')');
+  await shot('lady-good-375.png');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await evalj(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+  await setSide('evil');
+  const evil390 = await artMean();
+  assert(fullyRed(evil390), '390 evil art pixels are fully red (' + pxLine(evil390) + ')');
+  await shot('lady-evil-red-390.png');
+  await setSide('good');
+  const good390 = await artMean();
+  assert(notRed(good390), '390 good art pixels stay non-red (' + pxLine(good390) + ')');
+  await shot('lady-good-390.png');
   const others = bots.filter(b => b !== holder);
   assert(others.every(b => (b.st.game.ladyLog || []).every(l => l.side == null)), 'other players are not told the side');
   assert(holder.st.game.ladyLog.some(l => l.side === 'evil' && l.target === target), 'the holder still receives the evil result');

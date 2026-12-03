@@ -54,7 +54,10 @@ function pairName(k) {
   if (k === 'sorcerer_evil') return '壞人術士';
   return '';
 }
-const img = (r) => `/img/${r}.webp`, thumb = (r) => `/img/${r}_t.webp`, thumbCb = (k) => `/img/${k}.webp`;
+const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2 };
+const img = (r) => `/img/${r}.webp` + (ROLE_IMG_V[r] ? `?v=${ROLE_IMG_V[r]}` : '');
+const thumb = (r) => `/img/${r}_t.webp` + (ROLE_IMG_V[r] ? `?v=${ROLE_IMG_V[r]}` : '');
+const thumbCb = (k) => `/img/${k}.webp`;
 const SKINS = [
   { id: 'classic', n: '經典', need: 0 },
   { id: 'casual', n: '日常便服', need: 0, outfit: 1 },

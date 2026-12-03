@@ -140,7 +140,7 @@ class Page {
       assert(by.sorcerer_good.name === '好人術士' && by.sorcerer_good.side === 'good' && by.sorcerer_good.line === '2 場 · 50%', tag + ' 好人術士 shows its own record (' + by.sorcerer_good.line + ')');
       assert(by.sorcerer_evil.name === '壞人術士' && by.sorcerer_evil.side === 'evil' && by.sorcerer_evil.line === '3 場 · 67%', tag + ' 壞人術士 shows its own record (' + by.sorcerer_evil.line + ')');
       assert(by.servant.line === '0 場 · 0%', tag + ' an unplayed role stays at zero');
-      assert(by.sorcerer_good.src === '/img/sorcerer_good_t.webp' && by.sorcerer_evil.src === '/img/sorcerer_evil_t.webp', tag + ' stats use the existing thumbs');
+      assert(by.sorcerer_good.src === '/img/sorcerer_good_t.webp?v=2' && by.sorcerer_evil.src === '/img/sorcerer_evil_t.webp?v=2', tag + ' stats use the body thumbs');
       assert(by.sorcerer_good.nw > 0 && by.sorcerer_evil.nw > 0, tag + ' sorcerer thumbs decoded');
       const widths = new Set(view.cells.map(c => c.w));
       const imgs = new Set(view.cells.map(c => c.imgW + 'x' + c.imgH));
@@ -160,7 +160,7 @@ class Page {
       const grid = view.cells.find(c => c.role === 'sorcerer_evil');
       const vis = await cdp.eval(`(() => { const el = document.querySelector('[data-role="sorcerer_evil"]'); const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; })()`);
       assert(vis.top >= 0 && vis.bottom <= vis.h + 1, tag + ' 壞人術士 is inside the stats viewport');
-      await cdp.shot('stats-' + tag);
+      await cdp.shot('stats-body-' + tag);
       assert(grid, tag + ' captured stats');
     }
 
@@ -228,15 +228,15 @@ class Page {
       })()`);
       assert(vis[0].top < vis[1].top && vis[1].top < vis[2].top, tag + ' 術士 sections follow 爪牙');
       assert(vis[1].top >= 0 && vis[2].bottom <= vis[2].h + 1, tag + ' both 術士 sections sit inside the viewport ' + JSON.stringify(vis));
-      await cdp.shot('skins-' + tag);
+      await cdp.shot('skins-body-' + tag);
     }
 
     await size(375, 812);
     await cdp.eval(`document.querySelector('.card[data-role="sorcerer_good"] .skin[data-s="classic"]').click()`);
     await sleep(150);
     const preview = await cdp.eval(`(() => { const img = document.querySelector('.skinprev img'); const rn = document.querySelector('.skinprev .rn'); return { src: img.getAttribute('src'), text: rn.textContent, nw: img.naturalWidth, nh: img.naturalHeight }; })()`);
-    assert(preview.text === '好人術士' && preview.src === '/img/sorcerer_good.webp' && preview.nw > 0, 'preview opens the existing 好人術士 art (' + preview.src + ')');
-    await cdp.shot('skins-preview-375');
+    assert(preview.text === '好人術士' && preview.src === '/img/sorcerer_good.webp?v=2' && preview.nw === 864 && preview.nh === 1152, 'preview opens the master-resolution 好人術士 art (' + preview.src + ' ' + preview.nw + 'x' + preview.nh + ')');
+    await cdp.shot('skins-body-preview-375');
     console.log('SORCERER ROSTER UI PASSED');
   } finally {
     chrome.kill('SIGKILL');

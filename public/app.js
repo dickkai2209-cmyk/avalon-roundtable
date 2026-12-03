@@ -1974,6 +1974,14 @@ function setHTML(el, html) {
   if (!el.firstChild) el.appendChild(tpl.content); else morphChildren(el, tpl.content);
   return true;
 }
+// Connected, unseated people already on the room payload. Offline names stay
+// in that list so the lobby can remember them; they are not watching.
+function liveWatchers(state) {
+  const list = (state && state.spectators) || [];
+  let n = 0;
+  for (const p of list) if (p && p.online === true) n += 1;
+  return n;
+}
 function render() {
   const app = $('#app'); const inRoom = S && S.code;
   if (view !== 'skins') app.dataset.v = view || '';
@@ -1982,8 +1990,28 @@ function render() {
   $('#backBtn').classList.toggle('hidden', view === 'home');
   const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜' };
   const inRoomView = !!(view === 'room' && inRoom);
+  const liveGame = !!(inRoomView && S.game && S.game.phase !== 'end');
   const bar = document.querySelector('.topbar');
-  if (bar) bar.classList.toggle('in-room', inRoomView);
+  if (bar) {
+    bar.classList.toggle('in-room', inRoomView);
+    bar.classList.toggle('has-watch', liveGame);
+  }
+  const watch = $('#topWatch');
+  if (watch) {
+    if (liveGame) {
+      const n = liveWatchers(S);
+      const lab = watch.querySelector('.watch-label');
+      if (lab && lab.dataset.n !== String(n)) {
+        lab.dataset.n = String(n);
+        lab.innerHTML = `觀看 <b>${n}</b> 人`;
+      }
+      watch.dataset.n = String(n);
+      watch.setAttribute('aria-label', `觀看人數 ${n} 人`);
+      watch.classList.remove('hidden');
+    } else {
+      watch.classList.add('hidden');
+    }
+  }
   const acts = $('#topRoomActs');
   if (acts) {
     const show = inRoomView;

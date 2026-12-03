@@ -474,6 +474,52 @@ function toggleEmotes(btn) {
     if (now - emoLast < 2000) return toast('慢少少，2 秒後再發'); emoLast = now; socket.emit('emote', { e: b.dataset.e }); closeEmotes(); };
   setTimeout(() => document.addEventListener('pointerdown', emoOutside, true), 0);
 }
+let sayDraft = '';
+let sayFocused = false;
+let saySending = false;
+function parkSayDraft() {
+  const input = document.querySelector('.mic-say input');
+  if (!input) return;
+  sayDraft = input.value;
+  sayFocused = document.activeElement === input;
+}
+function restoreSayDraft() {
+  const input = document.querySelector('.mic-say input');
+  if (!input) { sayDraft = ''; sayFocused = false; return; }
+  if (input.value !== sayDraft) input.value = sayDraft;
+  if (sayFocused && document.activeElement !== input) input.focus({ preventScroll: true });
+}
+function canTypeSay() {
+  return !!(S && S.settings && S.settings.mic === true && !S.spectating && !(S.game && S.game.phase === 'end'));
+}
+function sayLinesHtml() {
+  if (!S || !S.settings || S.settings.mic !== true || (S.game && S.game.phase === 'end')) return '';
+  const lines = (Array.isArray(S.says) ? S.says : []).filter(l => l && l.text).slice(-1);
+  if (!lines.length) return '';
+  return `<div class="say-lines">${lines.map(l => `<p class="say-line"><span class="say-who">${esc(l.name || '騎士')}</span><span class="say-text">${esc(l.text)}</span></p>`).join('')}</div>`;
+}
+function micSayHtml() {
+  if (!canTypeSay()) return '';
+  return `<form class="mic-say" autocomplete="off"><input type="text" maxlength="40" enterkeyhint="send" placeholder="輸入文字" aria-label="輸入文字" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="submit" data-a="say" aria-label="送出">送出</button></form>`;
+}
+async function sendSay() {
+  if (saySending) return;
+  const input = document.querySelector('.mic-say input');
+  if (!input || !canTypeSay()) return;
+  const text = input.value.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+  if (!text) { input.value = ''; sayDraft = ''; return; }
+  saySending = true;
+  try {
+    const r = await emit('table:say', { text });
+    if (r && r.ok) { input.value = ''; sayDraft = ''; }
+    else sayDraft = input.value;
+  } finally { saySending = false; }
+}
+document.addEventListener('submit', (e) => {
+  if (!e.target || !e.target.classList || !e.target.classList.contains('mic-say')) return;
+  e.preventDefault();
+  sendSay();
+});
 socket.on('emote', ({ id, e } = {}) => {
   if (e !== SUPPORT_EMOTE && !EMOTES.includes(e)) return;
   const st = Array.from(document.querySelectorAll('.rt .st[data-sid]')).find(x => x.dataset.sid === id && x.offsetParent); if (!st) return;
@@ -2121,6 +2167,7 @@ function render() {
     const mainEl = document.querySelector('main');
     const keepScroll = { w: scroller ? scroller.scrollTop : 0, m: mainEl ? mainEl.scrollTop : 0 };
     const before = {};
+    parkSayDraft();
     if (!S.game) $$('.rt .st[data-id]').forEach(e => { const r = e.getBoundingClientRect(); before[e.dataset.id] = [r.left, r.top]; });
     const faces = new Map();
     const nextHtml = S.game ? gameHtml() : lobbyHtml();
@@ -2154,6 +2201,7 @@ function render() {
       if (!(S && S.settings && S.settings.mic === true)) AvalonVoice.stripIcons();
       else AvalonVoice.afterRender();
     }
+    restoreSayDraft();
     paintUnshown();
   }
   else if (view === 'rules') { app.innerHTML = rulesHtml(); mountRules(); }
@@ -2385,7 +2433,7 @@ function lobbyHtml() {
       marker: p => (p.ready ? '✅' : ''),
       cls: p => (p.isHost || p.id === S.hostId ? 'host' : ''),
       sub: p => (p.isHost || p.id === S.hostId ? '<span class="hostpill">房主</span>' : '') + (p.id === S.meId ? '<span class="mepill">我</span>' : ''),
-      center: `<div class="seatcount"><b>${x}<small>/${n}</small></b><span>已就座</span></div>` })}
+      center: `<div class="seatcount"><b>${x}<small>/${n}</small></b><span>已就座</span></div>${sayLinesHtml()}` })}
     </div>
   <div class="card cfgcard" data-a="cfg">
     <div class="row between"><h3 style="margin:0">${boardLabel(s)} · ${n} 人局</h3><span class="small gold">${host ? '調整 ›' : '查看 ›'}</span></div>
@@ -2395,7 +2443,7 @@ function lobbyHtml() {
   <div class="bottombar">${avoidBtn()}
     ${host ? `<button class="btn" data-a="start" ${x === n && !(s.board === 'sorcerer' && S.preset && S.preset.sorcererFit && S.preset.sorcererFit !== 'ok') ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
-  </div>`;
+  </div>${micSayHtml()}`;
 }
 function voteAskHtml(g) {
   return `<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 組隊投票</div>
@@ -2503,6 +2551,7 @@ function gameHtml() {
     // sticky header once the result is scrolled up, and off-screen at the top.
     panel = '';
   }
+  center += sayLinesHtml();
   const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (S.floor && S.floor.status === 'select'));
   const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (g.phase === 'lady' && isLady && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
   const ended = g.phase === 'end';
@@ -2543,7 +2592,7 @@ function gameHtml() {
   ${ended ? `<div id="detail">${detailHtml(liveRecord(g))}</div>` : ''}
   ${ended ? `<div class="end-next">${S.isHost ? '<button type="button" class="btn" data-a="lobby">🔁 再來一局（保留座位）</button>' : '<p class="end-wait">等待房主開新一局（座位保留）</p>'}</div>` : ''}
   ${me && !ended ? `<button type="button" class="myrole-fab" data-a="role" aria-label="我的身份"><span class="mini-back" style="background-image:url(${thumb(cardBackOf())})"></span><span>我的身份</span></button>` : ''}
-  ${actionPop}`;
+  ${micSayHtml()}${actionPop}`;
 }
 function floorClock(msLeft) {
   const sec = Math.max(0, Math.ceil(msLeft / 1000));
@@ -4075,6 +4124,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     case 'mic': e.stopPropagation(); if (window.AvalonVoice) AvalonVoice.toggle(); return;
+    case 'say': e.stopPropagation(); return sendSay();
     case 'listen': e.stopPropagation(); if (window.AvalonVoice) AvalonVoice.listen(); return;
     case 'floorend': return act('floor', { op: 'end', token: Number(el.dataset.token) });
     case 'floorpause': return act('floor', { op: 'pause', token: Number(el.dataset.token) });

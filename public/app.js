@@ -1296,7 +1296,7 @@ async function joinRoom(code) {
   else if (r.stillSeated) { closeModal(); go('home'); }
   else if (r.error && heldRoom && heldRoom.code === String(code || '').toUpperCase() && /找不到/.test(r.error)) { clearHeld(); render(); }
 }
-let discoverOn = false, sitPend = 0, sitGen = 0;
+let sitPend = 0, sitGen = 0, discoverBusy = false;
 function clearSitPreview() {
   document.querySelectorAll('.rt .st.sit-preview').forEach(el => {
     el.classList.remove('sit-preview');
@@ -1325,17 +1325,31 @@ function requestPosition() {
     if (!window.isSecureContext) return resolve({ ok: false, msg: '需要 HTTPS 先可以搜尋附近房間' });
     if (!navigator.geolocation) return resolve({ ok: false, msg: '此瀏覽器不支援定位' });
     let done = false; const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    const timer = setTimeout(() => finish({ ok: false, msg: '定位逾時，請再試。仍可用房間號加入。' }), 9000);
-    navigator.geolocation.getCurrentPosition((pos) => {
+    const timer = setTimeout(() => finish({ ok: false, msg: '定位逾時，請再試。仍可用房間號加入。' }), 14000);
+    const once = (opts) => new Promise((res) => {
+      let settled = false; const stop = (v) => { if (!settled) { settled = true; res(v); } };
+      const t = setTimeout(() => stop(null), (opts.timeout || 8000) + 400);
+      navigator.geolocation.getCurrentPosition((pos) => {
+        clearTimeout(t);
+        const lat = pos && pos.coords && pos.coords.latitude, lng = pos && pos.coords && pos.coords.longitude;
+        if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) stop(null);
+        else stop({ lat, lng });
+      }, (err) => { clearTimeout(t); stop({ code: err && err.code }); }, opts);
+    });
+    (async () => {
+      // A fresh GPS/Wi-Fi fix first. A cached network position can sit kilometres
+      // away and hide a room that is actually inside the 5km radius.
+      const precise = await once({ enableHighAccuracy: true, timeout: 7000, maximumAge: 0 });
+      if (done) return;
+      if (precise && precise.lat != null) { clearTimeout(timer); return finish({ ok: true, lat: precise.lat, lng: precise.lng }); }
+      if (precise && precise.code === 1) { clearTimeout(timer); return finish({ ok: false, msg: '未允許位置權限。仍可用 4 位房間號加入。' }); }
+      const coarse = await once({ enableHighAccuracy: false, timeout: 5000, maximumAge: 180000 });
       clearTimeout(timer);
-      const lat = pos && pos.coords && pos.coords.latitude, lng = pos && pos.coords && pos.coords.longitude;
-      if (typeof lat !== 'number' || typeof lng !== 'number') finish({ ok: false, msg: '無法取得位置。仍可用房間號加入。' });
-      else finish({ ok: true, lat, lng });
-    }, (err) => {
-      clearTimeout(timer);
-      const c = err && err.code;
+      if (done) return;
+      if (coarse && coarse.lat != null) return finish({ ok: true, lat: coarse.lat, lng: coarse.lng });
+      const c = coarse && coarse.code;
       finish({ ok: false, msg: c === 1 ? '未允許位置權限。仍可用 4 位房間號加入。' : (c === 2 ? '暫時無法取得位置。仍可用房間號加入。' : '定位逾時，請再試。仍可用房間號加入。') });
-    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 });
+    })().catch(() => finish({ ok: false, msg: '暫時無法取得位置。仍可用房間號加入。' }));
   });
 }
 function joinDialog() {
@@ -2235,7 +2249,7 @@ function cfgSheetHtml() {
     <div class="tiny muted" style="margin-top:6px">任務人數：${(S.teamSizes || []).join(' / ')}${n >= 7 ? '（第 4 輪需 2 張失敗）' : ''}　減少人數時，多出座位上的玩家會自動離座</div>
     ${tg('lady', '湖中仙女', '第 2–4 個任務後查驗一人陣營（8 人以上預設開啟）', `<img src="${thumb('lady')}" alt="">`)}
     ${tg('mic', '麥克風模式', '預設關閉。開啟後，已就座的玩家先各自點自己頭像右下角的咪，不會自動開咪。關閉時頭像上不會有咪圖示。', '')}
-    ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${discoverOn ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${discoverOn ? '已開放 · 約 5 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
+    ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${S.discovering ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${S.discovering ? '已開放 · 約 5 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
     ${tg('veto', '允許使用回避卡', '投票時可用一張回避卡退出隊伍，不計否決（每贏一局得 1 張，上限 10）')}
     ${tg('excalibur', '王者之劍', '隊長把劍交給隊員，任務後可翻轉一張任務卡')}
     ${tg('lancelot', '蘭斯洛特', '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）')}
@@ -3621,12 +3635,22 @@ document.addEventListener('click', async (e) => {
     case 'floorskip': return act('floor', { op: 'skip', token: Number(el.dataset.token) });
     case 'floorrestart': return act('floor', { op: 'restart' });
     case 'discover': {
-      if (!S || !S.isHost) return;
-      if (discoverOn) { discoverOn = false; render(); await act('discover', { on: false }); return; }
-      const loc = await requestPosition();
-      if (!loc.ok) { toast(loc.msg); return; }
-      const r = await act('discover', { on: true, lat: loc.lat, lng: loc.lng });
-      if (r && r.ok) { discoverOn = true; render(); toast('已讓附近玩家搜尋到這個房間'); }
+      if (!S || !S.isHost || discoverBusy) return;
+      discoverBusy = true;
+      try {
+        const paint = () => { if (cfgOpen && S && !S.game) { const sheet = $('#sheet'); if (sheet) sheet.innerHTML = cfgSheetHtml(); } };
+        if (S.discovering) {
+          S.discovering = false; paint();
+          const off = await act('discover', { on: false });
+          if (!(off && off.ok) && S) S.discovering = true;
+          paint();
+          return;
+        }
+        const loc = await requestPosition();
+        if (!loc.ok) { toast(loc.msg); return; }
+        const r = await act('discover', { on: true, lat: loc.lat, lng: loc.lng });
+        if (r && r.ok && S) { S.discovering = true; paint(); toast('已讓附近玩家搜尋到這個房間'); }
+      } finally { discoverBusy = false; }
       return;
     }
     case 'ready': { const me = (S.seats||[]).find(p => p && p.id === S.meId); return act('ready', { ready: !(me && me.ready) }); }

@@ -444,6 +444,14 @@ main{padding:8px 16px 96px}
 .nums{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .nums button{min-width:44px;height:44px;border-radius:22px;border:1.5px solid #cfd4e2;background:#fff;color:#1d2333;font-size:17px;font-weight:700}
 .nums button.sel{background:#1d2333;color:#fff;border-color:#1d2333}
+.nums button:disabled{opacity:.38;cursor:not-allowed}
+.boards{display:flex;flex-direction:column;gap:8px;margin:8px 0 4px}
+.boards .boardpick{display:block;width:100%;text-align:left;border-radius:14px;border:1.5px solid #cfd4e2;background:#fff;color:#1d2333;padding:10px 12px;cursor:pointer}
+.boards .boardpick b{display:block;font-size:16px;font-weight:800}
+.boards .boardpick span{display:block;margin-top:2px;font-size:12px;line-height:1.45;color:#5d6472}
+.boards .boardpick.sel{background:#1d2333;border-color:#1d2333;color:#fff}
+.boards .boardpick.sel span{color:#d5dced}
+.boards .boardpick:disabled{opacity:.55;cursor:not-allowed}
 .preset .blue,.preset .red{padding:10px 12px;border-radius:12px;margin-top:8px;font-size:14px}
 .preset .blue{background:var(--good2);color:#1d2333}.preset .red{background:var(--evil2);color:#1d2333}
 .preset .blue b{color:var(--good)}.preset .red b{color:var(--evil)}

@@ -6,12 +6,17 @@ const TEAM_SIZES = {
 };
 const EVIL_COUNT = { 5: 2, 6: 2, 7: 3, 8: 3, 9: 3, 10: 4, 11: 4, 12: 5 };
 const ROLE_SIDE = {
-  merlin: 'good', percival: 'good', servant: 'good', lancelot_good: 'good', sorcerer_good: 'good',
+  merlin: 'good', percival: 'good', servant: 'good', unfaithful: 'good', lancelot_good: 'good', sorcerer_good: 'good',
   assassin: 'evil', morgana: 'evil', mordred: 'evil', oberon: 'evil', minion: 'evil', lancelot_evil: 'evil', sorcerer_evil: 'evil',
 };
 const ROLE_NAME = {
-  merlin: '梅林', percival: '派西維爾', servant: '亞瑟的忠臣', lancelot_good: '蘭斯洛特（正）', sorcerer_good: '術士',
+  merlin: '梅林', percival: '派西維爾', servant: '亞瑟的忠臣', unfaithful: '不忠僕從', lancelot_good: '蘭斯洛特（正）', sorcerer_good: '術士',
   assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '莫德雷德的爪牙', lancelot_evil: '蘭斯洛特（邪）', sorcerer_evil: '術士',
+};
+// Fixed 不忠僕從版 lineups. 9 and 10 only.
+const UNFAITHFUL_PRESETS = {
+  9: { good: ['merlin', 'percival', 'servant', 'servant', 'servant', 'unfaithful'], evil: ['mordred', 'morgana', 'assassin'] },
+  10: { good: ['merlin', 'percival', 'servant', 'servant', 'servant', 'unfaithful'], evil: ['mordred', 'morgana', 'assassin', 'oberon'] },
 };
 const PRESETS = {
   5:  { good: ['merlin', 'percival', 'servant'], evil: ['morgana', 'assassin'] },
@@ -30,7 +35,9 @@ function defaultSettings(n) {
 }
 
 function boardOf(settings) {
-  return settings && settings.board === 'sorcerer' ? 'sorcerer' : 'standard';
+  if (settings && settings.board === 'sorcerer') return 'sorcerer';
+  if (settings && settings.board === 'unfaithful') return 'unfaithful';
+  return 'standard';
 }
 
 function isSorcerer(role) {
@@ -55,6 +62,11 @@ function speakOrder(n, leaderIndex, present) {
 }
 
 function presetRoles(n, settings = {}) {
+  if (settings.board === 'unfaithful') {
+    const fixed = UNFAITHFUL_PRESETS[n];
+    if (!fixed) return { good: [], evil: [], overflow: true };
+    return { good: fixed.good.slice(), evil: fixed.evil.slice(), overflow: false };
+  }
   let p = PRESETS[n] || PRESETS[8];
   let good = p.good.slice(), evil = p.evil.slice();
   if (n >= 11 && settings.lancelot === false) {
@@ -116,6 +128,12 @@ function currentSide(role, switched) {
   return ROLE_SIDE[role];
 }
 
+// Camp on the card stays good. Wins and losses follow the evil team.
+function outcomeSide(role, switched) {
+  if (role === 'unfaithful') return 'evil';
+  return currentSide(role, switched);
+}
+
 function canPlayFail(role, switched) {
   if (isSorcerer(role)) return false;
   const side = currentSide(role, switched);
@@ -138,7 +156,10 @@ function normalizeQuestPlay(role, switched, data) {
   }
   if (askedMagic) return { error: '只有術士可以出魔法牌' };
   const success = d.card === 'fail' ? false : d.card === 'success' ? true : !!d.success;
-  if (!success && !canPlayFail(role, switched)) return { error: '你只能出「成功」' };
+  if (!success && !canPlayFail(role, switched)) {
+    if (role === 'unfaithful') return { error: '不忠僕從只能交出成功，不能出失敗' };
+    return { error: '你只能出「成功」' };
+  }
   return { card: success ? 'success' : 'fail' };
 }
 
@@ -203,15 +224,20 @@ function resolveAvoidance(avoids, roles) {
 }
 
 function knowledge(seats, seat, switched) {
-  // Use ORIGINAL roles (not switched sides) so mid-game swap doesn't rewrite opening info
+  // Use ORIGINAL roles (not switched sides) so mid-game swap doesn't rewrite opening info.
+  // 不忠僕從 is good, but Merlin sees that seat as 壞人. Mordred stays hidden.
+  // The servant sees only the Assassin. Evildoers do not see the servant.
   const role = seat.role; const out = [];
   for (const o of seats) {
     if (o.pid === seat.pid) continue;
     const os = ROLE_SIDE[o.role];
-    if (role === 'merlin' && os === 'evil' && o.role !== 'mordred' && o.role !== 'sorcerer_evil') out.push({ id: o.id, label: '壞人' });
+    // Merlin misses Mordred and the evil sorcerer. The good-camp 不忠僕從 still reads as evil.
+    const merlinMark = (os === 'evil' && o.role !== 'sorcerer_evil') || o.role === 'unfaithful';
+    if (role === 'merlin' && merlinMark && o.role !== 'mordred') out.push({ id: o.id, label: '壞人' });
     else if (role === 'percival' && (o.role === 'merlin' || o.role === 'morgana')) out.push({ id: o.id, label: '梅林或莫甘娜' });
     else if ((role === 'lancelot_good' || role === 'lancelot_evil') && (o.role === 'lancelot_good' || o.role === 'lancelot_evil'))
       out.push({ id: o.id, label: '蘭斯洛特' });
+    else if (role === 'unfaithful' && o.role === 'assassin') out.push({ id: o.id, label: '刺客' });
     else if (ROLE_SIDE[role] === 'evil' && role !== 'oberon' && os === 'evil' && o.role !== 'oberon')
       out.push({ id: o.id, label: '壞人同伴' });
   }
@@ -219,8 +245,8 @@ function knowledge(seats, seat, switched) {
 }
 
 module.exports = {
-  TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME, PRESETS,
-  defaultSettings, boardOf, isSorcerer, presetRoles, currentSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
+  TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME, PRESETS, UNFAITHFUL_PRESETS,
+  defaultSettings, boardOf, isSorcerer, presetRoles, currentSide, outcomeSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
   normalizeQuestPlay, resolveQuest, assassinActor,
   SPEAK_MS, speakOrder,
 };

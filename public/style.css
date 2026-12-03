@@ -990,6 +990,52 @@ img,canvas,svg,video{max-width:100%}
 .topbar.in-room .top-right{flex:0 0 auto;gap:4px;z-index:2}
 .topbar.in-room .title{position:static;left:auto;top:auto;height:auto;transform:none;justify-content:flex-start;flex:0 1 auto}
 .topbar.in-room .icon-btn{padding:6px 2px;font-size:28px}
+/* Viewer count sits in the open middle of the existing white bar.
+   The left cluster and the right controls do not shrink to make room. */
+.topbar.in-room.has-watch{padding-left:2px;padding-right:2px}
+.topbar.in-room.has-watch .top-left{flex:0 0 auto;min-width:max-content;gap:15px}
+.topbar.in-room.has-watch .title{flex:0 0 auto;overflow:visible;letter-spacing:0}
+.topbar.in-room.has-watch #topTitle{flex:0 0 auto;min-width:max-content;overflow:visible;text-overflow:clip}
+.topbar.in-room.has-watch .top-code{letter-spacing:0}
+/* 390 uses the larger pills. Keep them at the 375 size while the count is in the bar
+   so the viewer capsule keeps a gap before 釋出座位. */
+.topbar.in-room.has-watch .top-room-acts{gap:4px}
+.topbar.in-room.has-watch .top-room-acts .rbtn{padding:3px 6px;font-size:12px}
+.topbar.in-room.has-watch .top-release{height:30px;padding:0 7px;font-size:12px}
+.watch-count{
+  display:none;
+  align-items:center;
+  justify-content:center;
+  margin:0;
+  padding:0;
+  background:none;
+  border:0;
+  box-shadow:none;
+  min-width:0;
+}
+.topbar.in-room.has-watch .watch-count{
+  display:flex;
+  flex:1 1 auto;
+}
+.watch-pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  height:22px;
+  padding:0 8px 0 7px;
+  border-radius:999px;
+  background:#1d2333;
+  color:#fff;
+  font-size:13px;
+  font-weight:800;
+  line-height:1;
+  letter-spacing:0;
+  flex:none;
+  font-variant-numeric:tabular-nums;
+}
+.watch-pill .watch-eye{flex:none;width:13px;height:13px;color:#fff;display:block}
+.watch-pill .watch-label{color:#fff;font-weight:800;min-width:1ch;text-align:center}
 .top-release{
   flex:none;height:32px;margin:0;padding:0 9px;border-radius:999px;
   font-size:13px;font-weight:800;line-height:1;letter-spacing:0;white-space:nowrap;

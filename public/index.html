@@ -21,13 +21,19 @@
 <meta property="og:image:height" content="192">
 <meta name="twitter:card" content="summary">
 <meta property="og:description" content="HK阿瓦隆 HK AVALON · by Amigosparty">
-<link rel="stylesheet" href="/style.css?v=88">
+<link rel="stylesheet" href="/style.css?v=93">
 </head>
 <body>
 <header class="topbar">
   <div class="top-left">
     <button id="backBtn" class="icon-btn hidden" aria-label="返回">‹</button>
     <div class="title"><img class="tlogo merlin" src="/img/logo-merlin.webp" alt="" width="28" height="28"><span id="topTitle">HK阿瓦隆</span></div>
+  </div>
+  <div id="topWatch" class="watch-count hidden" role="status" aria-live="polite" aria-atomic="true" aria-label="觀看人數 0 人">
+    <span class="watch-pill">
+      <svg class="watch-eye" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false"><path d="M2.2 12S6 6.5 12 6.5 21.8 12 21.8 12 18 17.5 12 17.5 2.2 12 2.2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.3" fill="currentColor"/></svg>
+      <b class="watch-label" data-n="0">0</b>
+    </span>
   </div>
   <div class="top-center hidden" id="topCenter"></div>
   <div class="top-right">
@@ -40,8 +46,8 @@
 <div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
 <div id="toast" class="toast hidden"></div>
 <script defer src="/vendor/socket.io.min.js"></script>
-<script defer src="/review.js?v=2"></script>
+<script defer src="/review.js?v=4"></script>
 <script defer src="/voice.js?v=5"></script>
-  <script defer src="/app.js?v=86"></script>
+  <script defer src="/app.js?v=89"></script>
 </body>
 </html>

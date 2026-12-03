@@ -118,6 +118,49 @@ async function mk(name, avatar = 'fox') {
   let limited = false; const spam = await mk('頻');
   for (let i = 0; i < 9; i++) { const r = await spam.emit('nearby', origin); if (r.error) limited = true; }
   assert(limited, 'search rate limit');
+  const pub = await mk('開放');
+  const code = (await pub.emit('create')).room;
+  const spot = north(0.2);
+  assert((await pub.act('discover', { on: true, lat: 'nope', lng: String(spot.lng) })).error, 'non-numeric coordinates rejected');
+  assert((await pub.act('discover', { on: true, lat: String(spot.lat), lng: String(spot.lng) })).ok, 'numeric strings publish without the microphone');
+  const seenAt = Date.now();
+  while (Date.now() - seenAt < 4000 && !(pub.st && pub.st.discovering === true)) await sleep(30);
+  assert(pub.st && pub.st.discovering === true && pub.st.settings && pub.st.settings.mic !== true, 'server owns the open toggle and it does not follow the mic');
+  const coarseLat = String(Math.round(spot.lat * 1000) / 1000);
+  assert(!JSON.stringify(pub.st).includes(coarseLat) && !JSON.stringify(pub.st).includes('latitude') && !JSON.stringify(pub.st).includes(String(spot.lat)), 'room state has no coordinates');
+  const friend = await mk('友');
+  await friend.emit('join', { code });
+  assert((await friend.act('sit', { seat: 2 })).ok, 'friend sits while nearby is open');
+  const friendAt = Date.now();
+  while (Date.now() - friendAt < 4000 && !(friend.st && friend.st.code === code)) await sleep(30);
+  assert(friend.st && friend.st.code === code && friend.st.discovering !== true, 'a seated player is not the publisher and is not told the host flag');
+  pub.s.disconnect();
+  await sleep(250);
+  const look2 = await mk('搜2');
+  const dropped = await look2.emit('nearby', origin);
+  const droppedRoom = dropped.rooms.find(r => r.code === code);
+  assert(droppedRoom && droppedRoom.seated === 2 && !JSON.stringify(droppedRoom).includes(coarseLat), 'host socket drop still lists the room for a seated friend');
+  pub.st = null;
+  await new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('reconnect')), 8000);
+    pub.s.once('connect', () => { clearTimeout(t); res(); });
+    pub.s.connect();
+  });
+  await pub.emit('hello', { pid: pub.pid, name: '開放', avatar: 'fox' });
+  const backAt = Date.now();
+  while (Date.now() - backAt < 4000 && !(pub.st && pub.st.code === code && pub.st.discovering === true)) await sleep(30);
+  assert(pub.st && pub.st.discovering === true && pub.st.code === code, 'rejoin keeps the nearby toggle on');
+  const dup = io(URL, { transports: ['websocket'], forceNew: true });
+  await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('dup')), 8000); dup.on('connect', () => { clearTimeout(t); res(); }); });
+  await new Promise((res) => dup.emit('hello', { pid: pub.pid, name: '開放', avatar: 'fox' }, res));
+  dup.disconnect();
+  await sleep(200);
+  assert((await look2.emit('nearby', origin)).rooms.some(r => r.code === code), 'closing a spare host socket does not unpublish');
+  pub.s.disconnect();
+  await sleep(14000);
+  const late = await (await mk('搜3')).emit('nearby', origin);
+  assert(late && !late.error && !late.rooms.some(r => r.code === code), 'listing expires only after the host has been gone past the ttl');
+  try { friend.s.close(); look2.s.close(); dup.close(); } catch (e) {}
   await domCard(origin);
   async function domCard(origin) {
     const port = 53400 + (process.pid % 200);
@@ -142,6 +185,40 @@ async function mk(name, avatar = 'fox') {
     try { dev.ws.close(); } catch (e) {}
   }
   [a, b, c, guest, joiner, h, look, j1, j2, spam].forEach(p => { try { p.s.close(); } catch (e) {} });
+  const keep = await mk('持久');
+  const keepCode = (await keep.emit('create')).room;
+  const precise = +(origin.lat + 0.15 / 111.32).toFixed(6);
+  assert((await keep.act('discover', { on: true, lat: precise, lng: origin.lng })).ok, 'durable opt in');
+  const quiet = await mk('私');
+  const quietCode = (await quiet.emit('create')).room;
+  try { srv.kill('SIGTERM'); } catch (e) {}
+  await new Promise((res) => {
+    if (srv.exitCode != null) return res();
+    const t = setTimeout(res, 5000);
+    srv.once('exit', () => { clearTimeout(t); res(); });
+  });
+  const saved = JSON.parse(fs.readFileSync(path.join(DATA, 'db.json'), 'utf8'));
+  const raw = saved.rooms && saved.rooms[keepCode];
+  const coarse = Math.round(precise * 1000) / 1000;
+  const coarseLng = Math.round(origin.lng * 1000) / 1000;
+  assert(raw && raw.discover && Math.abs(raw.discover.lat - coarse) < 1e-9 && Math.abs(raw.discover.lng - coarseLng) < 1e-9 && Object.keys(raw.discover).sort().join() === 'at,hostPid,lat,lng' && !JSON.stringify(raw.discover).includes('email'), 'restart snapshot keeps only the coarse pin');
+  assert(!(saved.rooms[quietCode] && saved.rooms[quietCode].discover), 'a private room snapshot has no pin');
+  const srv2 = track(spawn(process.execPath, ['server.js'], { cwd: ROOT, detached: true, env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0', KEEPALIVE: '0', DISCOVER_TTL_MS: '8000' }, stdio: ['ignore', 'pipe', 'pipe'] }));
+  let log2 = ''; srv2.stdout.on('data', d => { log2 += d; }); srv2.stderr.on('data', d => { log2 += d; });
+  const tBoot = Date.now(); while (!/on :/.test(log2)) { if (srv2.exitCode != null || Date.now() - tBoot > 8000) throw new Error(log2.slice(-400)); await sleep(40); }
+  const seeker = await mk('重開');
+  const again = await seeker.emit('nearby', origin);
+  assert(again.rooms.some(r => r.code === keepCode) && !again.rooms.some(r => r.code === quietCode), 'restored opt-in is searchable and a private room is not ' + again.rooms.map(r => r.code).join(','));
+  assert(!JSON.stringify(again).includes(String(coarse)) && !JSON.stringify(again).includes(String(precise)) && !JSON.stringify(again).includes('latitude'), 'restored search does not leak coordinates');
+  const back = io(URL, { transports: ['websocket'], forceNew: true });
+  const backC = { st: null };
+  back.on('state', st => { backC.st = st; });
+  await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('back')), 8000); back.on('connect', () => { clearTimeout(t); res(); }); });
+  await new Promise((res) => back.emit('hello', { pid: keep.pid, name: '持久', avatar: 'fox' }, res));
+  const restoredAt = Date.now();
+  while (Date.now() - restoredAt < 4000 && !(backC.st && backC.st.code === keepCode && backC.st.discovering === true)) await sleep(30);
+  assert(backC.st && backC.st.discovering === true && backC.st.isHost === true && !JSON.stringify(backC.st).includes(String(coarse)), 'restored host still sees the open toggle and no coordinates');
+  try { seeker.s.close(); back.close(); keep.s.close(); quiet.s.close(); } catch (e) {}
   killAll();
   console.log('NEARBY TESTS PASSED');
   process.exit(0);

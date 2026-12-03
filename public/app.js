@@ -10,6 +10,7 @@ const ROLE = {
   merlin:   { n: '梅林', en: 'MERLIN', side: 'good', d: '你知道誰是壞人（莫德雷德除外）。暗中引導好人，但千萬別暴露自己——刺客正在找你。' },
   percival: { n: '派西維爾', en: 'PERCIVAL', side: 'good', d: '你看到兩個人：一個是梅林，一個是假扮梅林的莫甘娜。分辨真假，保護真正的梅林。' },
   servant:  { n: '亞瑟的忠臣', en: 'LOYAL SERVANT', side: 'good', d: '你沒有特殊資訊。靠觀察發言和投票，找出隱藏在圓桌旁的叛徒。' },
+  unfaithful: { n: '不忠僕從', en: 'UNFAITHFUL SERVANT', side: 'good', d: '身份卡是好人陣營。你只能出成功，夜晚看得到刺客。梅林會把你看成壞人，湖中仙女則看到好人。你的勝負跟壞人走：壞人贏，你才算贏。' },
   assassin: { n: '刺客', en: 'ASSASSIN', side: 'evil', d: '破壞任務。若好人完成 3 個任務，你有最後一次機會刺殺梅林，刺中即壞人逆轉勝利。' },
   morgana:  { n: '莫甘娜', en: 'MORGANA', side: 'evil', d: '在派西維爾眼中，你與梅林一模一樣。扮演梅林，把他引入歧途。' },
   mordred:  { n: '莫德雷德', en: 'MORDRED', side: 'evil', d: '梅林看不見你。利用這份隱形，混入任務隊伍。' },
@@ -17,6 +18,8 @@ const ROLE = {
   minion:   { n: '莫德雷德的爪牙', en: 'MINION OF MORDRED', side: 'evil', d: '你知道你的壞人同伴。互相掩護，讓 3 個任務失敗。' },
   lancelot_good: { n: '蘭斯洛特（正）', en: 'LANCELOT (LOYAL)', side: 'good', d: '你知道邪惡蘭斯洛特是誰。你即使是好人也可以出失敗卡。忠誠牌可能讓你們互換陣營。' },
   lancelot_evil: { n: '蘭斯洛特（邪）', en: 'LANCELOT (EVIL)', side: 'evil', d: '你知道正義蘭斯洛特是誰。忠誠牌可能讓你們互換陣營。' },
+  sorcerer_good: { n: '術士', en: 'SORCERER', side: 'good', d: '你沒有額外資訊。任務只可以出成功或魔法，不能出失敗。' },
+  sorcerer_evil: { n: '術士', en: 'SORCERER', side: 'evil', d: '你認得到其他壞人，但睇唔到奧伯倫。任務只可以出成功或魔法，不能出失敗。' },
 };
 // [key, name, unlock type, need]
 const CARDBACKS = [['cardback', '經典', 'free', 0], ['cardback_xmas', '聖誕', 'free', 0], ['cardback_sakura', '櫻花', 'games', 2], ['cardback_halloween', '萬聖節', 'games', 3], ['cardback_lny', '農曆新年', 'games', 6],
@@ -43,7 +46,7 @@ const skinsFor = (role) => {
   }
   return out;
 };
-const ROLE_ORDER = ['merlin', 'percival', 'servant', 'assassin', 'morgana', 'mordred', 'oberon', 'minion'];
+const ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'assassin', 'morgana', 'mordred', 'oberon', 'minion'];
 const img = (r) => `/img/${r}.webp`, thumb = (r) => `/img/${r}_t.webp`, thumbCb = (k) => `/img/${k}.webp`;
 const SKINS = [
   { id: 'classic', n: '經典', need: 0 },
@@ -148,7 +151,7 @@ const TEAM_SIZES = { 5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4],
 const LOGO = `<img class="logo merlin" src="/img/logo-merlin.webp" alt="" width="88" height="88" decoding="async">`;
 const AMIGOS = `<img class="amigos-mark" src="/img/amigos.webp" alt="Amigos' Party" width="22" height="18" decoding="async">`;
 const ROLE_ART = {};
-const RN = { merlin:'梅林', percival:'派西維爾', servant:'忠臣', lancelot_good:'蘭斯洛特（正）', assassin:'刺客', morgana:'莫甘娜', mordred:'莫德雷德', oberon:'奧伯倫', minion:'爪牙', lancelot_evil:'蘭斯洛特（邪）' };
+const RN = { merlin:'梅林', percival:'派西維爾', servant:'忠臣', unfaithful:'不忠僕從', lancelot_good:'蘭斯洛特（正）', sorcerer_good:'術士', assassin:'刺客', morgana:'莫甘娜', mordred:'莫德雷德', oberon:'奧伯倫', minion:'爪牙', lancelot_evil:'蘭斯洛特（邪）', sorcerer_evil:'術士' };
 
 // ================= identity =================
 const LS = window.localStorage;
@@ -471,6 +474,52 @@ function toggleEmotes(btn) {
     if (now - emoLast < 2000) return toast('慢少少，2 秒後再發'); emoLast = now; socket.emit('emote', { e: b.dataset.e }); closeEmotes(); };
   setTimeout(() => document.addEventListener('pointerdown', emoOutside, true), 0);
 }
+let sayDraft = '';
+let sayFocused = false;
+let saySending = false;
+function parkSayDraft() {
+  const input = document.querySelector('.mic-say input');
+  if (!input) return;
+  sayDraft = input.value;
+  sayFocused = document.activeElement === input;
+}
+function restoreSayDraft() {
+  const input = document.querySelector('.mic-say input');
+  if (!input) { sayDraft = ''; sayFocused = false; return; }
+  if (input.value !== sayDraft) input.value = sayDraft;
+  if (sayFocused && document.activeElement !== input) input.focus({ preventScroll: true });
+}
+function canTypeSay() {
+  return !!(S && S.settings && S.settings.mic === true && !S.spectating && !(S.game && S.game.phase === 'end'));
+}
+function sayLinesHtml() {
+  if (!S || !S.settings || S.settings.mic !== true || (S.game && S.game.phase === 'end')) return '';
+  const lines = (Array.isArray(S.says) ? S.says : []).filter(l => l && l.text).slice(-1);
+  if (!lines.length) return '';
+  return `<div class="say-lines">${lines.map(l => `<p class="say-line"><span class="say-who">${esc(l.name || '騎士')}</span><span class="say-text">${esc(l.text)}</span></p>`).join('')}</div>`;
+}
+function micSayHtml() {
+  if (!canTypeSay()) return '';
+  return `<form class="mic-say" autocomplete="off"><input type="text" maxlength="40" enterkeyhint="send" placeholder="輸入文字" aria-label="輸入文字" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="submit" data-a="say" aria-label="送出">送出</button></form>`;
+}
+async function sendSay() {
+  if (saySending) return;
+  const input = document.querySelector('.mic-say input');
+  if (!input || !canTypeSay()) return;
+  const text = input.value.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+  if (!text) { input.value = ''; sayDraft = ''; return; }
+  saySending = true;
+  try {
+    const r = await emit('table:say', { text });
+    if (r && r.ok) { input.value = ''; sayDraft = ''; }
+    else sayDraft = input.value;
+  } finally { saySending = false; }
+}
+document.addEventListener('submit', (e) => {
+  if (!e.target || !e.target.classList || !e.target.classList.contains('mic-say')) return;
+  e.preventDefault();
+  sendSay();
+});
 socket.on('emote', ({ id, e } = {}) => {
   if (e !== SUPPORT_EMOTE && !EMOTES.includes(e)) return;
   const st = Array.from(document.querySelectorAll('.rt .st[data-sid]')).find(x => x.dataset.sid === id && x.offsetParent); if (!st) return;
@@ -517,7 +566,7 @@ socket.on('state', (st) => {
   handleEvent(st);
   syncEntranceFx(prevIds);
   if (actConfirm && !actConfirm.busy && !confirmStillValid(actConfirm)) {
-    toast(actConfirm.kind === 'lady' ? '查驗已經失效' : '刺殺已經失效', 'bad');
+    toast(actConfirm.kind === 'lady' ? '查驗已經失效' : actConfirm.kind === 'identify' ? '指認已經失效' : '刺殺已經失效', 'bad');
     closeModal();
   }
   if (abortAsk && !abortAsk.busy && (!st.game || st.game.phase === 'end' || !st.isHost)) closeModal();
@@ -560,23 +609,28 @@ function confirmStillValid(c) {
   const target = g.seats.find(s => s && s.id === c.id);
   if (!target || target.id === S.meId) return false;
   if (c.kind === 'lady') return g.phase === 'lady' && g.ladyId === S.meId && !(g.ladyUsed || []).includes(target.id);
-  return g.phase === 'assassin' && me.role === 'assassin' && !target.evil;
+  if (c.kind === 'identify') return g.phase === 'assassin' && g.servantHunt === 'choose' && me.role === 'assassin' && target.id !== S.meId;
+  if (g.phase !== 'assassin' || g.servantHunt === 'choose' || target.evil) return false;
+  if (g.defectorId) return g.defectorId === S.meId;
+  return !!me.canAssassinate;
 }
 function openActConfirm(kind) {
   const g = S && S.game;
   const id = [...selected][0];
   if (!g || !id) return;
   const draft = { kind, id, phase: g.phase, busy: false };
-  if (!confirmStillValid(draft)) return toast(kind === 'lady' ? '現在不能查驗這位騎士' : '現在不能刺殺這位騎士', 'bad');
+  if (!confirmStillValid(draft)) return toast(kind === 'lady' ? '現在不能查驗這位騎士' : kind === 'identify' ? '現在不能指認這位騎士' : '現在不能刺殺這位騎士', 'bad');
   const target = g.seats.find(s => s.id === id);
   const seatNo = target.seat || (g.seats.findIndex(s => s.id === id) + 1);
   const lady = kind === 'lady';
+  const identify = kind === 'identify';
   actConfirm = draft;
   openModal(`<div class="actconf ${lady ? 'lake' : 'slay'}" id="actconf" role="dialog" aria-modal="true" aria-labelledby="actconf-title">
-    <h2 id="actconf-title">${lady ? '查驗這位騎士？' : '刺殺這位騎士？'}</h2>
+    ${lady ? '<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>湖中仙女</div>' : ''}
+    <h2 id="actconf-title">${lady ? '查驗這位騎士？' : identify ? '指認這位是不忠僕從？' : '刺殺這位騎士？'}</h2>
     <div class="actconf-who">${av(target, 84)}<div class="actconf-meta"><b>${esc(target.name)}</b><span>${seatNo}號</span></div></div>
-    <p class="actconf-note" id="actconf-note">${lady ? '只有你會看到陣營。取消不會查驗。' : '刺中梅林紅方勝，刺錯藍方勝。取消不會刺殺。'}</p>
-    <div class="actconf-btns"><button type="button" class="btn ghost" id="act-cancel">取消</button><button type="button" class="btn ${lady ? '' : 'evil'}" id="act-ok">${lady ? '確認查驗' : '確認刺殺'}</button></div>
+    <p class="actconf-note" id="actconf-note">${lady ? '只有你會看到陣營。取消不會查驗。' : identify ? '猜錯不會向全房公開你指了誰，你仍然可以刺殺。取消不會指認。' : '刺中梅林紅方勝，刺錯藍方勝。取消不會刺殺。'}</p>
+    <div class="actconf-btns"><button type="button" class="btn ghost" id="act-cancel">取消</button><button type="button" class="btn ${lady ? '' : 'evil'}" id="act-ok">${lady ? '確認查驗' : identify ? '確認指認' : '確認刺殺'}</button></div>
   </div>`, (el) => {
     const cancel = $('#act-cancel', el);
     const ok = $('#act-ok', el);
@@ -584,10 +638,10 @@ function openActConfirm(kind) {
     cancel.onclick = () => { if (actConfirm && actConfirm.busy) return; closeModal(); };
     ok.onclick = async () => {
       if (!actConfirm || actConfirm.busy || ok.disabled) return;
-      if (!confirmStillValid(actConfirm)) { toast(lady ? '查驗已經失效' : '刺殺已經失效', 'bad'); closeModal(); return; }
+      if (!confirmStillValid(actConfirm)) { toast(lady ? '查驗已經失效' : identify ? '指認已經失效' : '刺殺已經失效', 'bad'); closeModal(); return; }
       actConfirm.busy = true; ok.disabled = true; cancel.disabled = true; modalLock = true;
       const idNow = actConfirm.id;
-      const r = await act(lady ? 'lady' : 'assassinate', { id: idNow });
+      const r = await act(lady ? 'lady' : identify ? 'identify' : 'assassinate', { id: idNow });
       if (r && r.ok) selected = new Set();
       closeModal();
     };
@@ -1296,7 +1350,7 @@ async function joinRoom(code) {
   else if (r.stillSeated) { closeModal(); go('home'); }
   else if (r.error && heldRoom && heldRoom.code === String(code || '').toUpperCase() && /找不到/.test(r.error)) { clearHeld(); render(); }
 }
-let discoverOn = false, sitPend = 0, sitGen = 0;
+let sitPend = 0, sitGen = 0, discoverBusy = false;
 function clearSitPreview() {
   document.querySelectorAll('.rt .st.sit-preview').forEach(el => {
     el.classList.remove('sit-preview');
@@ -1325,17 +1379,31 @@ function requestPosition() {
     if (!window.isSecureContext) return resolve({ ok: false, msg: '需要 HTTPS 先可以搜尋附近房間' });
     if (!navigator.geolocation) return resolve({ ok: false, msg: '此瀏覽器不支援定位' });
     let done = false; const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    const timer = setTimeout(() => finish({ ok: false, msg: '定位逾時，請再試。仍可用房間號加入。' }), 9000);
-    navigator.geolocation.getCurrentPosition((pos) => {
+    const timer = setTimeout(() => finish({ ok: false, msg: '定位逾時，請再試。仍可用房間號加入。' }), 14000);
+    const once = (opts) => new Promise((res) => {
+      let settled = false; const stop = (v) => { if (!settled) { settled = true; res(v); } };
+      const t = setTimeout(() => stop(null), (opts.timeout || 8000) + 400);
+      navigator.geolocation.getCurrentPosition((pos) => {
+        clearTimeout(t);
+        const lat = pos && pos.coords && pos.coords.latitude, lng = pos && pos.coords && pos.coords.longitude;
+        if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) stop(null);
+        else stop({ lat, lng });
+      }, (err) => { clearTimeout(t); stop({ code: err && err.code }); }, opts);
+    });
+    (async () => {
+      // A fresh GPS/Wi-Fi fix first. A cached network position can sit kilometres
+      // away and hide a room that is actually inside the 5km radius.
+      const precise = await once({ enableHighAccuracy: true, timeout: 7000, maximumAge: 0 });
+      if (done) return;
+      if (precise && precise.lat != null) { clearTimeout(timer); return finish({ ok: true, lat: precise.lat, lng: precise.lng }); }
+      if (precise && precise.code === 1) { clearTimeout(timer); return finish({ ok: false, msg: '未允許位置權限。仍可用 4 位房間號加入。' }); }
+      const coarse = await once({ enableHighAccuracy: false, timeout: 5000, maximumAge: 180000 });
       clearTimeout(timer);
-      const lat = pos && pos.coords && pos.coords.latitude, lng = pos && pos.coords && pos.coords.longitude;
-      if (typeof lat !== 'number' || typeof lng !== 'number') finish({ ok: false, msg: '無法取得位置。仍可用房間號加入。' });
-      else finish({ ok: true, lat, lng });
-    }, (err) => {
-      clearTimeout(timer);
-      const c = err && err.code;
+      if (done) return;
+      if (coarse && coarse.lat != null) return finish({ ok: true, lat: coarse.lat, lng: coarse.lng });
+      const c = coarse && coarse.code;
       finish({ ok: false, msg: c === 1 ? '未允許位置權限。仍可用 4 位房間號加入。' : (c === 2 ? '暫時無法取得位置。仍可用房間號加入。' : '定位逾時，請再試。仍可用房間號加入。') });
-    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 });
+    })().catch(() => finish({ ok: false, msg: '暫時無法取得位置。仍可用房間號加入。' }));
   });
 }
 function joinDialog() {
@@ -1482,7 +1550,9 @@ function presetCard(pr) {
   const gc = g.filter(x=>x==='忠臣').length, ec = e.filter(x=>x==='爪牙').length;
   const gl = g.filter(x=>x!=='忠臣'); if (gc) gl.push(`忠臣×${gc}`);
   const el = e.filter(x=>x!=='爪牙'); if (ec) el.push(`爪牙×${ec}`);
-  return `<div class="preset"><div class="blue"><b>藍方 ${pr.good.length}</b>${gl.map(v => `<span class="pill">${v}</span>`).join('')}</div><div class="red"><b>紅方 ${pr.evil.length}</b>${el.map(v => `<span class="pill">${v}</span>`).join('')}</div></div>`;
+  const knife = pr.morganaAssassin ? '<div class="tiny">莫甘娜負責刺殺</div>' : '';
+  const blocked = pr.sorcererFit && pr.sorcererFit !== 'ok' ? '<div class="preset-warn">呢個組合裝唔下術士一對，開局會被拒絕，唔會悄悄拿掉術士。</div>' : '';
+  return `<div class="preset"><div class="blue"><b>藍方 ${pr.good.length}</b>${gl.map(v => `<span class="pill">${v}</span>`).join('')}</div><div class="red"><b>紅方 ${pr.evil.length}</b>${el.map(v => `<span class="pill">${v}</span>`).join('')}${knife}</div></div>${blocked}`;
 }
 function skinArt(role, skin = 'classic') {
   if (role === 'servant' && skin === 'classic_male') return 'servant_male';
@@ -1565,13 +1635,15 @@ function roundTable(seats, o = {}) {
 function trackHtml(g) {
   return `<div class="track">${g.teamSizes.map((sz, i) => {
     const q = g.quests[i]; const cur = i === g.round && !['end', 'assassin'].includes(g.phase) && !q;
-    return `<div class="q ${q ? (q.success ? 'ok' : 'bad') : (cur ? 'cur' : '')}">${q ? (q.success ? '✓' : '✕') : sz}${i === g.twoFailRound ? '<span class="two">2敗</span>' : ''}<small>${q ? `${q.fails} 張失敗` : `第${i + 1}輪`}</small></div>`;
+    const detail = q ? (q.magic ? `${q.fails}敗·魔${q.magic}${q.magicFlip ? '翻' : ''}` : `${q.fails} 張失敗`) : `第${i + 1}輪`;
+    return `<div class="q ${q ? (q.success ? 'ok' : 'bad') : (cur ? 'cur' : '')}">${q ? (q.success ? '✓' : '✕') : sz}${i === g.twoFailRound ? '<span class="two">2敗</span>' : ''}<small>${detail}</small></div>`;
   }).join('')}</div>
   <div class="rej">否決 ${[1, 2, 3, 4, 5].map(i => `<i class="${i <= g.rejects ? 'on' : ''}">${i}</i>`).join('')}<span>5 次即壞人勝</span></div>`;
 }
 function knowsHtml(me, list) {
   if (!me.knows.length) return me.role === 'oberon' ? '你不知道同伴是誰，他們也不知道你。' : '你沒有額外資訊，靠推理吧。';
-  return me.knows.map(k => `${chip(k.id, list)} <span class="badge ${k.label.includes('壞') ? 'evil' : ''}">${esc(k.label)}</span>`).join('<br>');
+  const hot = (label) => label.includes('壞') || label === '刺客';
+  return me.knows.map(k => `${chip(k.id, list)} <span class="badge ${hot(k.label) ? 'evil' : ''}">${esc(k.label)}</span>`).join('<br>');
 }
 function teamHistoryHtml(g) {
   const seats = (g.seats || []).slice().sort((a, b) => (a.seat || 0) - (b.seat || 0));
@@ -1592,7 +1664,9 @@ function teamHistoryHtml(g) {
     const two = ri === g.twoFailRound;
     const known = props.find(p => p.approved) || props[0];
     const size = sizes[ri] || (known && known.team ? known.team.length : '');
-    const head = q ? (q.success ? '<em class="ok">成功</em>' : `<em class="bad">失敗 · ${q.fails || 0}張失敗</em>`) : '';
+    const head = !q ? '' : q.magic
+      ? (q.success ? `<em class="ok">成功 · 魔法${q.magic}${q.magicFlip ? '，已對調' : ''}</em>` : `<em class="bad">失敗 · ${q.fails || 0}張失敗 · 魔法${q.magic}${q.magicFlip ? '，已對調' : ''}</em>`)
+      : (q.success ? '<em class="ok">成功</em>' : `<em class="bad">失敗 · ${q.fails || 0}張失敗</em>`);
     const rows = props.map((p, k) => {
       const cells = seats.map((s, i) => {
         const num = s.seat || (i + 1);
@@ -1688,14 +1762,19 @@ function handleEvent(st) {
   else if (ev.type === 'quest') {
     queueModal(() => showQuest(ev));
     const sp = st.game && st.game.me && st.game.me.swordPrivate;
-    if (sp) queueModal(() => openModal(`<h2>王者之劍（僅你可見）</h2><p class="center">${esc(P(sp.target).name)} 原本出的是 <b>${sp.original?'成功':'失敗'}</b>，已被你翻轉。</p><button class="btn" id="ok">知道了</button>`, el => $('#ok',el).onclick=closeModal));
+    if (sp) queueModal(() => openModal(`<h2>王者之劍（僅你可見）</h2><p class="center">${esc(P(sp.target).name)} 原本出的是 <b>${sp.original === 'magic' ? '魔法' : sp.original ? '成功' : '失敗'}</b>${sp.original === 'magic' ? '，已被你翻成失敗，不再計入魔法。' : '，已被你翻轉。'}</p><button class="btn" id="ok">知道了</button>`, el => $('#ok',el).onclick=closeModal));
     if (ev.lance) queueModal(() => showLance(ev.lance));
   }
   else if (ev.type === 'lady') queueModal(() => showLady(ev));
   else if (ev.type === 'veto') queueModal(() => openModal(`<div class="vuse"><img src="/img/veto.webp" alt="回避卡" width="150" height="200"></div><h2>${esc(ev.name||'一位騎士')} 使用咗回避卡</h2><p class="center small muted">已退出隊伍，本輪否決不增加，隊長需重新組隊。</p><button class="btn" id="ok">知道了</button>`, el => $('#ok',el).onclick=closeModal));
   else if (ev.type === 'end') { if (ev.prev) queueModal(() => showVote(ev.prev)); queueModal(showEnd); }
   else if (ev.type === 'abort') toast('房主已結束本局');
-  else if (ev.type === 'earlyassassin') queueModal(() => openModal(`<div class="center"><div class="big">🗡️</div><h2 class="result-evil">提前刺殺！</h2><p>${esc(ev.name || '刺客')} 發動提前刺殺，紅方已亮明身份（奧伯倫除外）。<br>刺客正在選擇目標：刺中梅林紅方勝，刺錯藍方勝。</p></div><button class="btn" id="ok">知道了</button>`, el => $('#ok', el).onclick = closeModal));
+  else if (ev.type === 'earlyassassin') queueModal(() => openModal(`<div class="center"><div class="big">🗡️</div><h2 class="result-evil">提前刺殺！</h2><p>${esc(ev.name || '刺客')} 發動提前刺殺，紅方已亮明身份（奧伯倫除外）。<br>${ev.hunt ? '刺客可以先指認不忠僕從，也可以跳過，直接刺殺。' : '刺客正在選擇目標：刺中梅林紅方勝，刺錯藍方勝。'}</p></div><button class="btn" id="ok">知道了</button>`, el => $('#ok', el).onclick = closeModal));
+  else if (ev.type === 'identify') queueModal(() => openModal(ev.hit
+    ? `<h2>指認正確</h2><p class="center">${esc(ev.name || '不忠僕從')} 是不忠僕從，已經叛變。<br>不參與討論，直接由他開刀。</p><button class="btn" id="ok">知道了</button>`
+    : ev.skipped
+      ? `<h2>跳過指認</h2><p class="center">刺客不指認不忠僕從，直接進行刺殺。</p><button class="btn" id="ok">知道了</button>`
+      : `<h2>指認未中</h2><p class="center">不忠僕從沒有叛變。人選不會公開。<br>刺客仍然可以照常刺殺。</p><button class="btn" id="ok">知道了</button>`, el => $('#ok', el).onclick = closeModal));
   else if (ev.type === 'host') toast(ev.id === st.meId ? '你現在是房主 👑' : `${ev.name} 成為新房主 👑`);
   if (ev.type === 'quest' && ev.then === 'end') queueModal(showEnd);
 }
@@ -1716,12 +1795,15 @@ const ROLE_INFO = {
   oberon: '梅林可以看到你是壞人；你同隊友互相唔知。',
   minion: '你知道壞人隊友（奧伯倫除外）。梅林看得到你。',
   lancelot_evil: '你知道另一位蘭斯洛特是誰。忠誠牌可能讓你們互換陣營。',
+  sorcerer_good: '你沒有額外資訊，同忠臣一樣。任務只可以出成功或魔法，不能出失敗。魔法張數是單數時，會把該輪結果對調。',
+  sorcerer_evil: '你知道其他壞人（奧伯倫除外）。梅林看不到你。任務只可以出成功或魔法，不能出失敗。魔法張數是單數時，會把該輪結果對調。',
+  unfaithful: '你是好人陣營，任務只能出成功。你看得到刺客，其他壞人看不到你，你也看不到他們。梅林會把你顯示為壞人；湖中仙女看到的是好人。勝負跟壞人走。若刺客指認中你，你不參與討論，直接代替他開刀。',
 };
 function showRole(first) {
   const g = S && S.game; const me = g && g.me; if (!me) return;
   const r = ROLE[me.role] || {}; const side = me.side || r.side;
   const seatNo = (id) => g.seats.findIndex(s => s.id === id) + 1;
-  const mates = (me.knows || []).map(k => { const p = P(k.id, g.seats); return `<div class="mate">${av(p, 40)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">${esc(k.label)}</div></div><span class="seatpill ${k.label.includes('壞') ? 'e' : ''}">${seatNo(k.id)}號</span></div>`; }).join('');
+  const mates = (me.knows || []).map(k => { const p = P(k.id, g.seats); const hot = k.label.includes('壞') || k.label === '刺客'; return `<div class="mate">${av(p, 40)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">${esc(k.label)}</div></div><span class="seatpill ${hot ? 'e' : ''}">${seatNo(k.id)}號</span></div>`; }).join('');
   const ladyMine = (g.ladyLog || []).filter(l => l.side && l.holder === S.meId).map(l => { const p = P(l.target, g.seats); return `<div class="mate">${av(p, 34)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">第 ${l.round + 1} 輪後查驗</div></div><span class="seatpill ${l.side === 'evil' ? 'e' : ''}">${seatNo(l.target)}號 · ${l.side === 'good' ? '好人' : '壞人'}</span></div>`; }).join('');
   const special = !['servant', 'minion'].includes(me.role);
   const sk = skinOf(me.role);
@@ -1733,14 +1815,14 @@ function showRole(first) {
       <div class="face front"><div class="rcard ${side} ${shinyOn() ? 'holo' : ''}"><div class="strip"></div><div class="rart" style="background-image:url(${img(art)})"></div>
         <div class="rname">${r.n || me.roleName}</div><span class="teampill ${side}">${side === 'good' ? '藍方' : '紅方'}</span></div></div></div></div></div>
     <div id="kn" class="hidden">
-      <div class="rinfo">${ROLE_INFO[me.role] || r.d || ''}${g.lanceSwitched !== undefined && me.side !== r.side ? '<br><b>注意：蘭斯洛特已互換陣營</b>' : ''}</div>
+      <div class="rinfo">${ROLE_INFO[me.role] || r.d || ''}${me.role === 'assassin' && g.settings && g.settings.board === 'unfaithful' ? '<br>本局你可以先指認不忠僕從，也可以跳過，直接刺殺。指中就由他立刻開刀；指錯你仍然可以刺殺，人選不會公開。' : ''}${g.lanceSwitched !== undefined && me.side !== r.side ? '<br><b>注意：蘭斯洛特已互換陣營</b>' : ''}${me.canAssassinate && me.role === 'morgana' ? '<br><b>這一局由你負責刺殺梅林。</b>' : ''}</div>
       ${mates ? `<div class="matepanel"><div class="mp-h">${side === 'evil' ? '可看到的隊友' : '可看到的人物'}</div>${mates}</div>` : ''}
       ${ladyMine ? `<div class="matepanel"><div class="mp-h">🌊 湖中仙女查驗結果</div>${ladyMine}</div>` : ''}
     </div>
     <div class="cover" id="cov">翻開前請確認旁邊沒有人偷看</div>
-    ${!first && me.role === 'assassin' && !['end', 'assassin'].includes(g.phase) ? '<button class="btn evil big" id="early">🗡️ 提前刺殺</button>' : ''}
+    ${!first && me.canAssassinate && !['end', 'assassin'].includes(g.phase) ? '<button class="btn evil big" id="early">🗡️ 提前刺殺</button>' : ''}
     <button class="btn big" id="ok">我記住了</button></div>`, (el) => {
-    const eb = $('#early', el); if (eb) eb.onclick = () => { if (!confirm('確定提前刺殺？\n紅方會即時亮明身份（奧伯倫除外），你要喺圓桌上揀一位玩家刺殺：刺中梅林紅方即勝，刺錯藍方即勝。')) return; closeModal(); act('earlyassassin'); };
+    const eb = $('#early', el); if (eb) eb.onclick = () => { const hunt = g.settings && g.settings.board === 'unfaithful'; if (!confirm(hunt ? '確定提前刺殺？\n紅方會即時亮明身份（奧伯倫除外）。你可以先指認不忠僕從，也可以跳過，直接刺殺。' : '確定提前刺殺？\n紅方會即時亮明身份（奧伯倫除外），你要喺圓桌上揀一位玩家刺殺：刺中梅林紅方即勝，刺錯藍方即勝。')) return; closeModal(); act('earlyassassin'); };
     const f = $('#flip', el); const rv = $('.reveal', el);
     f.onclick = () => {
       const on = !f.classList.contains('on');
@@ -1790,6 +1872,36 @@ function qBurst(host, ok) { // gold sparkles (success) / red embers (fail); tran
   const b = document.createElement('div'); b.className = 'qburst ' + (ok ? 'ok' : 'ng'); b.innerHTML = h; host.appendChild(b); setTimeout(() => b.remove(), 1400);
 }
 function showQuest(ev) {
+  const magic = ev.magic || 0;
+  if (magic) {
+    const fails = ev.fails || 0;
+    const successN = Math.max(0, (ev.size || 0) - fails - magic);
+    const cards = [];
+    for (let i = 0; i < successN; i++) cards.push('ok');
+    for (let i = 0; i < fails; i++) cards.push('ng');
+    for (let i = 0; i < magic; i++) cards.push('mg');
+    for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+    const baseOk = ev.baseSuccess !== undefined ? !!ev.baseSuccess : !ev.magicFlip;
+    const face = (c) => c === 'mg'
+      ? `<div class="f fr mg"><img src="/img/q_magic.svg?v=1" alt="魔法"></div>`
+      : `<div class="f fr ${c}"><img src="/img/${c === 'ok' ? 'q_success' : 'q_fail'}_t.webp?v=2" alt="${c === 'ok' ? '成功' : '失敗'}"></div>`;
+    const odd = magic % 2 === 1;
+    openModal(`<div class="qreveal"><div class="qr-h">第 ${ev.round + 1} 個任務 · 結果揭曉</div><div class="qr-sub">牌已打亂，睇唔到係邊個出</div>
+      <div class="qr-cards">${cards.map(c => `<div class="qc"><div class="qci"><div class="f b"><span>?</span></div>${face(c)}</div></div>`).join('')}</div>
+      <div class="qr-res ${ev.success ? 'ok' : 'ng'}" id="tl"><div class="t">${ev.success ? '任務成功' : '任務失敗'}</div><div class="s">${successN} 張成功、${fails} 張失敗、${magic} 張魔法</div><div class="s">照任務計法原本${baseOk ? '成功' : '失敗'}。魔法 ${magic} 張係${odd ? '單數，結果對調' : '雙數，結果不變'}。</div></div>
+      <button class="btn big" id="ok">繼續</button></div>`, async (el) => {
+      $('#ok', el).onclick = closeModal;
+      const cs = $$('.qc', el); await sleep(700);
+      for (let i = 0; i < cs.length; i++) {
+        const last = i === cs.length - 1;
+        if (last && cs.length > 1) { cs[i].classList.add('tense'); await sleep(1100); cs[i].classList.remove('tense'); }
+        cs[i].classList.add('on'); qBurst(cs[i], cards[i] === 'ok'); if (window.AvalonAudio) AvalonAudio.cue('tick'); if (navigator.vibrate && cards[i] === 'ng') navigator.vibrate(60);
+        await sleep(last ? 500 : 800);
+      }
+      const t = $('#tl', el); t && t.classList.add('on');
+    });
+    return;
+  }
   const cards = Array(ev.size).fill(true); for (let i = 0; i < ev.fails; i++) cards[i] = false;
   for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
   const sub = ev.fails === 0 ? '全部係成功牌' : `${ev.fails} 張失敗牌${ev.success ? '（本輪需要 2 張失敗先算失敗）' : ''}`;
@@ -1831,14 +1943,29 @@ function winTitle(winner) {
   if (winner === 'evil') return '紅方勝利';
   return '提前結束';
 }
+function knifeName(seats) {
+  return (seats || []).some(s => s && s.role === 'assassin') ? '刺客' : '莫甘娜';
+}
 function outcomeText(r) {
   const seats = r.players || r.seats || [];
   if (r.winner === 'none') return '不計勝負、不計分';
   const merlin = seats.find(s => s && s.role === 'merlin');
   const at = r.assassinTarget && seats.find(s => s && s.id === r.assassinTarget);
-  if (at && at.role === 'merlin') return `刺客刺中梅林（${at.seat || ''}號 ${at.name || ''}）`;
-  if (at && merlin) return `刺客刺中的是 ${at.seat || ''}號${(ROLE[at.role] || {}).n || ''}，梅林（${merlin.seat || ''}號）安然無恙`;
+  const byServant = r.assassinBy === 'unfaithful';
+  const missed = r.identifyResult === 'miss' ? '指認未中，' : '';
+  const knife = knifeName(seats);
+  if (at && at.role === 'merlin') return byServant ? `不忠僕從不參與討論，直接刺中梅林（${at.seat || ''}號 ${at.name || ''}）` : `${missed}${knife}刺中梅林（${at.seat || ''}號 ${at.name || ''}）`;
+  if (at && merlin) return byServant ? `不忠僕從刺中的是 ${at.seat || ''}號${(ROLE[at.role] || {}).n || ''}，梅林（${merlin.seat || ''}號）安然無恙` : `${missed}${knife}刺中的是 ${at.seat || ''}號${(ROLE[at.role] || {}).n || ''}，梅林（${merlin.seat || ''}號）安然無恙`;
   return factionText(r.reason || '');
+}
+function stakeOf(p) {
+  if (!p) return '';
+  if (p.winsWith === 'good' || p.winsWith === 'evil') return p.winsWith;
+  if (p.role === 'unfaithful') return 'evil';
+  return p.side || (ROLE[p.role] && ROLE[p.role].side) || '';
+}
+function playerWon(p, winner) {
+  return !!p && !!winner && winner !== 'none' && stakeOf(p) === winner;
 }
 function endMeta(r) {
   const bits = [];
@@ -1864,18 +1991,18 @@ function settleParts(r) {
   const rows = players.map(p => {
     const s = sc[p.id] || { total: 0, items: [], rank: players.length };
     const items = s.items || [];
-    return { p, total: s.total || 0, items, rank: s.rank || 0, side: p.side || (ROLE[p.role] && ROLE[p.role].side) || '' };
+    return { p, total: s.total || 0, items, rank: s.rank || 0, side: p.side || (ROLE[p.role] && ROLE[p.role].side) || '', stake: stakeOf(p) };
   }).sort((a, b) => (a.rank || 99) - (b.rank || 99) || (b.total - a.total));
   const mvp = !early && rows.find(x => x.p.id === r.mvp);
   const me = rows.find(x => x.p.id === myId);
-  const losers = !early && r.winner && r.winner !== 'none' ? rows.filter(x => x.side && x.side !== r.winner) : [];
+  const losers = !early && r.winner && r.winner !== 'none' ? rows.filter(x => x.stake && x.stake !== r.winner) : [];
   const loseMvp = losers.slice().sort((a, b) => (a.rank || 99) - (b.rank || 99) || b.total - a.total)[0] || null;
   return { rows, mvp, me, early, myId, loseMvp };
 }
 function youHtml(me, r) {
   if (!me) return '觀戰 · 不計個人分數';
   const role = esc((ROLE[me.p.role] || {}).n || '');
-  const result = r.winner === 'none' ? '不計勝負' : (me.side === r.winner ? '勝利' : '落敗');
+  const result = r.winner === 'none' ? '不計勝負' : (me.stake === r.winner ? '勝利' : '落敗');
   return `你是 ${esc(me.p.seat || '')}號 <span class="role">${role}</span> · ${result}`;
 }
 const ICO_SHARE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M5 4h9l5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm8 1.5V10h4.5L13 5.5zM12 11l-4 4h3v4h2v-4h3l-4-4z"/></svg>';
@@ -1973,6 +2100,14 @@ function setHTML(el, html) {
   if (!el.firstChild) el.appendChild(tpl.content); else morphChildren(el, tpl.content);
   return true;
 }
+// Connected, unseated people already on the room payload. Offline names stay
+// in that list so the lobby can remember them; they are not watching.
+function liveWatchers(state) {
+  const list = (state && state.spectators) || [];
+  let n = 0;
+  for (const p of list) if (p && p.online === true) n += 1;
+  return n;
+}
 function render() {
   const app = $('#app'); const inRoom = S && S.code;
   if (view !== 'skins') app.dataset.v = view || '';
@@ -1981,8 +2116,28 @@ function render() {
   $('#backBtn').classList.toggle('hidden', view === 'home');
   const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜' };
   const inRoomView = !!(view === 'room' && inRoom);
+  const liveGame = !!(inRoomView && S.game && S.game.phase !== 'end');
   const bar = document.querySelector('.topbar');
-  if (bar) bar.classList.toggle('in-room', inRoomView);
+  if (bar) {
+    bar.classList.toggle('in-room', inRoomView);
+    bar.classList.toggle('has-watch', liveGame);
+  }
+  const watch = $('#topWatch');
+  if (watch) {
+    if (liveGame) {
+      const n = liveWatchers(S);
+      const lab = watch.querySelector('.watch-label');
+      if (lab && lab.dataset.n !== String(n)) {
+        lab.dataset.n = String(n);
+        lab.textContent = String(n);
+      }
+      watch.dataset.n = String(n);
+      watch.setAttribute('aria-label', `觀看人數 ${n} 人`);
+      watch.classList.remove('hidden');
+    } else {
+      watch.classList.add('hidden');
+    }
+  }
   const acts = $('#topRoomActs');
   if (acts) {
     const show = inRoomView;
@@ -2012,6 +2167,7 @@ function render() {
     const mainEl = document.querySelector('main');
     const keepScroll = { w: scroller ? scroller.scrollTop : 0, m: mainEl ? mainEl.scrollTop : 0 };
     const before = {};
+    parkSayDraft();
     if (!S.game) $$('.rt .st[data-id]').forEach(e => { const r = e.getBoundingClientRect(); before[e.dataset.id] = [r.left, r.top]; });
     const faces = new Map();
     const nextHtml = S.game ? gameHtml() : lobbyHtml();
@@ -2045,6 +2201,7 @@ function render() {
       if (!(S && S.settings && S.settings.mic === true)) AvalonVoice.stripIcons();
       else AvalonVoice.afterRender();
     }
+    restoreSayDraft();
     paintUnshown();
   }
   else if (view === 'rules') { app.innerHTML = rulesHtml(); mountRules(); }
@@ -2224,23 +2381,45 @@ function expStatus(s) {
   return [['蘭斯洛特', s.lancelot], ['湖中仙女', s.lady], ['王者之劍', s.excalibur], ['回避卡', s.veto], ['麥克風模式', s && s.mic]]
     .map(([n, on]) => `<span class="xp ${on ? 'on' : ''}">${n}<i>${on ? '已開啟' : '未開啟'}</i></span>`).join('');
 }
+function boardKey(s) {
+  if (s && s.board === 'sorcerer') return 'sorcerer';
+  if (s && s.board === 'unfaithful') return 'unfaithful';
+  return 'standard';
+}
+function boardLabel(s) {
+  const key = boardKey(s);
+  return key === 'sorcerer' ? '術士' : key === 'unfaithful' ? '不忠僕從版' : '標準版';
+}
 function cfgSheetHtml() {
   if (!S) return '';
   const n = S.capacity, s = S.settings, host = S.isHost; const dis = host ? '' : 'disabled';
-  const tg = (k, title, desc, icon) => `<div class="toggle">${icon || ''}<div class="grow"><b>${title}</b><div class="muted small">${desc}</div></div><button class="sw ${s[k] ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis}></button></div>`;
-  return `<h2>${n} 人局設定</h2>${host ? '' : '<div class="center small muted">由房主設定，所有人即時同步</div>'}
+  const board = boardKey(s);
+  const locked = board === 'unfaithful';
+  const tg = (k, title, desc, icon, lock) => `<div class="toggle${lock ? ' is-lock' : ''}">${icon || ''}<div class="grow"><b>${title}</b><div class="muted small">${desc}</div></div><button class="sw ${s[k] && !lock ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis || lock ? 'disabled' : ''}></button></div>`;
+  const boardBtn = (id, title, desc) => `<button type="button" class="boardpick ${board === id ? 'sel' : ''}" data-a="pickboard" data-b="${id}" ${dis} aria-pressed="${board === id ? 'true' : 'false'}"><b>${title}</b><span>${desc}</span></button>`;
+  return `<h2>${boardLabel(s)} · ${n} 人局設定</h2>${host ? '' : '<div class="center small muted">由房主設定，所有人即時同步</div>'}
+    <div class="small muted" style="margin-top:6px">板子</div>
+    <div class="boards" role="radiogroup" aria-label="板子">
+      ${boardBtn('standard', '標準版', '5–12 人，可調人數、湖中仙女、王者之劍同蘭斯洛特')}
+      ${boardBtn('sorcerer', '術士', '5 人起，一對術士換走一位忠臣同一位爪牙')}
+      ${boardBtn('unfaithful', '不忠僕從版', '只供 9 或 10 人 · 陣容固定')}
+    </div>
     <div class="small muted" style="margin-top:6px">玩家人數</div>
-    <div class="nums">${[5,6,7,8,9,10,11,12].map(k => `<button data-a="cap" data-n="${k}" class="${k === n ? 'sel' : ''}" ${dis}>${k}</button>`).join('')}</div>
+    <div class="nums">${[5,6,7,8,9,10,11,12].map(k => {
+      const off = locked && k !== 9 && k !== 10;
+      return `<button data-a="cap" data-n="${k}" class="${k === n ? 'sel' : ''}" ${dis || off ? 'disabled' : ''} title="${off ? '不忠僕從版未有此人數' : ''}">${k}</button>`;
+    }).join('')}</div>
+    ${locked ? '<div class="tiny muted">不忠僕從版只供 9 或 10 人。5–8 人同 11–12 人未有此陣容，所以不能選。</div>' : '<p class="tiny muted">標準版沿用而家嘅角色表。術士板由 5 人起。不忠僕從版只供 9 或 10 人。</p>'}
     ${presetCard(S.preset)}
     <div class="tiny muted" style="margin-top:6px">任務人數：${(S.teamSizes || []).join(' / ')}${n >= 7 ? '（第 4 輪需 2 張失敗）' : ''}　減少人數時，多出座位上的玩家會自動離座</div>
     ${tg('lady', '湖中仙女', '第 2–4 個任務後查驗一人陣營（8 人以上預設開啟）', `<img src="${thumb('lady')}" alt="">`)}
     ${tg('mic', '麥克風模式', '預設關閉。開啟後，已就座的玩家先各自點自己頭像右下角的咪，不會自動開咪。關閉時頭像上不會有咪圖示。', '')}
-    ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${discoverOn ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${discoverOn ? '已開放 · 約 5 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
+    ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${S.discovering ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${S.discovering ? '已開放 · 約 5 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
     ${tg('veto', '允許使用回避卡', '投票時可用一張回避卡退出隊伍，不計否決（每贏一局得 1 張，上限 10）')}
     ${tg('excalibur', '王者之劍', '隊長把劍交給隊員，任務後可翻轉一張任務卡')}
-    ${tg('lancelot', '蘭斯洛特', '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）')}
-    <div class="adv"><button class="btn ghost sm" data-a="adv" ${dis}>${s.advanced ? '收起進階角色調整' : '進階：自行調整角色（選用）'}</button></div>
-    ${s.advanced ? `<div class="small muted" style="margin-top:8px">進階模式會改寫上方預設陣容</div>${[['percival','派西維爾'],['morgana','莫甘娜'],['mordred','莫德雷德'],['oberon','奧伯倫']].map(([k, nm]) => `<div class="toggle"><div class="grow"><b>${nm}</b></div><button class="sw ${s[k] ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis}></button></div>`).join('')}` : ''}
+    ${tg('lancelot', '蘭斯洛特', locked ? '不忠僕從版陣容已固定，不能同時加入蘭斯洛特' : '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）', '', locked)}
+    ${locked ? '<div class="tiny muted" style="margin-top:8px">不忠僕從版陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。</div>' : `<div class="adv"><button class="btn ghost sm" data-a="adv" ${dis}>${s.advanced ? '收起進階角色調整' : '進階：自行調整角色（選用）'}</button></div>
+    ${s.advanced ? `<div class="small muted" style="margin-top:8px">進階模式會改寫上方預設陣容</div>${[['percival','派西維爾'],['morgana','莫甘娜'],['mordred','莫德雷德'],['oberon','奧伯倫']].map(([k, nm]) => `<div class="toggle"><div class="grow"><b>${nm}</b></div><button class="sw ${s[k] ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis}></button></div>`).join('')}` : ''}`}
     <button class="btn" data-a="cfgclose" style="margin-top:12px">完成</button>`;
 }
 function lobbyHtml() {
@@ -2254,22 +2433,56 @@ function lobbyHtml() {
       marker: p => (p.ready ? '✅' : ''),
       cls: p => (p.isHost || p.id === S.hostId ? 'host' : ''),
       sub: p => (p.isHost || p.id === S.hostId ? '<span class="hostpill">房主</span>' : '') + (p.id === S.meId ? '<span class="mepill">我</span>' : ''),
-      center: `<div class="seatcount"><b>${x}<small>/${n}</small></b><span>已就座</span></div>` })}
+      center: `<div class="seatcount"><b>${x}<small>/${n}</small></b><span>已就座</span></div>${sayLinesHtml()}` })}
     </div>
   <div class="card cfgcard" data-a="cfg">
-    <div class="row between"><h3 style="margin:0">${n} 人局</h3><span class="small gold">${host ? '調整 ›' : '查看 ›'}</span></div>
+    <div class="row between"><h3 style="margin:0">${boardLabel(s)} · ${n} 人局</h3><span class="small gold">${host ? '調整 ›' : '查看 ›'}</span></div>
     ${presetCard(S.preset)}
     <div class="xps">${expStatus(s)}</div>
   </div>
   <div class="bottombar">${avoidBtn()}
-    ${host ? `<button class="btn" data-a="start" ${x === n ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
+    ${host ? `<button class="btn" data-a="start" ${x === n && !(s.board === 'sorcerer' && S.preset && S.preset.sorcererFit && S.preset.sorcererFit !== 'ok') ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
+  </div>${micSayHtml()}`;
+}
+function voteAskHtml(g) {
+  return `<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 組隊投票</div>
+    <h2 id="actpop-title">是否同意此隊伍出任務？</h2>
+    ${voteTeamHtml(g.team)}
+    <p class="actpop-note">全員投完後同時公開</p>
+    <div class="btns"><button class="btn good" data-a="vote" data-v="1">✓ 贊成</button><button class="btn evil" data-a="vote" data-v="0">✕ 反對</button></div>`;
+}
+function questPickHtml(canFail, magicRole) {
+  const ok = `<button type="button" class="qcard ok" data-a="quest" data-v="1" aria-label="任務成功"><img src="/img/q_success.webp?v=2" alt="任務成功" width="240" height="320" decoding="async"></button>`;
+  if (magicRole) {
+    const spell = `<button type="button" class="qcard magic" data-a="quest" data-v="magic" aria-label="魔法"><img src="/img/q_magic.svg?v=1" alt="魔法" width="240" height="320" decoding="async"></button>`;
+    const who = magicRole === 'sorcerer_evil' ? '壞人陣營術士' : '好人陣營術士';
+    return `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick">${ok}${spell}</div><div class="small muted center qpick-note">${who}只可以出「成功」或「魔法」</div>`;
+  }
+  const fail = canFail
+    ? `<button type="button" class="qcard ng" data-a="quest" data-v="0" aria-label="任務失敗"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button>`
+    : `<button type="button" class="qcard ng locked" data-a="quest" data-v="0" aria-disabled="true" aria-label="任務失敗，不可選擇"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"><span class="qlock" aria-hidden="true"><b>不可按</b></span></button>`;
+  const note = canFail ? '' : '<div class="small muted center qpick-note">你只能出「成功」</div>';
+  return `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick">${ok}${fail}</div>${note}`;
+}
+function questAskHtml(g, me) {
+  const two = g.twoFailRound === g.round ? '<p class="actpop-note warn">本輪需 2 張失敗才算任務失敗</p>' : '';
+  return `<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 任務</div>
+    <h2 id="actpop-title">秘密選擇你的任務卡</h2>
+    ${two}
+    ${questPickHtml(!!me.canFail, me.canMagic ? me.role : '')}`;
+}
+function ladyResumeHtml(p) {
+  return `<div class="lady-resume" role="region" aria-label="湖中仙女查驗">
+    <div class="lady-resume-who">${av(p, 40)}<div><b>${esc(p.name)}</b><span>${p.seat || ''}號</span></div></div>
+    <button type="button" class="btn" data-a="lady">查驗</button>
+    <button type="button" class="lady-resume-x" data-a="ladyclear" aria-label="取消選擇">×</button>
   </div>`;
 }
 function gameHtml() {
   const g = S.game; const me = g.me; const meId = S.meId;
   const need = g.teamSizes[g.round]; const isLeader = g.leaderId === meId; const isLady = g.ladyId === meId;
-  let panel = '', center = '';
+  let panel = '', center = '', actionPop = '';
   const selCount = selected.size;
   let pickLive = false;
   if (g.phase === 'team') {
@@ -2287,8 +2500,8 @@ function gameHtml() {
     else if (picking) panel = `<div class="phase">隊長正在選擇隊伍</div>`;
   } else if (g.phase === 'vote') {
     center = `<b>投票中</b>${g.voted.length}/${g.n} 已投`;
-    panel = `<div class="phase">是否同意此隊伍出任務？</div>${voteTeamHtml(g.team)}<div class="small muted" style="margin-top:6px">全員投完後同時公開</div>` +
-      (me && !me.voted ? `<div class="btns"><button class="btn good" data-a="vote" data-v="1">✓ 贊成</button><button class="btn evil" data-a="vote" data-v="0">✕ 反對</button></div>` : `<div class="center muted" style="margin-top:10px">${me ? '你已投' + (me.myVote ? '「贊成」' : '「反對」') + '，等待其他騎士…' : '觀戰中，等待投票結果'}</div>`);
+    if (me && !me.voted) actionPop = `<div class="actpop-scrim" aria-hidden="true"></div><div class="actpop-card vote-panel" role="dialog" aria-modal="true" aria-labelledby="actpop-title">${voteAskHtml(g)}</div>`;
+    else panel = `<div class="phase">是否同意此隊伍出任務？</div>${voteTeamHtml(g.team)}<div class="small muted" style="margin-top:6px">全員投完後同時公開</div><div class="center muted" style="margin-top:10px">${me ? '你已投' + (me.myVote ? '「贊成」' : '「反對」') + '，等待其他騎士…' : '觀戰中，等待投票結果'}</div>`;
   } else if (g.phase === 'sword') {
     const proposer = (g.rounds[g.round]||[]).slice(-1)[0];
     const amL = proposer && proposer.leader === meId;
@@ -2301,28 +2514,46 @@ function gameHtml() {
     panel = amS ? `<div class="phase">⚔️ 你持有王者之劍</div><div class="small muted">可翻轉另一位隊員的任務卡（你會看到原本是什麼），或不使用。</div><button class="btn" data-a="swordflip" ${selCount===1?'':'disabled'}>翻轉此卡</button><button class="btn ghost" data-a="swordskip">不使用</button>`
       : `<div class="phase">⚔️ 王者之劍</div><div class="small muted">等待 ${chip(g.sword)} 決定是否翻轉一張任務卡</div>`;
   } else if (g.phase === 'quest') {
-    const onTeam = g.team.includes(meId);
+    const onTeam = !!(me && g.team.includes(meId));
     center = `<b>任務進行中</b>${g.questDone}/${g.team.length} 已出卡`;
-    panel = `<div class="phase">任務進行中</div><div>${g.team.map(id => chip(id)).join('')}</div>${g.twoFailRound === g.round ? '<div class="small result-evil" style="margin-top:6px">本輪需 2 張失敗才算任務失敗</div>' : ''}` +
-      (onTeam && !me.questSubmitted ? `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick"><button class="qcard ok" data-a="quest" data-v="1"><img src="/img/q_success.webp?v=2" alt="任務成功" width="240" height="320" decoding="async"></button><button class="qcard ng" data-a="quest" data-v="0" ${me.canFail ? '' : 'disabled'}><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button></div>${me.canFail ? '' : '<div class="small muted center" style="margin-top:6px">你只能出「成功」</div>'}`
-        : `<div class="center muted" style="margin-top:10px">${onTeam ? '你已交卡，等待其他隊員…' : '等待隊員秘密出卡…'}</div>`);
+    if (onTeam && !me.questSubmitted) actionPop = `<div class="actpop-scrim" aria-hidden="true"></div><div class="actpop-card actpop-quest" role="dialog" aria-modal="true" aria-labelledby="actpop-title">${questAskHtml(g, me)}</div>`;
+    else panel = `<div class="phase">任務進行中</div><div>${g.team.map(id => chip(id)).join('')}</div>${g.twoFailRound === g.round ? '<div class="small result-evil" style="margin-top:6px">本輪需 2 張失敗才算任務失敗</div>' : ''}<div class="center muted" style="margin-top:10px">${onTeam ? '你已交卡，等待其他隊員…' : '等待隊員秘密出卡…'}</div>`;
   } else if (g.phase === 'lady') {
     center = `<b>湖中仙女</b>${esc(P(g.ladyId).name)} 查驗中`;
-    panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${selCount ? esc(P([...selected][0]).name) : '無'}</div><button class="btn" data-a="lady" ${selCount === 1 ? '' : 'disabled'}>查驗</button>`
+    const picked = isLady && selCount === 1 ? P([...selected][0]) : null;
+    panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選圓桌上的一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${picked ? esc(picked.name) : '無'}</div>`
       : `<div class="phase">🌊 湖中仙女</div><div class="small muted">${chip(g.ladyId)} 正在選擇查驗對象</div>`;
+    if (picked) actionPop = ladyResumeHtml(picked);
   } else if (g.phase === 'assassin') {
     const amA = me && me.role === 'assassin'; const as = g.seats.find(s => s.assassin);
-    center = g.earlyAssassin ? `<b>刺殺階段</b>紅方已亮明身份` : `<b>刺殺時刻</b>好人已完成 3 個任務`;
-    panel = (g.earlyAssassin ? `<div class="phase evilbar">🗡️ 刺殺階段 — 紅方已亮明身份，刺客選擇目標中</div><div class="small muted">刺客 ${as ? chip(as.id) : ''} 發動提前刺殺：刺中梅林紅方即勝，刺錯藍方即勝（奧伯倫仍然隱藏）</div>` : `<div class="phase">🗡️ 刺客的最後一擊</div><div class="small muted">壞人可以公開討論，由刺客 ${as ? chip(as.id) : ''} 指認梅林</div>`) +
-      (amA ? `<div class="small muted" style="margin-top:6px">點選目標：${selCount ? esc(P([...selected][0]).name) : '未選'}</div><button class="btn evil" data-a="assassinate" ${selCount === 1 ? '' : 'disabled'}>確認刺殺</button>` : '');
+    const choosing = g.servantHunt === 'choose';
+    const servantKill = !!g.defectorId;
+    const amServant = servantKill && g.defectorId === meId;
+    const amKnife = me && me.canAssassinate;
+    if (choosing) {
+      center = `<b>指認僕從</b>可跳過，直接刺殺`;
+      panel = `<div class="phase">🗡️ 指認不忠僕從</div><div class="small muted">刺客 ${as ? chip(as.id) : ''} 可以先指出誰是不忠僕從，也可以跳過。指中就由僕從不參與討論、直接開刀；指錯仍然由刺客刺殺，人選不會公開。</div>` +
+        (amA ? `<div class="small muted" style="margin-top:6px">點選一位騎士：${selCount ? esc(P([...selected][0]).name) : '未選'}</div><button class="btn evil" data-a="identify" ${selCount === 1 ? '' : 'disabled'}>指認不忠僕從</button><button class="btn ghost" data-a="skipidentify">跳過指認，直接刺殺</button>` : `<div class="small muted">等待刺客決定。猜錯不會公開人選。</div>`);
+    } else if (servantKill) {
+      center = `<b>直接開刀</b>不忠僕從選擇目標`;
+      panel = `<div class="phase">🗡️ 不忠僕從已叛變</div><div class="small muted">${chip(g.defectorId)} 被指認正確。不參與討論，直接由他開刀。刺中梅林紅方勝，刺錯藍方勝。</div>` +
+        (amServant ? `<div class="small muted" style="margin-top:6px">點選目標：${selCount ? esc(P([...selected][0]).name) : '未選'}</div><button class="btn evil" data-a="assassinate" ${selCount === 1 ? '' : 'disabled'}>確認刺殺</button>` : '');
+    } else {
+      const miss = g.identifyResult === 'miss' ? '<div class="small muted">指認未中，不忠僕從沒有叛變。人選不會公開，改由刺客繼續刺殺。</div>' : (g.identifyResult === 'skip' ? '<div class="small muted">刺客跳過指認，直接刺殺。</div>' : '');
+      const knife = as && as.role === 'morgana' ? '莫甘娜' : '刺客';
+      center = g.earlyAssassin ? `<b>刺殺階段</b>紅方已亮明身份` : `<b>刺殺時刻</b>好人已完成 3 個任務`;
+      panel = miss + (g.earlyAssassin ? `<div class="phase evilbar">🗡️ 刺殺階段 — 紅方已亮明身份，${knife}選擇目標中</div><div class="small muted">${knife} ${as ? chip(as.id) : ''} 發動提前刺殺：刺中梅林紅方即勝，刺錯藍方即勝（奧伯倫仍然隱藏）</div>` : `<div class="phase">🗡️ ${knife}的最後一擊</div><div class="small muted">由${knife} ${as ? chip(as.id) : ''} 指認梅林</div>`) +
+        (amKnife ? `<div class="small muted" style="margin-top:6px">點選目標：${selCount ? esc(P([...selected][0]).name) : '未選'}</div><button class="btn evil" data-a="assassinate" ${selCount === 1 ? '' : 'disabled'}>確認刺殺</button>` : '');
+    }
   } else if (g.phase === 'end') {
     center = `<b>${winTitle(g.winner)}</b>${g.quests.map(q => q ? (q.success ? '🔵' : '🔴') : '⚪').join('')}`;
     // The next round lives in a fixed dock. An in-flow button sits under the
     // sticky header once the result is scrolled up, and off-screen at the top.
     panel = '';
   }
+  center += sayLinesHtml();
   const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (S.floor && S.floor.status === 'select'));
-  const selectable = (s) => teamOpen || (g.phase === 'assassin' && me && me.role === 'assassin' && s.id !== meId && !s.evil) || (g.phase === 'lady' && isLady && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
+  const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (g.phase === 'lady' && isLady && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
   const ended = g.phase === 'end';
   const liveMark = (s) => {
     if (ended) return '';
@@ -2360,7 +2591,8 @@ function gameHtml() {
   ${panel ? `<div class="card${pickLive ? ' pick-ready' : ''}${g.phase === 'vote' ? ' vote-panel' : ''}">${panel}</div>` : ''}
   ${ended ? `<div id="detail">${detailHtml(liveRecord(g))}</div>` : ''}
   ${ended ? `<div class="end-next">${S.isHost ? '<button type="button" class="btn" data-a="lobby">🔁 再來一局（保留座位）</button>' : '<p class="end-wait">等待房主開新一局（座位保留）</p>'}</div>` : ''}
-  ${me && !ended ? `<button type="button" class="myrole-fab" data-a="role" aria-label="我的身份"><span class="mini-back" style="background-image:url(${thumb(cardBackOf())})"></span><span>我的身份</span></button>` : ''}`;
+  ${me && !ended ? `<button type="button" class="myrole-fab" data-a="role" aria-label="我的身份"><span class="mini-back" style="background-image:url(${thumb(cardBackOf())})"></span><span>我的身份</span></button>` : ''}
+  ${micSayHtml()}${actionPop}`;
 }
 function floorClock(msLeft) {
   const sec = Math.max(0, Math.ceil(msLeft / 1000));
@@ -2413,7 +2645,7 @@ function reviewHtml(r) {
   const proposals = [];
   const cards = built.cards.map(c => {
     if (c.type === 'lady') {
-      if (typeof AvalonReview !== 'undefined' && AvalonReview.ladyRecapHtml) return AvalonReview.ladyRecapHtml(c, seats, (p, size) => av(p, size || 64));
+      if (typeof AvalonReview !== 'undefined' && AvalonReview.ladyRecapHtml) return AvalonReview.ladyRecapHtml(c, seats, (p, size) => av(p, size || 36));
       if (c.disabled) return `<article class="rev-card"><h4><span class="rev-k">湖中仙女</span> 本局未開啟</h4></article>`;
       if (c.unknown) return `<article class="rev-card"><h4><span class="rev-k">湖中仙女</span></h4><p class="rev-miss">舊記錄未保存是否開啟湖中仙女，未有記錄。</p></article>`;
       return '';
@@ -2430,9 +2662,22 @@ function liveRecord(g) {
   return { gid: g.gid, winner: g.winner, reason: g.reason, n: g.n, settings: g.settings,
     players: g.seats.map((s, i) => ({ ...s, seat: i + 1 })), quests: g.quests, rounds: g.rounds,
     ladyLog: g.ladyLog, ladyStartId: g.ladyStartId, ladyUsed: g.ladyUsed,
-    assassinTarget: g.assassinTarget, scores: g.scores || {}, mvp: g.mvp, runnerUp: g.runnerUp,
+    assassinTarget: g.assassinTarget, assassinBy: g.assassinBy || null, identifyResult: g.identifyResult || null, scores: g.scores || {}, mvp: g.mvp, runnerUp: g.runnerUp,
     highlights: g.highlights || [], review: g.review, myId: S.meId, room: S.code,
     startedAt: g.startedAt || null, endedAt: g.endedAt || Date.now(), mineHost: !!(S && S.isHost) };
+}
+function highlightsHtml(r) {
+  const lines = (r && r.highlights) || [];
+  if (!lines.length) return '';
+  const seats = (r && r.players) || [];
+  const items = lines.map(h => {
+    const text = typeof h === 'string' ? h : (h && typeof h.text === 'string' ? h.text : '');
+    const people = (typeof AvalonReview !== 'undefined' && AvalonReview.highlightPlayers)
+      ? AvalonReview.highlightPlayers(text, seats) : [];
+    const faces = people.map(p => `<span class="hl-av">${av(p, 26)}</span>`).join('');
+    return `<li>${faces ? `<span class="hl-faces">${faces}</span>` : ''}<span class="hl-txt">${esc(text)}</span></li>`;
+  }).join('');
+  return `<div class="card hl-card"><h3>精彩時刻</h3><ul class="hl">${items}</ul></div>`;
 }
 function detailHtml(r) {
   const seats = r.players;
@@ -2443,7 +2688,7 @@ function detailHtml(r) {
   <div class="card settle-page">${settled.list}</div>
   <div class="card"><h3>全員身份</h3>${roundTable(seats, { label: s => `<span class="lbl ${ROLE[s.role].side === 'good' ? 'g' : 'e'}">${ROLE[s.role].n}</span>`, marker: s => (s.id === r.assassinTarget ? '🗡️' : '') + (s.id === r.mvp ? '🏅' : '') + (s.id === r.myId ? '⭐' : ''), center: `<b>${r.winner === 'none' ? '提前結束' : goodWin ? '藍方勝利' : '紅方勝利'}</b>🗡️ 被刺殺　🏅 MVP` })}</div>
   ${reviewHtml(r)}
-  ${r.highlights && r.highlights.length ? `<div class="card"><h3>精彩時刻</h3><ul class="hl">${r.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>` : ''}
+  ${highlightsHtml(r)}
   <div class="card"><h3>組隊 / 投票全記錄</h3>${voteGrid(seats, r.rounds || [], r.quests, r.myId)}</div>
   <button class="btn story" data-a="story">📸 分享到 IG 限時動態 / Threads</button>
   <button class="btn ghost" data-a="poster">🖼️ 生成戰報海報</button>`;
@@ -2457,14 +2702,14 @@ async function loadHistory() {
   const list = await api('/api/history').catch(() => []);
   if (view !== 'history') return;
   $('#app').innerHTML = list.length ? list.map(g => {
-    const r = ROLE[g.myRole] || ROLE.servant; const won = r.side === g.winner; const me = g.players.find(p => p.id === g.myId) || {};
+    const r = ROLE[g.myRole] || ROLE.servant; const me = g.players.find(p => p.id === g.myId) || {}; const won = playerWon(me.role ? me : { role: g.myRole }, g.winner);
     return `<div class="card hitem" data-a="detail" data-g="${g.gid}"><img src="${thumb(g.myRole)}" alt=""><div class="grow"><div><b class="serif">${r.n}</b> ${g.winner === 'none' ? '<span class="badge">提前結束</span>' : won ? '<span class="badge ok">勝</span>' : '<span class="badge evil">負</span>'}${g.mvp === g.myId ? '<span class="badge">🏅 MVP</span>' : ''}</div>
       <div class="small muted">${g.n} 人局 · 座位 ${me.seat || '-'} · ${winTitle(g.winner)}</div><div class="tiny muted">${fmtTime(g.endedAt)}　${g.quests.map(q => q ? (q.success ? '🔵' : '🔴') : '⚪').join('')}</div></div><span class="gold">›</span></div>`;
   }).join('') : '<div class="card center muted">還未有完成的對局<br><span class="small">完成一局後會自動記錄</span></div>';
 }
 async function loadStats() {
   let st; try { st = await refreshStats(); } catch(e) { st = myStats; } if (view !== 'stats') return;
-  let gw = 0, gp = 0, ew = 0, ep = 0; for (const [k, v] of Object.entries(st.roles || {})) { if (ROLE[k].side === 'good') { gw += v.won; gp += v.played; } else { ew += v.won; ep += v.played; } }
+  let gw = 0, gp = 0, ew = 0, ep = 0; for (const [k, v] of Object.entries(st.roles || {})) { if (!ROLE[k]) continue; const bucket = k === 'unfaithful' ? 'evil' : ROLE[k].side; if (bucket === 'good') { gw += v.won; gp += v.played; } else { ew += v.won; ep += v.played; } }
   $('#app').innerHTML = `<div class="card row">${av(profile, 56)}<div><div class="name">${esc(profile.name || '騎士')}</div><div class="small muted">MVP ${st.mvp || 0} 次</div></div></div>
   <div class="card"><div class="kpis"><div class="kpi"><b>${st.played}</b><span>總場數</span></div><div class="kpi"><b>${pct(st.won, st.played)}%</b><span>勝率</span></div><div class="kpi"><b>${st.won}</b><span>勝場</span></div></div>
     <div class="row" style="margin-top:14px;gap:8px"><div class="grow"><span class="badge good">好人</span> <b>${gw}</b> 勝 <b>${gp - gw}</b> 負<div class="bar"><i style="width:${pct(gw, gp)}%;background:var(--good)"></i></div></div><div class="grow"><span class="badge evil">壞人</span> <b>${ew}</b> 勝 <b>${ep - ew}</b> 負<div class="bar"><i style="width:${pct(ew, ep)}%;background:var(--evil)"></i></div></div></div></div>
@@ -2560,14 +2805,14 @@ function openSkinPreview(role, skinId) {
 
 // ================= rules =================
 let rulesTab = 'overview', wkRole = 'merlin', wkReveal = false, demoStep = 0;
-const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展']];
+const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展'], ['sorcerer', '術士'], ['unfaithful', '不忠僕從']];
 const DEMO_SEATS = [['亞瑟', '🦁', '#ffe08a'], ['桂妮薇', '🦢', '#f7c1c8'], ['高文', '🐻', '#bfe3c9'], ['凱', '🦊', '#ffcfa6'], ['貝德維爾', '🦉', '#bcd6ff'], ['崔斯坦', '🐺', '#d9c6ff'], ['加拉哈德', '🐰', '#c8eef0'], ['伊索德', '🐱', '#f3d9a4']]
   .map(([name, avatar, bg], i) => ({ id: 'd' + i, name, avatar, bg }));
 const WK_ROLES = ['merlin', 'percival', 'servant', 'servant', 'assassin', 'morgana', 'mordred', 'oberon'];
 function rulesHtml() {
   const tabs = TABS.map(([k, n]) => `<button type="button" data-a="rtab" data-v="${k}" class="${k === rulesTab ? 'sel' : ''}" aria-selected="${k === rulesTab ? 'true' : 'false'}">${n}</button>`).join('');
   const pages = TABS.map(([k, n], i) => `<section class="rules-page" data-tab="${k}" data-page="${i + 1}" aria-label="${n}">${rulesSection(k)}</section>`).join('');
-  return `<div class="rules-shell"><div class="tabs" role="tablist">${tabs}</div><div class="rules-pager" id="rulesPager">${pages}</div></div>`;
+  return `<div class="rules-shell"><div class="tabs" role="tablist">${tabs}</div><div class="rules-pager" id="rulesPager"><div class="rules-track" id="rulesTrack">${pages}</div></div></div>`;
 }
 function rulesSection(tab) {
   const P_ = (h) => `<div class="card parch rules">${h}</div>`;
@@ -2575,7 +2820,7 @@ function rulesSection(tab) {
     case 'overview': return P_(`<h4>🏰 遊戲目標</h4><p>圓桌旁坐著<b>亞瑟的忠臣（好人）</b>與<b>莫德雷德的爪牙（壞人）</b>。好人要完成 3 個任務；壞人要令 3 個任務失敗，或在最後刺殺梅林。</p>
       <h4>👥 人數配置</h4><table><tr><th>人數</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th></tr><tr><td>好人</td><td>3</td><td>4</td><td>4</td><td>5</td><td>6</td><td>6</td><td>7</td><td>7</td></tr><tr><td>壞人</td><td>2</td><td>2</td><td>3</td><td>3</td><td>3</td><td>4</td><td>4</td><td>5</td></tr></table>
       <h4>📱 使用方法</h4><p>一人建立房間，其他人掃二維碼或輸入 4 位房間號入座。每人手機只顯示自己的身份。重新整理或斷線會自動回到原座位（同一部手機同一瀏覽器）。</p>`);
-    case 'sides': return `<div class="rolegrid">${ROLE_ORDER.map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>`;
+    case 'sides': return `<div class="rolegrid">${ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']).map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>`;
     case 'knows': {
       const viewer = WK_ROLES.indexOf(wkRole); const vr = wkRole;
       const seenAs = (v, r) => { if (v === 'merlin' && ROLE[r].side === 'evil' && r !== 'mordred') return ['壞人', 'e']; if (v === 'percival' && (r === 'merlin' || r === 'morgana')) return ['梅林?', 'p']; if (ROLE[v].side === 'evil' && v !== 'oberon' && ROLE[r].side === 'evil' && r !== 'oberon' && r !== v) return ['隊友', 'e']; return null; };
@@ -2615,24 +2860,47 @@ function rulesSection(tab) {
       <h4>⚔️ 王者之劍 Excalibur <span class="badge grey">已實作</span></h4><p>隊長組隊時把王者之劍交給一位隊員（不可給自己）。任務卡交出後，持劍者可以選擇翻轉另一位隊員的任務卡（成功↔失敗），並私下看到原本的卡。為任務結果增加變數。</p>
       <h4>🗡️ 蘭斯洛特 Lancelot <span class="badge grey">已實作</span></h4><p>好人與壞人各有一位蘭斯洛特，開局時互相認識。第 2–4 個任務後公開抽一張忠誠牌（五張牌中有兩張「互換」），可能讓兩人陣營對調。正義蘭斯洛特即使是好人也可以出失敗卡。湖中仙女看到的是當下陣營。11 人以上預設開啟。</p>
       <p class="small">本版本已實作王者之劍、蘭斯洛特與 11–12 人局，可在開局前於房間設定開啟。</p>`);
+    case 'sorcerer': return P_(`<h4>🔮 術士板 <span class="badge ok">本 App 已支援</span></h4>
+      <p>開房時可以揀「標準版」、「術士」或「不忠僕從版」。標準版嘅角色表同任務計法維持不變。術士板由 5 人局起，每次都係一對加入：一位好人陣營嘅術士，一位壞人陣營嘅術士。</p>
+      <p>好人術士換走一位忠臣。壞人術士換走一位爪牙。如果嗰個人數原本冇爪牙，壞人術士就改為換走刺客，刺殺由莫甘娜負責。湖中仙女、王者之劍同蘭斯洛特仍然可以一齊開。進階角色如果裝唔下一對術士，開局會被拒絕並講明原因，唔會悄悄拿掉術士。</p>
+      <h4>術士可以做咩</h4>
+      <p><b>好人術士</b>冇額外資訊，要靠發言同投票。任務只可以交「成功」或「魔法」，交唔到「失敗」。</p>
+      <p><b>壞人術士</b>認得到其他壞人，但睇唔到奧伯倫。任務同樣只可以交「成功」或「魔法」；想搞局就交魔法，交唔到「失敗」。</p>
+      <h4>魔法牌</h4>
+      <p>隊員交完卡之後，先照平常計任務結果：數失敗張數，再睇呢一輪係咪要兩張失敗先算輸（7 人或以上嘅第 4 輪）。計完先睇魔法牌。張數係單數，結果對調；雙數（包括一張都冇）就維持原樣。</p>
+      <p>計數例子：4 張成功、1 張失敗、1 張魔法。如果呢輪要兩張失敗先算輸，失敗未夠數，原本係成功；魔法係單數，結果翻成失敗。</p>
+      <p>公開時只會見到成功、失敗、魔法各有幾多張，唔會公開係邊個交咗魔法或者失敗。</p>
+      <p class="small">王者之劍仍然可以翻另一位隊員嘅卡。如果翻到魔法牌，嗰張會變成失敗，並唔再計入魔法張數。只有持劍者知道原本係魔法。</p>`);
+    case 'unfaithful': return P_(`<h4>不忠僕從版</h4><p>房主開房時可以揀這塊板。它只供 <b>9 人</b>或 <b>10 人</b>。5–8 人同 11–12 人未有對應陣容，人數鍵會鎖住。湖中仙女同王者之劍仍然可以一齊開。蘭斯洛特同自行調整角色會關掉，因為名單已經固定。</p>
+      <h4>9 人陣容</h4><p>藍方 6：梅林、派西維爾、忠臣 × 3、不忠僕從。<br>紅方 3：莫德雷德、莫甘娜、刺客。沒有奧伯倫。</p>
+      <h4>10 人陣容</h4><p>藍方 6：同上。<br>紅方 4：莫德雷德、莫甘娜、刺客、奧伯倫。</p>
+      <h4>不忠僕從</h4><p>身份卡同覆盤都標 <b>好人陣營</b>。任務只能出「成功」，失敗票會被拒絕。湖中仙女查他，看到的是好人，不會用查壞人的全紅結果。夜晚他只看得到刺客；他看不到其他壞人，壞人也看不到他。</p>
+      <p>梅林會把他顯示為壞人，但仍然看不到莫德雷德。9 人局梅林看到三個「壞人」：莫甘娜、刺客、不忠僕從。10 人局看到四個，再加奧伯倫。開局畫面不會把這件事寫給其他人。</p>
+      <p>勝負跟壞人走。壞人贏，不忠僕從算勝；好人贏，他算負。結算、海報同歷史都照這個計，身份卡依然是好人陣營。</p>
+      <h4>刺殺</h4><p>好人完成三個任務後，刺客可以先<b>指認不忠僕從</b>，也可以跳過，直接刺殺梅林。指中的話，僕從叛變，不參與討論，立刻由他開刀。指錯的話，僕從保持好人，刺客仍然可以照常刺殺，而且不會向全房公開猜了誰。</p>`);
   }
   return '';
 }
-let rulesSnapLock = 0;
+let rulesIndex = 0;
+let rulesDrag = null;
+let rulesMomGen = 0;
+let rulesAnimGen = 0;
+let rulesWheelAcc = 0, rulesWheelAt = 0, rulesWheelLockUntil = 0, rulesWheelLockDir = 0;
 function rulesPagerEl() { return document.getElementById('rulesPager'); }
+function rulesTrackEl() { return document.getElementById('rulesTrack'); }
 function rulesMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; }
+function rulesH() {
+  const pager = rulesPagerEl();
+  return (pager && pager.clientHeight) || 1;
+}
 function layoutRulePages() {
   const pager = rulesPagerEl();
   if (!pager) return 0;
   const h = pager.clientHeight;
+  if (!h) return 0;
+  pager.style.setProperty('--rules-h', h + 'px');
   pager.querySelectorAll('.rules-page').forEach(p => { p.style.height = h + 'px'; });
   return h;
-}
-function currentRuleIndex() {
-  const pager = rulesPagerEl();
-  if (!pager) return 0;
-  const h = pager.clientHeight || 1;
-  return Math.max(0, Math.min(TABS.length - 1, Math.round(pager.scrollTop / h)));
 }
 function syncRuleTabs() {
   $$('.rules-shell .tabs button').forEach(x => {
@@ -2646,25 +2914,68 @@ function syncRuleTabs() {
   const left = sel.offsetLeft - (row.clientWidth - sel.offsetWidth) / 2;
   row.scrollTo({ left: Math.max(0, left), behavior: rulesMotion() });
 }
+function rulesPaint(extra, animate) {
+  const track = rulesTrackEl();
+  if (!track) return;
+  const reduce = rulesMotion() !== 'smooth';
+  track.style.transition = animate && !reduce ? 'transform .32s cubic-bezier(.22,.82,.28,1)' : 'none';
+  track.style.transform = `translate3d(0,${Math.round(-rulesIndex * rulesH() + (extra || 0))}px,0)`;
+}
+function rulesArmSettle() {
+  const track = rulesTrackEl();
+  if (!track) return;
+  const index = rulesIndex;
+  const gen = ++rulesAnimGen;
+  let closed = false;
+  const finish = (ev) => {
+    if (ev && ev.type === 'transitionend' && (ev.target !== track || ev.propertyName !== 'transform')) return;
+    if (closed || gen !== rulesAnimGen || rulesIndex !== index || rulesDrag) return;
+    closed = true;
+    track.removeEventListener('transitionend', finish);
+    rulesPaint(0, false);
+  };
+  track.addEventListener('transitionend', finish);
+  setTimeout(finish, 480);
+}
+function rulesVisualExtra() {
+  const track = rulesTrackEl();
+  if (!track) return 0;
+  const t = getComputedStyle(track).transform;
+  if (!t || t === 'none') return 0;
+  const ty = new DOMMatrix(t).m42;
+  return ty - (-rulesIndex * rulesH());
+}
 function scrollRulesTo(i, behavior) {
   const pager = rulesPagerEl();
   if (!pager) return;
+  rulesMomGen++;
   i = Math.max(0, Math.min(TABS.length - 1, i | 0));
+  const animate = behavior ? behavior !== 'auto' : rulesMotion() === 'smooth';
   const prev = rulesTab;
+  rulesIndex = i;
   rulesTab = TABS[i][0];
   syncRuleTabs();
-  const h = layoutRulePages() || pager.clientHeight || 1;
-  const top = i * h;
-  const behaviorUsed = behavior || rulesMotion();
-  if (Math.abs(pager.scrollTop - top) > 2) {
-    rulesSnapLock = Date.now() + (behaviorUsed === 'auto' ? 0 : 650);
-    pager.scrollTo({ top, behavior: behaviorUsed });
-  }
+  layoutRulePages();
+  rulesPaint(0, animate);
+  if (animate) rulesArmSettle();
   if (rulesTab === 'round' && prev !== rulesTab) animateDemo();
 }
+function rulesNudge(dir) {
+  const h = rulesH();
+  const index = rulesIndex;
+  const bump = (dir > 0 ? -1 : 1) * Math.min(72, Math.round(h * 0.12));
+  rulesPaint(bump, false);
+  const gen = ++rulesAnimGen;
+  requestAnimationFrame(() => {
+    if (gen !== rulesAnimGen || rulesIndex !== index || rulesDrag) return;
+    rulesPaint(0, true);
+    rulesArmSettle();
+  });
+}
 function pageRules(dir) {
-  if (Date.now() < rulesSnapLock) return;
-  scrollRulesTo(currentRuleIndex() + dir);
+  const next = rulesIndex + dir;
+  if (next < 0 || next >= TABS.length) { rulesNudge(dir); return; }
+  scrollRulesTo(next);
 }
 function refreshRulePage(key) {
   const page = document.querySelector(`.rules-page[data-tab="${key}"]`);
@@ -2677,108 +2988,237 @@ function rulesModalOpen() {
   const m = document.getElementById('modal');
   return !!(m && !m.classList.contains('hidden'));
 }
-function rulePageCanScroll(page, dy) {
-  if (!page || !dy) return false;
-  const max = page.scrollHeight - page.clientHeight;
-  if (max <= 8) return false;
-  if (dy > 0) return page.scrollTop < max - 4;
-  return page.scrollTop > 4;
+function rulesNode(t) {
+  if (!t) return null;
+  return t.nodeType === 1 ? t : t.parentElement;
+}
+function rulesPageMax(page) {
+  if (!page) return 0;
+  return Math.max(0, page.scrollHeight - page.clientHeight);
+}
+function rulesDamp(mag, h) {
+  const cap = Math.min(88, h * 0.2);
+  return cap * (1 - Math.exp(-Math.abs(mag) / Math.max(120, h * 0.45)));
+}
+function rulesRubber(extra) {
+  const h = rulesH();
+  const last = TABS.length - 1;
+  if (rulesIndex <= 0 && extra > 0) return rulesDamp(extra, h);
+  if (rulesIndex >= last && extra < 0) return -rulesDamp(extra, h);
+  if (extra > h) return h;
+  if (extra < -h) return -h;
+  return extra;
+}
+function rulesVelocity(samples) {
+  if (!samples || samples.length < 2) return 0;
+  const b = samples[samples.length - 1];
+  let a = samples[0];
+  for (let i = samples.length - 1; i >= 0; i--) {
+    if (b.t - samples[i].t >= 48) { a = samples[i]; break; }
+  }
+  const dt = b.t - a.t;
+  const dy = b.y - a.y;
+  if (dt <= 12) return dy / 16;
+  return dy / dt;
+}
+function rulesSuppressClick() {
+  const shell = document.querySelector('.rules-shell');
+  if (!shell) return;
+  const stop = (ev) => {
+    if (!ev.isTrusted) return;
+    shell.removeEventListener('click', stop, true);
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+  shell.addEventListener('click', stop, true);
+  setTimeout(() => shell.removeEventListener('click', stop, true), 700);
+}
+function rulesCoast(page, velFinger) {
+  if (!page) return;
+  let v = -velFinger * 14;
+  if (Math.abs(v) < 0.7) return;
+  const gen = rulesMomGen;
+  const tick = () => {
+    if (gen !== rulesMomGen || rulesDrag || view !== 'rules') return;
+    const max = rulesPageMax(page);
+    const next = Math.max(0, Math.min(max, page.scrollTop + v));
+    if (next === page.scrollTop) return;
+    page.scrollTop = next;
+    v *= 0.9;
+    if (Math.abs(v) < 0.35) return;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function finishRulesDrag(d) {
+  const shell = document.querySelector('.rules-shell');
+  if (shell) shell.classList.remove('is-dragging');
+  if (!d.moved || d.axis !== 'y') {
+    if (Math.abs(d.extra) > 1) { rulesPaint(0, true); rulesArmSettle(); }
+    return;
+  }
+  rulesSuppressClick();
+  const h = rulesH();
+  const extra = d.extra || 0;
+  const dist = Math.abs(extra);
+  const vel = rulesVelocity(d.samples);
+  const flick = Math.abs(vel) > 0.4 && dist > 18;
+  const far = dist > Math.max(36, Math.min(52, h * 0.08));
+  if (d.mode !== 'page' && dist <= 1) {
+    rulesCoast(d.page, vel);
+    return;
+  }
+  let dir = 0;
+  if (flick || far) dir = extra < 0 ? 1 : -1;
+  if (!dir) { rulesPaint(0, true); rulesArmSettle(); return; }
+  const dest = rulesIndex + dir;
+  if (dest < 0 || dest >= TABS.length) { rulesPaint(0, true); rulesArmSettle(); return; }
+  scrollRulesTo(dest);
 }
 function mountRules() {
   const shell = document.querySelector('.rules-shell');
   const pager = rulesPagerEl();
   if (!shell || !pager) return;
+  rulesDrag = null;
+  rulesMomGen++;
+  rulesWheelAcc = 0;
+  rulesWheelLockUntil = 0;
   const place = () => {
     const h = layoutRulePages();
     if (!h) return;
     const i = Math.max(0, TABS.findIndex(([k]) => k === rulesTab));
-    pager.scrollTop = i * h;
+    rulesIndex = i < 0 ? 0 : i;
+    rulesPaint(0, false);
   };
   place();
-  requestAnimationFrame(place);
+  requestAnimationFrame(() => { if (!rulesDrag) place(); });
   syncRuleTabs();
   if (rulesTab === 'round') animateDemo();
   if (shell.dataset.bound) return;
   shell.dataset.bound = '1';
-  let wheelAcc = 0, wheelAccAt = 0;
   shell.addEventListener('wheel', (e) => {
     if (rulesModalOpen()) return;
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    const page = e.target.closest && e.target.closest('.rules-page');
+    if (e.ctrlKey || e.metaKey) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 4) return;
     let dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 16;
-    else if (e.deltaMode === 2) dy *= pager.clientHeight || 400;
-    if (rulePageCanScroll(page, dy)) return;
-    e.preventDefault();
+    else if (e.deltaMode === 2) dy *= rulesH();
+    if (!dy) return;
+    const pageNode = rulesNode(e.target);
+    const page = pageNode && pageNode.closest ? pageNode.closest('.rules-page') : null;
+    const max = rulesPageMax(page);
+    if (page && max > 18) {
+      const top = page.scrollTop;
+      const atEnd = dy > 0 && top >= max - 2;
+      const atStart = dy < 0 && top <= 2;
+      if (!atEnd && !atStart) {
+        if (e.cancelable) e.preventDefault();
+        page.scrollTop = Math.max(0, Math.min(max, top + dy));
+        rulesWheelAcc = 0;
+        return;
+      }
+    }
+    if (e.cancelable) e.preventDefault();
     const now = Date.now();
-    if (now < rulesSnapLock) return;
-    wheelAcc = now - wheelAccAt > 180 ? dy : wheelAcc + dy;
-    wheelAccAt = now;
-    if (Math.abs(wheelAcc) < 28) return;
-    const dir = wheelAcc > 0 ? 1 : -1;
-    wheelAcc = 0;
-    pageRules(dir);
+    const dirGuess = dy > 0 ? 1 : -1;
+    if (now < rulesWheelLockUntil && rulesWheelLockDir === dirGuess) return;
+    rulesWheelAcc = now - rulesWheelAt > 200 ? dy : rulesWheelAcc + dy;
+    rulesWheelAt = now;
+    if (Math.abs(rulesWheelAcc) < 28) return;
+    const dir = rulesWheelAcc > 0 ? 1 : -1;
+    rulesWheelAcc = 0;
+    const next = rulesIndex + dir;
+    rulesWheelLockDir = dir;
+    rulesWheelLockUntil = now + (next < 0 || next >= TABS.length ? 240 : 380);
+    if (next < 0 || next >= TABS.length) rulesNudge(dir);
+    else scrollRulesTo(next);
   }, { passive: false });
-  let drag = null;
-  const suppressClick = () => {
-    shell.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); }, { capture: true, once: true });
-  };
   shell.addEventListener('touchstart', (e) => {
-    if (rulesModalOpen() || e.touches.length !== 1) { drag = null; return; }
+    const startEl = rulesNode(e.target);
+    const onPager = !!(startEl && startEl.closest && startEl.closest('.rules-pager'));
+    if (rulesModalOpen() || !onPager || e.touches.length !== 1) {
+      const d = rulesDrag;
+      rulesDrag = null;
+      if (d) { rulesPaint(0, true); rulesArmSettle(); }
+      return;
+    }
+    rulesMomGen++;
     const t = e.touches[0];
-    const page = e.target.closest && e.target.closest('.rules-page');
-    drag = { x: t.clientX, y: t.clientY, pagerTop: pager.scrollTop, page, pageTop: page ? page.scrollTop : 0, axis: null };
+    const extra = rulesVisualExtra();
+    const page = startEl.closest('.rules-page');
+    if (Math.abs(extra) > 1) rulesPaint(extra, false);
+    rulesDrag = {
+      x: t.clientX, y: t.clientY, lastY: t.clientY, page,
+      axis: null, mode: null, moved: false,
+      extra: Math.abs(extra) > 1 ? extra : 0,
+      samples: [{ y: t.clientY, t: Date.now() }],
+    };
   }, { passive: true });
   shell.addEventListener('touchmove', (e) => {
-    if (!drag || e.touches.length !== 1) return;
+    const d = rulesDrag;
+    if (!d || e.touches.length !== 1) return;
     const t = e.touches[0];
-    const dx = t.clientX - drag.x, dy = t.clientY - drag.y;
-    if (!drag.axis) {
+    const dx = t.clientX - d.x, dy = t.clientY - d.y;
+    if (!d.axis) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (d.axis === 'y') {
+        d.moved = true;
+        const shellEl = document.querySelector('.rules-shell');
+        if (shellEl) shellEl.classList.add('is-dragging');
+      }
     }
-  }, { passive: true });
-  shell.addEventListener('touchend', (e) => {
-    if (!drag) return;
-    const d = drag;
-    drag = null;
-    if (d.axis === 'x') return;
-    const y = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientY : d.y;
-    const delta = d.y - y;
-    if (d.page && Math.abs(d.page.scrollTop - d.pageTop) > 4) return;
-    if (rulePageCanScroll(d.page, delta)) return;
-    if (Math.abs(delta) < 42) return;
-    const h = pager.clientHeight || 1;
-    const start = Math.round(d.pagerTop / h);
-    const dest = start + (delta > 0 ? 1 : -1);
-    suppressClick();
-    scrollRulesTo(dest);
-    requestAnimationFrame(() => scrollRulesTo(dest));
+    if (d.axis !== 'y') return;
+    if (e.cancelable) e.preventDefault();
+    const step = t.clientY - d.lastY;
+    d.lastY = t.clientY;
+    d.samples.push({ y: t.clientY, t: Date.now() });
+    if (d.samples.length > 6) d.samples.shift();
+    let remain = step;
+    const page = d.page;
+    const max = rulesPageMax(page);
+    if (d.mode !== 'page' && page && max > 18) {
+      if (remain > 0 && page.scrollTop > 0.5) {
+        const before = page.scrollTop;
+        page.scrollTop = before - Math.min(before, remain);
+        remain -= before - page.scrollTop;
+      } else if (remain < 0 && page.scrollTop < max - 0.5) {
+        const before = page.scrollTop;
+        page.scrollTop = before + Math.min(max - before, -remain);
+        remain += page.scrollTop - before;
+      }
+    }
+    if (Math.abs(remain) >= 1) {
+      d.mode = 'page';
+      d.extra += remain;
+      rulesPaint(rulesRubber(d.extra), false);
+    }
+  }, { passive: false });
+  shell.addEventListener('touchend', () => {
+    const d = rulesDrag;
+    rulesDrag = null;
+    if (d) finishRulesDrag(d);
   });
-  shell.addEventListener('touchcancel', () => { drag = null; });
+  shell.addEventListener('touchcancel', () => {
+    const d = rulesDrag;
+    rulesDrag = null;
+    if (d) finishRulesDrag(d);
+  });
   shell.addEventListener('keydown', (e) => {
     if (rulesModalOpen()) return;
     if (e.target && e.target.closest && e.target.closest('input, textarea')) return;
     if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); pageRules(1); }
     else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); pageRules(-1); }
   });
-  pager.addEventListener('scroll', () => {
-    const key = TABS[currentRuleIndex()][0];
-    if (key === rulesTab) return;
-    const prev = rulesTab;
-    rulesTab = key;
-    syncRuleTabs();
-    if (key === 'round' && prev !== 'round') animateDemo();
-  }, { passive: true });
-  pager.addEventListener('scrollend', () => { rulesSnapLock = 0; });
   const onResize = () => {
     if (view !== 'rules' || !document.body.contains(pager)) {
       window.removeEventListener('resize', onResize);
       return;
     }
     const i = Math.max(0, TABS.findIndex(([k]) => k === rulesTab));
-    const h = layoutRulePages();
-    if (h) pager.scrollTop = i * h;
+    rulesIndex = i < 0 ? 0 : i;
+    layoutRulePages();
+    rulesPaint(0, false);
   };
   window.addEventListener('resize', onResize);
 }
@@ -2841,7 +3281,7 @@ async function makePoster(r, personal = true) {
   const props = []; (r.rounds || []).forEach((rs, ri) => rs.forEach((pp, k) => props.push({ ri, k, pp, last: k === rs.length - 1 })));
   const chip = Math.min(34, Math.floor((W - pad * 2 - 150) / n) - 4); const rowH = chip + 20;
   const roundsN = (r.rounds || []).filter(x => x.length).length;
-  const H = 330 + (me ? 180 : 0) + 90 + gridRows * cellH + 110 + props.length * rowH + roundsN * 40 + 300;
+  const H = 330 + (me ? 180 : 0) + 90 + gridRows * cellH + 110 + props.length * rowH + roundsN * 40 + 286;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const rr = (X, Y, w, h, rad) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, w, h, rad) : x.rect(X, Y, w, h); };
   const C = { bg: '#f4f6fa', card: '#ffffff', line: '#e6e9ef', ink: '#1f2633', sub: '#5d6472', mute: '#8a909c', blue: '#2f6fe8', red: '#e23a52', green: '#2fa866', gold: '#f5b800' };
@@ -2857,6 +3297,55 @@ async function makePoster(r, personal = true) {
   const [logo, amigos] = await Promise.all([load('/img/logo-merlin.webp'), load('/img/amigos.webp')]);
   const hero = early ? null : (ps.find(p => p.id === r.mvp && sideOf(p) === r.winner) || ps.find(p => sideOf(p) === r.winner));
   const drawAv = async (p, cx, cy, rad, ring) => canvasDrawAv(x, load, p, cx, cy, rad);
+  const palCache = {};
+  const palUrl = (k) => {
+    if (palCache[k] !== undefined) return palCache[k];
+    const kind = PD_PAL[k];
+    const svg = kind && PD_PAL_SVG[kind];
+    const m = svg && svg.match(/href="(data:image\/webp;base64,[^"]+)"/);
+    palCache[k] = m ? m[1] : '';
+    return palCache[k];
+  };
+  // Identity-grid charms only. Larger than the in-game 52% rim, shifted down so the
+  // extra size stays off the face, the name above, and the frame's crown, wreath, or sword.
+  const drawCharm = async (p, cx, cy, rad) => {
+    const src = palUrl(p && p.pendant);
+    if (!src) return;
+    const im = await load(src);
+    if (!im) return;
+    const D = rad * 2;
+    const s = D * 0.72;
+    const dx = cx - rad + D * 0.16 - s;
+    const dy = cy - rad + D * 0.375 - s;
+    x.save();
+    x.shadowColor = '#1a2030';
+    x.shadowBlur = 0;
+    const o = 1.6;
+    for (let a = 0; a < 12; a++) {
+      const t = a * Math.PI / 6;
+      x.shadowOffsetX = Math.cos(t) * o;
+      x.shadowOffsetY = Math.sin(t) * o;
+      x.drawImage(im, dx, dy, s, s);
+    }
+    x.shadowColor = 'rgba(0,0,0,0)';
+    x.shadowOffsetX = 0;
+    x.shadowOffsetY = 0;
+    x.drawImage(im, dx, dy, s, s);
+    x.restore();
+  };
+  const drawMvpCharm = (cx, cy, rad) => {
+    x.save();
+    x.font = 'bold 13px sans-serif';
+    const w = Math.ceil(x.measureText('MVP').width + 14), h = 18;
+    const bx = cx - rad + 2, by = cy - rad - h - 8;
+    x.fillStyle = '#f6c445';
+    rr(bx, by, w, h, 6); x.fill();
+    x.lineWidth = 2; x.strokeStyle = '#7a4e08'; x.stroke();
+    x.fillStyle = '#3a2504';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('MVP', bx + w / 2, by + h / 2 + 0.5);
+    x.restore();
+  };
 
   if (hero) await drawAv(hero, pad + 92, 150, 58, accent);
   else { x.fillStyle = '#eef0f4'; x.beginPath(); x.arc(pad + 92, 150, 58, 0, Math.PI * 2); x.fill(); x.font = '56px sans-serif'; x.textAlign = 'center'; x.fillText('🏳️', pad + 92, 170); }
@@ -2864,7 +3353,8 @@ async function makePoster(r, personal = true) {
   x.textAlign = 'left'; x.fillStyle = accent; x.font = 'bold 54px sans-serif'; x.fillText(early ? '提前結束' : good ? '藍方勝利' : '紅方勝利', pad + 176, 150);
   x.font = '20px sans-serif'; x.fillStyle = C.sub;
   const merlin = ps.find(p => p.role === 'merlin'); const at = r.assassinTarget && ps.find(p => p.id === r.assassinTarget);
-  const sub = early ? '房主提前結束本局 · 不計勝負' : at ? (at.role === 'merlin' ? `刺客刺中梅林（${at.seat}號 ${at.name}）` : `刺客刺中的是 ${at.seat}號${roleN(at.role)}，梅林（${merlin ? merlin.seat : '?'}號）安然無恙`) : factionText(r.reason);
+  const knife = knifeName(ps);
+  const sub = early ? '房主提前結束本局 · 不計勝負' : at ? (r.assassinBy === 'unfaithful' ? (at.role === 'merlin' ? `不忠僕從直接刺中梅林（${at.seat}號 ${at.name}）` : `不忠僕從刺中的是 ${at.seat}號${roleN(at.role)}，梅林安然無恙`) : (at.role === 'merlin' ? `${knife}刺中梅林（${at.seat}號 ${at.name}）` : `${knife}刺中的是 ${at.seat}號${roleN(at.role)}，梅林（${merlin ? merlin.seat : '?'}號）安然無恙`)) : factionText(r.reason);
   const wrap = (txt, X, Y, maxW, lh) => { let line = ''; for (const ch of Array.from(String(txt || ''))) { if (x.measureText(line + ch).width > maxW) { x.fillText(line, X, Y); line = ch; Y += lh; } else line += ch; } x.fillText(line, X, Y); return Y; };
   wrap(sub, pad + 176, 190, W - pad * 2 - 200, 26);
   x.font = '18px sans-serif'; x.fillStyle = C.mute; x.fillText(`${n} 人局 · ${fmtTime(r.endedAt || Date.now())}${r.room ? ' · 房間 ' + r.room : ''}`, pad + 176, 262);
@@ -2875,7 +3365,7 @@ async function makePoster(r, personal = true) {
   if (me) {
     card(y, 160);
     await drawAv(me, pad + 76, y + 80, 50, sideOf(me) === 'good' ? C.blue : C.red);
-    const won = !early && sideOf(me) === r.winner; x.textAlign = 'left'; x.fillStyle = C.ink; x.font = 'bold 28px sans-serif'; x.fillText(me.name, pad + 146, y + 60);
+    const won = !early && playerWon(me, r.winner); x.textAlign = 'left'; x.fillStyle = C.ink; x.font = 'bold 28px sans-serif'; x.fillText(me.name, pad + 146, y + 60);
     x.font = 'bold 20px sans-serif'; x.fillStyle = sideOf(me) === 'good' ? C.blue : C.red; x.fillText(`${me.seat}號 · ${roleN(me.role)}`, pad + 146, y + 94);
     const tag = early ? '提前結束' : won ? '勝利' : '落敗'; x.font = 'bold 18px sans-serif'; const tw = x.measureText(tag).width + 24;
     x.fillStyle = early ? '#eef0f4' : won ? '#e3f6ec' : '#ffecef'; rr(pad + 146, y + 108, tw, 32, 16); x.fill(); x.fillStyle = early ? C.sub : won ? C.green : C.red; x.fillText(tag, pad + 158, y + 130);
@@ -2892,11 +3382,21 @@ async function makePoster(r, personal = true) {
     const p = ps[i]; const cx = pad + 16 + (i % cols) * cellW + cellW / 2, cy = gy + Math.floor(i / cols) * cellH + 46;
     const side = sideOf(p);
     await drawAv(p, cx, cy, 40, side === 'good' ? '#bcd2ff' : '#ffc2cb');
+    await drawCharm(p, cx, cy, 40);
+    if (p.pendant === 'laurel') drawMvpCharm(cx, cy, 40);
     if (p.id === r.assassinTarget) { x.strokeStyle = C.red; x.lineWidth = 3; x.beginPath(); x.arc(cx + 30, cy - 30, 13, 0, Math.PI * 2); x.moveTo(cx + 13, cy - 30); x.lineTo(cx + 47, cy - 30); x.moveTo(cx + 30, cy - 47); x.lineTo(cx + 30, cy - 13); x.stroke(); }
     const tag = roleN(p.role).replace('莫德雷德的', '').replace('亞瑟的', ''); x.font = 'bold 16px sans-serif'; const tw = x.measureText(tag).width + 18;
     x.fillStyle = side === 'good' ? C.blue : C.red; rr(cx - tw / 2, cy + 48, tw, 26, 13); x.fill();
-    x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText(tag, cx, cy + 67);
-    x.fillStyle = C.sub; x.font = '16px sans-serif'; x.fillText(`${p.seat}號 ${String(p.name).slice(0, 6)}${p.id === r.mvp ? ' 🏅' : ''}`, cx, cy + 98);
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillText(tag, cx, cy + 67);
+    const nm = `${p.seat}號 ${String(p.name).slice(0, 6)}`;
+    x.fillStyle = C.sub; x.font = '16px sans-serif';
+    if (p.id === r.mvp) {
+      const nw = x.measureText(nm).width;
+      x.font = '22px sans-serif'; const medal = '🏅'; const mw = x.measureText(medal).width;
+      const gap = 3, total = nw + gap + mw;
+      x.font = '16px sans-serif'; x.fillText(nm, cx - total / 2 + nw / 2, cy + 98);
+      x.font = '22px sans-serif'; x.fillText(medal, cx + total / 2 - mw / 2, cy + 99);
+    } else x.fillText(nm, cx, cy + 98);
   }
   y += gridH + 20;
   // mission record
@@ -2920,17 +3420,19 @@ async function makePoster(r, personal = true) {
   }
   x.textAlign = 'left'; x.font = '15px sans-serif'; x.fillStyle = C.mute; x.fillText('綠＝贊成　紅＝反對　藍框＝隊員　👑＝隊長　⌖＝被刺殺', pad + 22, y + recH - 22);
   y += recH + 20;
-  // footer
-  card(y, 210);
+  // footer — QR and credits only. The replay link stays inside the code, not as a long line of text.
+  const footH = 196;
+  card(y, footH);
   const qr = await load('/api/qr?text=' + encodeURIComponent(replayUrl(r)));
-  x.strokeStyle = C.line; x.lineWidth = 2; rr(pad + 20, y + 20, 170, 170, 14); x.stroke(); if (qr) x.drawImage(qr, pad + 30, y + 30, 150, 150);
-  x.textAlign = 'left'; x.fillStyle = C.ink; x.font = 'bold 32px sans-serif'; x.fillText('HK阿瓦隆', pad + 214, y + 66);
-  x.fillStyle = C.mute; x.font = 'bold 15px sans-serif'; x.fillText('HK AVALON', pad + 214, y + 92);
-  x.fillStyle = C.sub; x.font = '18px sans-serif'; x.fillText('掃碼查看對局回放', pad + 214, y + 132);
-  x.fillStyle = C.mute; x.font = '14px sans-serif'; x.fillText(replayUrl(r).replace(/^https?:\/\//, ''), pad + 214, y + 158);
-  if (amigos) x.drawImage(amigos, pad + 214, y + 166, 26, 20);
-  x.fillText('Amigosparty · Teddy Design Limited', pad + 246, y + 182);
-  if (logo) { x.save(); x.beginPath(); x.arc(W - pad - 78, y + 104, 36, 0, Math.PI * 2); x.clip(); x.drawImage(logo, W - pad - 114, y + 68, 72, 72); x.restore(); }
+  const q = 164;
+  x.strokeStyle = C.line; x.lineWidth = 2; rr(pad + 16, y + 16, q, q, 14); x.stroke(); if (qr) x.drawImage(qr, pad + 26, y + 26, q - 20, q - 20);
+  const tx = pad + 206;
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = C.ink; x.font = 'bold 32px sans-serif'; x.fillText('HK阿瓦隆', tx, y + 58);
+  x.fillStyle = C.mute; x.font = 'bold 15px sans-serif'; x.fillText('HK AVALON', tx, y + 84);
+  x.fillStyle = C.sub; x.font = '18px sans-serif'; x.fillText('掃碼查看對局回放', tx, y + 120);
+  if (amigos) x.drawImage(amigos, tx, y + 140, 26, 20);
+  x.fillStyle = C.mute; x.font = '14px sans-serif'; x.fillText('Amigosparty · Teddy Design Limited', tx + 32, y + 156);
+  if (logo) { x.save(); x.beginPath(); x.arc(W - pad - 70, y + 98, 36, 0, Math.PI * 2); x.clip(); x.drawImage(logo, W - pad - 106, y + 62, 72, 72); x.restore(); }
   return c;
 }
 async function cardBlob(r) { const c = await makePoster(r, true); return new Promise(res => c.toBlob(b => res(b), 'image/png')); }
@@ -2995,7 +3497,7 @@ async function makeStory(r) {
   const W = 1080, H = 1920; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const st = myStats || {}; const me = r && r.myId ? (r.players || []).find(p => p.id === r.myId) : null;
   const meP = me || { ...profile, id: profile.id }; const early = r && r.winner === 'none';
-  const won = !!(r && me && !early && sideOf(me) === r.winner); const good = r ? r.winner === 'good' : true;
+  const won = !!(r && me && !early && playerWon(me, r.winner)); const good = r ? r.winner === 'good' : true;
   const accent = !r ? '#7b5cff' : early ? '#7a808c' : good ? '#2f6fe8' : '#e23a52';
   const rr = (X, Y, w, h, rad) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, w, h, rad) : x.rect(X, Y, w, h); };
   const ctr = (s, y, font, col) => { x.font = font; x.fillStyle = col; x.textAlign = 'center'; x.fillText(s, W / 2, y); };
@@ -3102,7 +3604,7 @@ const AUDIO_SFX_PEAK = 0.4;
 const AUDIO_BUF_PEAK = 0.72;
 const AUDIO_ICON_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.1L11.5 18V6L7.1 9.5H4z" fill="currentColor"/><path d="M14.2 9.2a3.4 3.4 0 0 1 0 5.6M16.7 7a6.2 6.2 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 const AUDIO_ICON_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.1L11.5 18V6L7.1 9.5H4z" fill="currentColor"/><path d="M15 10l4.5 4.5M19.5 10L15 14.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
-const AUDIO_CONFIRM = new Set(['start', 'propose', 'ready', 'sword', 'lady', 'assassinate', 'cfgclose', 'floorend', 'lobby', 'supportpay', 'toroom']);
+const AUDIO_CONFIRM = new Set(['start', 'propose', 'ready', 'sword', 'lady', 'assassinate', 'identify', 'skipidentify', 'cfgclose', 'floorend', 'lobby', 'supportpay', 'toroom']);
 const AUDIO_OPEN = new Set(['menu', 'cfg', 'create', 'join', 'invite', 'profile', 'ptab', 'about', 'emote', 'releaselist', 'role']);
 const AUDIO_CANCEL = new Set(['swordskip', 'leave', 'voteremind-x', 'abandonseat', 'logout', 'floorskip']);
 let audioPrefs = { m: 0, v: AUDIO_DEFAULT_VOL };
@@ -3603,7 +4105,15 @@ document.addEventListener('click', async (e) => {
     case 'register': return authDialog('register');
     case 'login': return authDialog('login');
     case 'logout': return doLogout();
+    case 'pickboard': {
+      const b = el.dataset.b;
+      return act('settings', { board: b === 'unfaithful' ? 'unfaithful' : b === 'sorcerer' ? 'sorcerer' : 'standard' });
+    }
     case 'cap': return act('capacity', { n: Number(el.dataset.n) });
+    case 'board': {
+      const b = el.dataset.b;
+      return act('settings', { board: b === 'unfaithful' ? 'unfaithful' : b === 'sorcerer' ? 'sorcerer' : 'standard' });
+    }
     case 'sit': {
       const seat = Number(el.dataset.seat); const gen = ++sitGen; sitPend = seat;
       el.classList.add('pend');
@@ -3614,6 +4124,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     case 'mic': e.stopPropagation(); if (window.AvalonVoice) AvalonVoice.toggle(); return;
+    case 'say': e.stopPropagation(); return sendSay();
     case 'listen': e.stopPropagation(); if (window.AvalonVoice) AvalonVoice.listen(); return;
     case 'floorend': return act('floor', { op: 'end', token: Number(el.dataset.token) });
     case 'floorpause': return act('floor', { op: 'pause', token: Number(el.dataset.token) });
@@ -3621,12 +4132,22 @@ document.addEventListener('click', async (e) => {
     case 'floorskip': return act('floor', { op: 'skip', token: Number(el.dataset.token) });
     case 'floorrestart': return act('floor', { op: 'restart' });
     case 'discover': {
-      if (!S || !S.isHost) return;
-      if (discoverOn) { discoverOn = false; render(); await act('discover', { on: false }); return; }
-      const loc = await requestPosition();
-      if (!loc.ok) { toast(loc.msg); return; }
-      const r = await act('discover', { on: true, lat: loc.lat, lng: loc.lng });
-      if (r && r.ok) { discoverOn = true; render(); toast('已讓附近玩家搜尋到這個房間'); }
+      if (!S || !S.isHost || discoverBusy) return;
+      discoverBusy = true;
+      try {
+        const paint = () => { if (cfgOpen && S && !S.game) { const sheet = $('#sheet'); if (sheet) sheet.innerHTML = cfgSheetHtml(); } };
+        if (S.discovering) {
+          S.discovering = false; paint();
+          const off = await act('discover', { on: false });
+          if (!(off && off.ok) && S) S.discovering = true;
+          paint();
+          return;
+        }
+        const loc = await requestPosition();
+        if (!loc.ok) { toast(loc.msg); return; }
+        const r = await act('discover', { on: true, lat: loc.lat, lng: loc.lng });
+        if (r && r.ok && S) { S.discovering = true; paint(); toast('已讓附近玩家搜尋到這個房間'); }
+      } finally { discoverBusy = false; }
       return;
     }
     case 'ready': { const me = (S.seats||[]).find(p => p && p.id === S.meId); return act('ready', { ready: !(me && me.ready) }); }
@@ -3675,14 +4196,33 @@ document.addEventListener('click', async (e) => {
       const id = el.dataset.id; const g = S.game;
       if (g.phase === 'team') { if (selected.has(id)) selected.delete(id); else if (selected.size < g.teamSizes[g.round]) selected.add(id); else toast(`最多選 ${g.teamSizes[g.round]} 人`); }
       else selected = new Set(selected.has(id) ? [] : [id]);
-      return render();
+      render();
+      if (g.phase === 'lady' && g.ladyId === S.meId && selected.size === 1) openActConfirm('lady');
+      return;
     }
+    case 'ladyclear': selected = new Set(); if (actConfirm && actConfirm.kind === 'lady' && !actConfirm.busy) closeModal(); return render();
     case 'propose': { const r = await act('propose', { team: [...selected] }); if (r.ok) selected = new Set(); return; }
     case 'vote': hideVoteRemind(); return act('vote', { approve: el.dataset.v === '1' });
-    case 'quest': hideVoteRemind(); return act('quest', { success: el.dataset.v === '1' });
+    case 'quest': {
+      hideVoteRemind();
+      const meNow = S.game && S.game.me;
+      if (el.dataset.v === 'magic') {
+        if (!meNow || !meNow.canMagic) { toast('只有術士可以出魔法牌', 'bad'); return; }
+        return act('quest', { card: 'magic' });
+      }
+      const success = el.dataset.v === '1';
+      const canFail = !!(meNow && meNow.canFail);
+      if (!success && (el.getAttribute('aria-disabled') === 'true' || !canFail)) {
+        toast('你只能出「成功」', 'bad');
+        return;
+      }
+      return act('quest', { success, card: success ? 'success' : 'fail' });
+    }
     case 'votego': return focusVoteControls();
     case 'voteremind-x': return hideVoteRemind();
     case 'lady': return openActConfirm('lady');
+    case 'identify': return openActConfirm('identify');
+    case 'skipidentify': { if (!confirm('跳過指認，直接由你刺殺梅林？指認是可選的，跳過不會失去刺殺。')) return; return act('skipidentify'); }
     case 'assassinate': return openActConfirm('assassinate');
     case 'detail': return go('detail', { gid: el.dataset.g, from: 'history' });
     case 'poster': return posterDialog();
@@ -3704,5 +4244,5 @@ document.addEventListener('click', async (e) => {
   }
 });
 render();
-window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
+window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
 })();

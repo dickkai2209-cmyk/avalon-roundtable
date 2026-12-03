@@ -24,11 +24,12 @@ process.on('exit', killAll);
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const voiceSrc = fs.readFileSync(path.join(ROOT, 'public/voice.js'), 'utf8');
-assert(html.includes('style.css?v=88') && html.includes('app.js?v=86'), 'style cache is 88 and app cache is 86');
-assert(!html.includes('style.css?v=87') && !html.includes('style.css?v=86') && !html.includes('app.js?v=85') && !html.includes('app.js?v=84') && !html.includes('style.css?v=83') && !html.includes('app.js?v=83'), 'previous style cache 87 and app cache 85 are not reused');
+assert(html.includes('style.css?v=93') && html.includes('app.js?v=89'), 'style cache is 93 and app cache is 89');
+assert(!html.includes('style.css?v=92') && !html.includes('style.css?v=88') && !html.includes('app.js?v=88') && !html.includes('app.js?v=87') && !html.includes('style.css?v=83') && !html.includes('app.js?v=83'), 'previous style cache 92 and app cache 88 are not reused');
 assert(html.includes('voice.js?v=5') && !html.includes('voice.js?v=6'), 'voice.js cache stays 5');
-for (let v = 68; v <= 87; v++) assert(!html.includes('style.css?v=' + v), 'style cache ' + v + ' is not reused');
-for (let v = 76; v <= 85; v++) assert(!html.includes('app.js?v=' + v), 'app cache ' + v + ' is not reused');
+assert(html.includes('review.js?v=4') && !html.includes('review.js?v=3') && !html.includes('review.js?v=2'), 'review.js cache is 4');
+for (let v = 68; v <= 92; v++) assert(!html.includes('style.css?v=' + v), 'style cache ' + v + ' is not reused');
+for (let v = 76; v <= 88; v++) assert(!html.includes('app.js?v=' + v), 'app cache ' + v + ' is not reused');
 const audioAt = appSrc.indexOf('Original music and UI sounds');
 const audioSrc = appSrc.slice(audioAt, appSrc.indexOf('window.AvalonAudio =', audioAt));
 assert(audioSrc.includes('Original music') && audioSrc.includes('No samples'), 'license note is in the mixer');
@@ -328,7 +329,7 @@ async function mk(name) {
     await waitFor(`document.querySelector('#modal').classList.contains('hidden')`);
   }
   await waitFor(`document.querySelector('[data-a="quest"][data-v="1"]')`);
-  const failDisabled = await cdp.eval(`!!(document.querySelector('[data-a="quest"][data-v="0"]') || {}).disabled`);
+  const failDisabled = await cdp.eval(`(() => { const b = document.querySelector('[data-a="quest"][data-v="0"]'); return !!(b && (b.disabled || b.getAttribute('aria-disabled') === 'true')); })()`);
   await cdp.eval('window.__blockAct = true');
   await clickSel('[data-a="quest"][data-v="1"]');
   if (!failDisabled) await clickSel('[data-a="quest"][data-v="0"]');

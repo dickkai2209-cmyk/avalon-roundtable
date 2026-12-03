@@ -5,8 +5,8 @@
   else root.AvalonReview = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   const RN = {
-    merlin: '梅林', percival: '派西維爾', servant: '忠臣', lancelot_good: '蘭斯洛特（正）',
-    assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '爪牙', lancelot_evil: '蘭斯洛特（邪）',
+    merlin: '梅林', percival: '派西維爾', servant: '忠臣', unfaithful: '不忠僕從', lancelot_good: '蘭斯洛特（正）', sorcerer_good: '術士',
+    assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '爪牙', lancelot_evil: '蘭斯洛特（邪）', sorcerer_evil: '術士',
   };
   const roleN = (k) => RN[k] || k || '未知身份';
   const seatsOf = (r) => r.players || r.seats || [];
@@ -142,8 +142,8 @@
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const SIDE = {
-    merlin: 'good', percival: 'good', servant: 'good', lancelot_good: 'good',
-    assassin: 'evil', morgana: 'evil', mordred: 'evil', oberon: 'evil', minion: 'evil', lancelot_evil: 'evil',
+    merlin: 'good', percival: 'good', servant: 'good', unfaithful: 'good', lancelot_good: 'good', sorcerer_good: 'good',
+    assassin: 'evil', morgana: 'evil', mordred: 'evil', oberon: 'evil', minion: 'evil', lancelot_evil: 'evil', sorcerer_evil: 'evil',
   };
   const LADY_MARK = '<svg class="lady-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="6.2" r="3.15" fill="#1aa7a8"/><circle cx="17.8" cy="12" r="3.15" fill="#1aa7a8"/><circle cx="12" cy="17.8" r="3.15" fill="#1aa7a8"/><circle cx="6.2" cy="12" r="3.15" fill="#1aa7a8"/><circle cx="12" cy="12" r="2.15" fill="#d7f6f4"/></svg>';
 
@@ -170,7 +170,7 @@
     const chain = (card.chain || []).slice();
     const face = (id) => {
       const p = byId(list, id) || { id, name: '騎士', avatar: 'fox', bg: '#fff', pendant: 'none' };
-      return typeof renderAv === 'function' ? renderAv(p, 64) : '<span class="av" style="width:64px;height:64px"></span>';
+      return typeof renderAv === 'function' ? renderAv(p, 36) : '<span class="av" style="width:36px;height:36px"></span>';
     };
     let head = `<div class="lady-head">${ladyTitle()}</div>`;
     if (ended.length) {
@@ -238,5 +238,98 @@
     return `<article class="rev-card vrec">${legend}${blocks}</article>`;
   }
 
-  return { build, roleN, label, seatNo, byId, ladyRecapHtml, voteRecapHtml, campOf };
+  // Seated players a 精彩時刻 line is about. The sentence itself is not rewritten.
+  // A role word that is only someone's nickname does not pull in a second player.
+  function highlightPlayers(text, seats) {
+    const list = (seats || []).filter(p => p && p.id != null);
+    const raw = String(text ?? '').trim();
+    const found = [];
+    const add = (p, at) => {
+      if (!p || p.id == null || found.some(x => x.p.id === p.id)) return;
+      found.push({ p, at: at == null ? raw.length + found.length : at });
+    };
+    const done = () => found.sort((a, b) => a.at - b.at).map(x => x.p);
+    const byRole = (role) => list.filter(p => p.role === role);
+    const named = (name, role) => {
+      const exact = list.filter(p => String(p.name || '') === name);
+      if (role) {
+        const hit = exact.find(p => p.role === role);
+        if (hit) return hit;
+        return byRole(role)[0] || (exact.length === 1 ? exact[0] : null);
+      }
+      return exact.length === 1 ? exact[0] : null;
+    };
+
+    let m;
+    if ((m = /^莫德雷德 (.+) 成功混入任務隊伍$/.exec(raw))) {
+      add(named(m[1], 'mordred'), raw.indexOf('莫德雷德'));
+      return done();
+    }
+    if ((m = /^刺客一擊即中，梅林 (.+) 倒下$/.exec(raw))) {
+      byRole('assassin').forEach(p => add(p, raw.indexOf('刺客')));
+      add(named(m[1], 'merlin'), raw.lastIndexOf(m[1]));
+      return done();
+    }
+    if ((m = /^梅林 (.+) 完美隱藏到最後$/.exec(raw))) {
+      add(named(m[1], 'merlin'), raw.indexOf('梅林'));
+      return done();
+    }
+    if (raw === '蘭斯洛特的忠誠發生了變化') {
+      list.filter(p => p.role === 'lancelot_good' || p.role === 'lancelot_evil').forEach(p => add(p, 0));
+      return done();
+    }
+
+    const claimed = [];
+    const overlaps = (a, b) => claimed.some(([s, e]) => a < e && b > s);
+    const boundary = (ch) => ch == null || /[\s，。！？、,.!：:;；]/.test(ch);
+    const names = list.filter(p => {
+      const n = String(p.name || '').trim();
+      return n && !/^\d+$/.test(n);
+    }).slice().sort((a, b) => String(b.name).length - String(a.name).length);
+    for (const p of names) {
+      const name = String(p.name);
+      let from = 0;
+      let first = -1;
+      while (from <= raw.length - name.length) {
+        const i = raw.indexOf(name, from);
+        if (i < 0) break;
+        const end = i + name.length;
+        const before = i === 0 ? null : raw[i - 1];
+        const after = end >= raw.length ? null : raw[end];
+        if (boundary(before) && boundary(after) && !overlaps(i, end)) {
+          claimed.push([i, end]);
+          if (first < 0) first = i;
+        }
+        from = i + 1;
+      }
+      if (first >= 0) add(p, first);
+    }
+    const ROLE_WORDS = [
+      ['蘭斯洛特（邪）', ['lancelot_evil']],
+      ['蘭斯洛特（正）', ['lancelot_good']],
+      ['莫德雷德', ['mordred']],
+      ['派西維爾', ['percival']],
+      ['奧伯倫', ['oberon']],
+      ['莫甘娜', ['morgana']],
+      ['蘭斯洛特', ['lancelot_good', 'lancelot_evil']],
+      ['刺客', ['assassin']],
+      ['梅林', ['merlin']],
+    ];
+    for (const [word, roles] of ROLE_WORDS) {
+      let from = 0;
+      while (from <= raw.length - word.length) {
+        const i = raw.indexOf(word, from);
+        if (i < 0) break;
+        const end = i + word.length;
+        if (!overlaps(i, end)) {
+          claimed.push([i, end]);
+          roles.forEach(role => byRole(role).forEach(p => add(p, i)));
+        }
+        from = end;
+      }
+    }
+    return done();
+  }
+
+  return { build, roleN, label, seatNo, byId, ladyRecapHtml, voteRecapHtml, campOf, highlightPlayers };
 });

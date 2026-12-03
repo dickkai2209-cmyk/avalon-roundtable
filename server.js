@@ -10,7 +10,8 @@ const support = require('./support');
 const { build: buildReview } = require('./review');
 const {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME,
-  defaultSettings, presetRoles, currentSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
+  defaultSettings, boardOf, presetRoles, currentSide, outcomeSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
+  normalizeQuestPlay, resolveQuest, assassinActor, isSorcerer,
   SPEAK_MS, speakOrder,
 } = require('./rules');
 
@@ -142,7 +143,13 @@ function pickNextHost(room, oldPid) {
   const online = onlinePids(room); const cands = [];
   for (let k = 1; k <= n; k++) { const p = room.seats[(from + k) % n]; if (p && p.pid !== oldPid) cands.push(p); }
   const pick = cands.find(p => online.has(p.pid)) || cands[0];
-  if (pick) { room.hostPid = pick.pid; pick.ready = false; room.lastEvent = { seq: ++room.eventSeq, type: 'host', id: pick.id, name: pick.name }; return true; }
+  if (pick) {
+    room.hostPid = pick.pid; pick.ready = false;
+    const pin = discovery.get(room.code);
+    if (pin) pin.hostPid = pick.pid;
+    room.lastEvent = { seq: ++room.eventSeq, type: 'host', id: pick.id, name: pick.name };
+    return true;
+  }
   return false;
 }
 function standUp(room, pid) {
@@ -152,20 +159,33 @@ function standUp(room, pid) {
 }
 
 function setCapacity(room, n) {
+  const board = boardOf(room.settings);
   n = Math.max(5, Math.min(12, n | 0));
+  if (board === 'unfaithful' && n !== 9 && n !== 10) n = 10;
   const old = room.seats;
   const next = Array(n).fill(null);
   for (let i = 0; i < n; i++) next[i] = old[i] || null;
   room.seats = next;
   room.capacity = n;
   // standing extra seats already dropped
-  room.settings = { ...room.settings, ...defaultSettings(n), excalibur: !!room.settings.excalibur, veto: !!room.settings.veto, mic: !!room.settings.mic, lancelot: n >= 11 ? (room.settings.lancelot !== false) : !!room.settings.lancelot };
+  room.settings = { ...room.settings, ...defaultSettings(n), excalibur: !!room.settings.excalibur, veto: !!room.settings.veto, mic: !!room.settings.mic, lancelot: board === 'unfaithful' ? false : (n >= 11 ? (room.settings.lancelot !== false) : !!room.settings.lancelot), board };
+  if (board === 'unfaithful') room.settings.advanced = false;
   room.seats.forEach(p => { if (p) p.ready = false; });
 }
 
 function buildRoles(n, s) {
-  const { good, evil, overflow } = presetRoles(n, s);
-  if (overflow) return { error: `${n} 人局角色數量超出陣營人數，請調整進階設定` };
+  if (s && s.board === 'unfaithful' && n !== 9 && n !== 10) return { error: '不忠僕從版只供 9 或 10 人，其他人數未有此陣容' };
+  const { good, evil, overflow, sorcererFit } = presetRoles(n, s);
+  if (overflow) {
+    if (s && s.board === 'unfaithful') return { error: '不忠僕從版只供 9 或 10 人，其他人數未有此陣容' };
+    if (sorcererFit === 'unseated' || sorcererFit === 'blocked') return { error: `${n} 人局裝不下術士一對。請調整進階角色；唔會悄悄拿掉術士。` };
+    return { error: `${n} 人局角色數量超出陣營人數，請調整進階設定` };
+  }
+  const forced = process.env.FORCE_DEAL;
+  if (forced) {
+    const roles = String(forced).split(',').map(x => x.trim()).filter(Boolean);
+    if (roles.length === n && roles.every(r => ROLE_SIDE[r])) return { roles };
+  }
   return { roles: shuffle(good.concat(evil)) };
 }
 
@@ -233,9 +253,10 @@ async function startGame(room) {
 
 function scoreGame(g) {
   const sideOf = (s) => currentSide(s.role, g.lanceSwitched);
+  const stakeOf = (s) => outcomeSide(s.role, g.lanceSwitched);
   const scores = {};
   for (const s of g.seats) {
-    const items = []; const my = sideOf(s); const won = my === g.winner;
+    const items = []; const my = sideOf(s); const won = stakeOf(s) === g.winner;
     if (won) items.push(['勝利', 12]);
     let correct = 0;
     for (const props of g.rounds) for (const p of props) {
@@ -250,18 +271,23 @@ function scoreGame(g) {
     if (qs) items.push([`完成任務 ×${qs}`, qs * 3]);
     if (won && g.n > 5) items.push([`${g.n} 人局加成`, g.n - 5]);
     if (g.assassinTarget) {
-      if (s.role === 'assassin' && g.seats.find(x => x.id === g.assassinTarget)?.role === 'merlin') items.push(['一擊刺中梅林', 5]);
+      const actor = assassinActor(g.seats);
+      if (actor && s.id === actor.id && g.seats.find(x => x.id === g.assassinTarget)?.role === 'merlin') items.push(['一擊刺中梅林', 5]);
       if (s.role === 'merlin' && g.seats.find(x => x.id === g.assassinTarget)?.role !== 'merlin') items.push(['梅林成功隱藏', 5]);
     }
     scores[s.id] = { total: items.reduce((a, x) => a + x[1], 0), items };
   }
-  const order = g.seats.map(s => s.id).sort((a, b) => (scores[b].total - scores[a].total) || ((sideOf(g.seats.find(s => s.id === b)) === g.winner) - (sideOf(g.seats.find(s => s.id === a)) === g.winner)));
+  const order = g.seats.map(s => s.id).sort((a, b) => (scores[b].total - scores[a].total) || ((stakeOf(g.seats.find(s => s.id === b)) === g.winner) - (stakeOf(g.seats.find(s => s.id === a)) === g.winner)));
   order.forEach((id, i) => scores[id].rank = i + 1);
   const hl = [];
   const mordred = g.seats.find(s => s.role === 'mordred');
   if (mordred && g.quests.some(q => q && q.team.includes(mordred.id))) hl.push(`莫德雷德 ${mordred.name} 成功混入任務隊伍`);
   const merlin = g.seats.find(s => s.role === 'merlin');
-  if (g.assassinTarget) hl.push(g.seats.find(s => s.id === g.assassinTarget)?.role === 'merlin' ? `刺客一擊即中，梅林 ${merlin.name} 倒下` : `梅林 ${merlin.name} 完美隱藏到最後`);
+  if (g.assassinTarget) {
+    const hitMerlin = g.seats.find(s => s.id === g.assassinTarget)?.role === 'merlin';
+    if (g.assassinBy === 'unfaithful') hl.push(hitMerlin ? `不忠僕從不參與討論，直接刺中梅林 ${merlin.name}` : `不忠僕從開刀未中，梅林 ${merlin.name} 安然無恙`);
+    else hl.push(hitMerlin ? `刺客一擊即中，梅林 ${merlin.name} 倒下` : `梅林 ${merlin.name} 完美隱藏到最後`);
+  }
   if (g.lanceLog.some(l => l.switched)) hl.push('蘭斯洛特的忠誠發生了變化');
   const maxRej = Math.max(0, ...g.rounds.map(r => r.filter(p => !p.approved).length));
   if (maxRej >= 3) hl.push(`同一輪連續被否決 ${maxRej} 次`);
@@ -287,10 +313,10 @@ async function endGame(room, winner, reason) {
   const rec = {
     gid: g.gid, room: room.code, startedAt: g.startedAt, endedAt: g.endedAt, n: g.n, winner, reason,
     settings: g.settings,
-    players: g.seats.map((s, i) => ({ id: s.id, name: s.name, avatar: s.avatar, bg: s.bg, pendant: s.pendant, pv: s.pv || 0, role: s.role, side: currentSide(s.role, g.lanceSwitched), seat: i + 1 })),
+    players: g.seats.map((s, i) => ({ id: s.id, name: s.name, avatar: s.avatar, bg: s.bg, pendant: s.pendant, pv: s.pv || 0, role: s.role, side: currentSide(s.role, g.lanceSwitched), winsWith: outcomeSide(s.role, g.lanceSwitched), seat: i + 1 })),
     quests: g.quests.map(q => q ? { success: q.success, fails: q.fails, team: q.team, sword: q.sword, flipped: q.flipped } : null),
     rounds: g.rounds, ladyLog: g.ladyLog, ladyStartId: g.ladyStartId || null, ladyUsed: g.ladyUsed || [],
-    lanceLog: g.lanceLog, assassinTarget: g.assassinTarget,
+    lanceLog: g.lanceLog, assassinTarget: g.assassinTarget, assassinBy: g.assassinBy || null, identifyResult: g.identifyResult || null,
     scores, mvp, runnerUp, highlights, review: buildReview({
       players: g.seats.map((s, i) => ({ ...s, seat: i + 1, role: s.role, name: s.name, id: s.id })),
       quests: g.quests, rounds: g.rounds, ladyLog: g.ladyLog, ladyStartId: g.ladyStartId, ladyUsed: g.ladyUsed,
@@ -308,12 +334,24 @@ function openDiscussion(g) {
   g.discuss = (g.discuss || 0) + 1;
 }
 
+function openAssassin(g) {
+  g.phase = 'assassin';
+  g.defectorId = null;
+  if (g.seats.some(s => s.role === 'unfaithful')) {
+    g.servantHunt = 'choose';
+    g.identifyResult = null;
+  } else {
+    g.servantHunt = null;
+    g.identifyResult = null;
+  }
+}
+
 function afterQuest(room, qev) {
   const g = room.game;
   const goodWins = g.quests.filter(q => q && q.success).length;
   const evilWins = g.quests.filter(q => q && !q.success).length;
   if (evilWins >= 3) return endGame(room, 'evil', '三個任務失敗，壞人勝利').then(() => { room.lastEvent = { seq: room.eventSeq, ...qev, then: 'end' }; });
-  if (goodWins >= 3) { g.phase = 'assassin'; return; }
+  if (goodWins >= 3) { openAssassin(g); return; }
   // Lancelot card after quests 2–4 (rounds 1,2,3)
   if (g.lance && g.round >= 1 && g.round <= 3 && g.lanceDeck.length) {
     const card = g.lanceDeck.shift();
@@ -337,7 +375,9 @@ async function act(room, pid, type, data) {
     case 'capacity': {
       if (!isHost) return '只有房主可以修改人數';
       if (g && g.phase !== 'end') return '遊戲進行中';
-      setCapacity(room, data.n);
+      const n = data.n | 0;
+      if (room.settings.board === 'unfaithful' && n !== 9 && n !== 10) return '不忠僕從版只供 9 或 10 人，其他人數未有此陣容';
+      setCapacity(room, n);
       return null;
     }
     case 'settings': {
@@ -351,9 +391,26 @@ async function act(room, pid, type, data) {
         if (!room.settings.mic) silenceRoom(room);
       }
       if (onlyMic) return null;
+      if ('board' in data) {
+        if (data.board !== 'standard' && data.board !== 'sorcerer' && data.board !== 'unfaithful') return '無效板子';
+        room.settings.board = data.board;
+        if (data.board === 'unfaithful') {
+          room.settings.lancelot = false;
+          room.settings.advanced = false;
+          if (room.capacity !== 9 && room.capacity !== 10) setCapacity(room, 10);
+        }
+      }
+      if (room.settings.board === 'unfaithful') {
+        if (data.lancelot) return '不忠僕從版陣容已固定，不能同時加入蘭斯洛特';
+        if (data.advanced || ['percival', 'morgana', 'mordred', 'oberon'].some(k => k in data)) return '不忠僕從版陣容已固定，不能改動角色';
+      }
       for (const k of ['lady', 'excalibur', 'lancelot', 'veto', 'advanced', 'percival', 'morgana', 'mordred', 'oberon'])
         if (k in data) room.settings[k] = !!data[k];
       if (['percival', 'morgana', 'mordred', 'oberon'].some(k => k in data)) room.settings.advanced = true;
+      if (room.settings.board === 'unfaithful') {
+        room.settings.lancelot = false;
+        room.settings.advanced = false;
+      }
       return null;
     }
     case 'sit': {
@@ -498,6 +555,7 @@ async function act(room, pid, type, data) {
       if (g && g.phase !== 'end') return '遊戲已開始';
       const e = await startGame(room);
       if (!e && room.game) {
+        room.says = [];
         // An opted-in room stays searchable. Late arrivals join as spectators
         // and do not take a seat. The pin still expires if the host leaves.
         const pin = discovery.get(room.code);
@@ -529,12 +587,14 @@ async function act(room, pid, type, data) {
     }
     case 'discover': {
       if (!isHost) return '只有房主可以公開房間';
+      // Turning the listing off is allowed during a game. Turning it on still
+      // waits for the lobby, and never depends on the microphone.
+      if (!data.on) { clearDiscover(room); return null; }
       if (g && g.phase !== 'end') return '遊戲進行中不能公開搜尋';
-      if (!data.on) { discovery.delete(room.code); return null; }
       if (g) return '請先回到等待大廳再開啟搜尋';
       const c = coarseCoord(data.lat, data.lng);
       if (!c) return '位置不正確';
-      discovery.set(room.code, { lat: c.lat, lng: c.lng, at: Date.now(), hostPid: pid });
+      publishDiscover(room, pid, c);
       return null;
     }
   }
@@ -648,9 +708,11 @@ async function act(room, pid, type, data) {
       if (g.phase !== 'quest') return '現在不是任務階段';
       if (!g.team.includes(seat.id)) return '你不在任務隊伍中';
       if (seat.id in g.questVotes) return '你已經出過任務卡';
-      let success = !!data.success;
-      if (!canPlayFail(seat.role, g.lanceSwitched)) success = true;
-      g.questVotes[seat.id] = success;
+      const play = normalizeQuestPlay(seat.role, g.lanceSwitched, data);
+      // Players who cannot play Failure do not get the card rewritten into
+      // Success. The ballot stays uncounted. Magic is stored as a card.
+      if (play.error) return play.error;
+      g.questVotes[seat.id] = play.card === 'magic' ? 'magic' : play.card === 'success';
       if (Object.keys(g.questVotes).length === g.team.length) {
         if (g.sword) { g.phase = 'swordflip'; }
         else await finishQuest(room);
@@ -664,10 +726,11 @@ async function act(room, pid, type, data) {
       const t = g.seats.find(s => s.id === data.id);
       if (!t || !g.team.includes(t.id) || t.id === seat.id) return '必須選擇隊伍中的另一位隊員';
       const original = g.questVotes[t.id];
-      g.questVotes[t.id] = !original;
+      const shown = original === 'magic' ? 'magic' : !!original;
+      g.questVotes[t.id] = original === 'magic' ? false : !original;
       g.swordFlipped = t.id;
       await finishQuest(room);
-      if (room.lastEvent) room.lastEvent.swordPrivate = { holder: seat.id, target: t.id, original };
+      if (room.lastEvent) room.lastEvent.swordPrivate = { holder: seat.id, target: t.id, original: shown };
       return null;
     }
     case 'lady': {
@@ -684,20 +747,60 @@ async function act(room, pid, type, data) {
     }
     case 'earlyassassin': {
       if (!g || ['end', 'assassin'].includes(g.phase)) return '現在不能提前刺殺';
-      if (seat.role !== 'assassin') return '只有刺客可以提前刺殺';
-      g.phase = 'assassin'; g.earlyAssassin = true; g.team = []; g.votes = {}; g.questVotes = {}; g.sword = null;
-      room.lastEvent = { seq: ++room.eventSeq, type: 'earlyassassin', name: seat.name };
+      if (!assassinActor(g.seats) || assassinActor(g.seats).id !== seat.id) return '只有負責刺殺的人可以提前刺殺';
+      g.earlyAssassin = true; g.team = []; g.votes = {}; g.questVotes = {}; g.sword = null;
+      openAssassin(g);
+      room.lastEvent = { seq: ++room.eventSeq, type: 'earlyassassin', name: seat.name, hunt: g.servantHunt === 'choose' };
+      return null;
+    }
+    case 'identify': {
+      if (g.phase !== 'assassin') return '現在不是刺殺階段';
+      if (g.servantHunt !== 'choose') return '現在不能指認不忠僕從';
+      if (seat.role !== 'assassin') return '只有刺客可以指認不忠僕從';
+      const t = g.seats.find(s => s.id === data.id);
+      if (!t || t.pid === pid) return '無效目標';
+      g.servantHunt = 'kill';
+      if (t.role === 'unfaithful') {
+        g.identifyResult = 'hit';
+        g.defectorId = t.id;
+        room.lastEvent = { seq: ++room.eventSeq, type: 'identify', hit: true, id: t.id, name: t.name };
+      } else {
+        g.identifyResult = 'miss';
+        g.defectorId = null;
+        room.lastEvent = { seq: ++room.eventSeq, type: 'identify', hit: false };
+      }
+      return null;
+    }
+    case 'skipidentify': {
+      if (g.phase !== 'assassin') return '現在不是刺殺階段';
+      if (g.servantHunt !== 'choose') return '現在不能跳過指認';
+      if (seat.role !== 'assassin') return '只有刺客可以跳過指認';
+      g.servantHunt = 'kill';
+      g.identifyResult = 'skip';
+      g.defectorId = null;
+      room.lastEvent = { seq: ++room.eventSeq, type: 'identify', hit: false, skipped: true };
       return null;
     }
     case 'assassinate': {
       if (g.phase !== 'assassin') return '現在不是刺殺階段';
-      if (seat.role !== 'assassin') return '只有刺客可以刺殺';
+      if (g.servantHunt === 'choose') return '請先指認不忠僕從，或跳過指認';
+      const byServant = !!(g.defectorId && g.defectorId === seat.id);
+      if (g.identifyResult === 'hit') {
+        if (!byServant) return '指認正確，改由不忠僕從開刀';
+      } else if (!assassinActor(g.seats) || assassinActor(g.seats).id !== seat.id) return '只有負責刺殺的人可以刺殺';
       const t = g.seats.find(s => s.id === data.id);
       if (!t || t.pid === pid) return '無效目標';
       g.assassinTarget = t.id;
+      g.assassinBy = byServant ? 'unfaithful' : 'assassin';
       const pre = g.earlyAssassin ? '提前刺殺：' : '';
-      if (t.role === 'merlin') await endGame(room, 'evil', `${pre}刺客刺中梅林（${t.name}），壞人${g.earlyAssassin ? '' : '逆轉'}勝利`);
-      else await endGame(room, 'good', `${pre}刺客刺錯了（${t.name} 不是梅林），好人勝利`);
+      if (byServant) {
+        if (t.role === 'merlin') await endGame(room, 'evil', `${pre}不忠僕從不參與討論，直接刺中梅林（${t.name}），壞人${g.earlyAssassin ? '' : '逆轉'}勝利`);
+        else await endGame(room, 'good', `${pre}不忠僕從不參與討論，直接開刀但刺錯了（${t.name} 不是梅林），好人勝利`);
+      } else {
+        const knife = seat.role === 'morgana' ? '莫甘娜' : '刺客';
+        if (t.role === 'merlin') await endGame(room, 'evil', `${pre}${knife}刺中梅林（${t.name}），壞人${g.earlyAssassin ? '' : '逆轉'}勝利`);
+        else await endGame(room, 'good', `${pre}${knife}刺錯了（${t.name} 不是梅林），好人勝利`);
+      }
       return null;
     }
   }
@@ -706,10 +809,12 @@ async function act(room, pid, type, data) {
 
 async function finishQuest(room) {
   const g = room.game;
-  const fails = Object.values(g.questVotes).filter(v => !v).length;
-  const ok = fails < (needTwoFails(g.n, g.round) ? 2 : 1);
-  g.quests[g.round] = { success: ok, fails, team: g.team.slice(), sword: g.sword, flipped: g.swordFlipped };
-  const qev = { type: 'quest', round: g.round, success: ok, fails, size: g.team.length, flipped: g.swordFlipped };
+  const resolved = resolveQuest(Object.values(g.questVotes), g.n, g.round);
+  const rec = { success: resolved.success, fails: resolved.fails, team: g.team.slice(), sword: g.sword, flipped: g.swordFlipped };
+  if (resolved.magic) { rec.magic = resolved.magic; rec.baseSuccess = resolved.baseSuccess; rec.magicFlip = resolved.magicFlip; }
+  g.quests[g.round] = rec;
+  const qev = { type: 'quest', round: g.round, success: resolved.success, fails: resolved.fails, size: g.team.length, flipped: g.swordFlipped };
+  if (resolved.magic) { qev.magic = resolved.magic; qev.baseSuccess = resolved.baseSuccess; qev.magicFlip = resolved.magicFlip; }
   room.lastEvent = { seq: ++room.eventSeq, ...qev };
   g.questVotes = {}; g.votes = {}; g.team = []; g.sword = null; g.swordFlipped = null;
   await afterQuest(room, qev);
@@ -723,6 +828,7 @@ function viewFor(room, pid) {
   const readyN = seated(room).filter(p => p.ready || p.pid === room.hostPid).length;
   const v = {
     code: room.code, hostId: pubId(room.hostPid), meId: held ? held.id : pubId(pid), isHost: room.hostPid === pid,
+    discovering: room.hostPid === pid && discovery.has(room.code),
     settings: room.settings, lastEvent: room.lastEvent ? (({ swordPrivate, ...rest }) => rest)(room.lastEvent) : null,
     capacity: room.capacity, seated: seated(room).length, readyCount: readyN,
     mySeat: meSeated ? findSeat(room, pid) + 1 : null, myVetoCards: vetoCache.has(pid) ? vetoCache.get(pid) : null,
@@ -731,6 +837,7 @@ function viewFor(room, pid) {
     spectating: !isSeatedPid(room, pid), spectators: specs,
     seats: room.seats.map((p, i) => p ? { ...pubPlayer({ ...p, seat: i + 1 }), online: playerOnline(room, p.pid), isHost: p.pid === room.hostPid } : { empty: true, seat: i + 1 }),
     floor: floorView(room),
+    says: publicSays(room),
     preset, teamSizes: TEAM_SIZES[room.capacity], evilCount: EVIL_COUNT[room.capacity],
     game: null,
   };
@@ -741,6 +848,7 @@ function viewFor(room, pid) {
     const isPlayer = !!seat;
     // Spectators never receive hidden role info; mid-game evil reveal is players only; full roles at game end (public replay)
     const revealEvil = g.phase === 'assassin' && isPlayer;
+    const actor = assassinActor(g.seats);
     v.game = {
       gid: g.gid, n: g.n, phase: g.phase, earlyAssassin: !!g.earlyAssassin, round: g.round, leaderId: g.seats[g.leader].id, rejects: g.rejects,
       teamSizes: TEAM_SIZES[g.n], twoFailRound: g.n >= 7 ? 3 : -1, settings: g.settings,
@@ -754,12 +862,15 @@ function viewFor(room, pid) {
         claimable: s.claimable ? true : undefined,
         role: ended ? s.role : undefined,
         side: ended ? currentSide(s.role, g.lanceSwitched) : undefined,
+        winsWith: ended ? outcomeSide(s.role, g.lanceSwitched) : undefined,
         evil: (revealEvil && currentSide(s.role, g.lanceSwitched) === 'evil' && s.role !== 'oberon') ? true : undefined,
-        assassin: revealEvil && s.role === 'assassin' ? true : undefined,
+        assassin: revealEvil && actor && s.id === actor.id ? true : undefined,
       })),
       team: g.team, voted: Object.keys(g.votes), questDone: Object.keys(g.questVotes).length,
-      quests: g.quests.map(q => q ? { success: q.success, fails: q.fails, team: q.team, sword: q.sword } : null),
+      quests: g.quests.map(q => q ? { success: q.success, fails: q.fails, team: q.team, sword: q.sword, ...(q.magic ? { magic: q.magic, baseSuccess: q.baseSuccess, magicFlip: !!q.magicFlip } : {}) } : null),
       rounds: g.rounds, winner: g.winner, reason: g.reason, assassinTarget: g.assassinTarget,
+      assassinBy: ended ? (g.assassinBy || null) : undefined,
+      servantHunt: g.servantHunt || null, identifyResult: g.identifyResult || null, defectorId: g.defectorId || null,
       ladyId: g.lady >= 0 ? g.seats[g.lady].id : null, ladyUsed: g.ladyUsed, ladyStartId: g.ladyStartId || null,
       // Mid-game the public chain is only who passed 湖中仙女 to whom. The alignment
       // stays on the inspector's own entry so they can reopen it; spectators and
@@ -782,7 +893,9 @@ function viewFor(room, pid) {
         role: seat.role, side: currentSide(seat.role, g.lanceSwitched), roleName: ROLE_NAME[seat.role],
         knows: knowledge(g.seats, seat, g.lanceSwitched),
         voted: seat.id in g.votes, myVote: g.votes[seat.id], questSubmitted: seat.id in g.questVotes,
-        canFail: canPlayFail(seat.role, g.lanceSwitched),
+        canFail: isSorcerer(seat.role) ? false : canPlayFail(seat.role, g.lanceSwitched),
+        canMagic: isSorcerer(seat.role),
+        canAssassinate: !!(actor && actor.id === seat.id),
         hasVeto: !!(g.settings.veto && !g.vetoUsed.includes(seat.id) && (g.vetoInv ? g.vetoInv[seat.id] > 0 : true)),
         vetoCards: g.vetoInv ? g.vetoInv[seat.id] : vetoCache.get(pid),
         swordPrivate: room.lastEvent && room.lastEvent.swordPrivate && room.lastEvent.swordPrivate.holder === seat.id ? room.lastEvent.swordPrivate : undefined,
@@ -847,6 +960,7 @@ async function restoreRooms() {
       const room = reviveRoom(raw);
       if (!room || rooms.has(room.code)) continue;
       rooms.set(room.code, room);
+      adoptDiscover(room);
       for (const pid of room.members) pidRoom.set(pid, room.code);
     }
     if (rooms.size) console.log('restored rooms:', rooms.size);
@@ -1227,6 +1341,7 @@ const DISCOVER_MAX = 12;
 function voiceBucket(code) { let m = voicePub.get(code); if (!m) { m = new Map(); voicePub.set(code, m); } return m; }
 function silenceRoom(room) {
   if (!room) return;
+  room.says = [];
   clearFloor(room);
   const m = voicePub.get(room.code);
   voicePub.delete(room.code);
@@ -1234,6 +1349,42 @@ function silenceRoom(room) {
   io.to(room.code).emit('voice:mode', { on: false });
 }
 function micMode(room) { return !!(room && room.settings && room.settings.mic === true); }
+const SAY_MAX = 40;
+const SAY_KEEP = 12;
+function cleanSay(raw) {
+  if (typeof raw !== 'string') return { error: '請輸入文字' };
+  const chars = Array.from(raw.slice(0, 200).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim());
+  if (!chars.length) return { error: '請輸入文字' };
+  if (chars.length > SAY_MAX) return { error: '最多 40 個字' };
+  return { text: chars.join('') };
+}
+function sayFrom(room, pid) {
+  const lobby = findPlayer(room, pid);
+  if (lobby) return { id: lobby.id, name: String(lobby.name || '騎士').slice(0, 24), seat: findSeat(room, pid) + 1 };
+  const seats = room.game && room.game.seats;
+  if (!Array.isArray(seats)) return null;
+  const i = seats.findIndex(s => s && s.pid === pid);
+  if (i < 0) return null;
+  return { id: seats[i].id, name: String(seats[i].name || '騎士').slice(0, 24), seat: i + 1 };
+}
+function publicSays(room) {
+  if (!micMode(room) || !Array.isArray(room.says)) return [];
+  const out = [];
+  for (const l of room.says) {
+    if (!l || typeof l !== 'object') continue;
+    const text = typeof l.text === 'string' ? Array.from(l.text).slice(0, SAY_MAX).join('') : '';
+    const id = String(l.id || '');
+    if (!text || !id) continue;
+    out.push({
+      id,
+      name: String(l.name || '騎士').slice(0, 24),
+      seat: Math.max(0, Math.min(12, l.seat | 0)),
+      text,
+      t: l.t | 0,
+    });
+  }
+  return out.slice(-SAY_KEEP);
+}
 function voiceDrop(room, pid, sid) {
   if (!room || !pid) return;
   const m = voicePub.get(room.code); if (!m) return;
@@ -1413,9 +1564,33 @@ function floorActive(room) {
 }
 function hostInRoom(room) { for (const s of io.sockets.sockets.values()) if (s.data.room === room.code && s.data.pid === room.hostPid) return true; return false; }
 function coarseCoord(lat, lng) {
-  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-  return { lat: Math.round(lat * 1000) / 1000, lng: Math.round(lng * 1000) / 1000 };
+  const la = typeof lat === 'string' && lat.trim() ? Number(lat) : lat;
+  const ln = typeof lng === 'string' && lng.trim() ? Number(lng) : lng;
+  if (typeof la !== 'number' || typeof ln !== 'number' || !Number.isFinite(la) || !Number.isFinite(ln)) return null;
+  if (la < -90 || la > 90 || ln < -180 || ln > 180) return null;
+  return { lat: Math.round(la * 1000) / 1000, lng: Math.round(ln * 1000) / 1000 };
+}
+function publishDiscover(room, pid, coord) {
+  const pin = { lat: coord.lat, lng: coord.lng, at: Date.now(), hostPid: pid };
+  room.discover = pin;
+  discovery.set(room.code, pin);
+}
+function clearDiscover(room) {
+  if (!room) return;
+  discovery.delete(room.code);
+  if (room.discover) delete room.discover;
+}
+function adoptDiscover(room) {
+  const d = room && room.discover;
+  if (!d || typeof d !== 'object') return;
+  const c = coarseCoord(d.lat, d.lng);
+  const hostPid = typeof d.hostPid === 'string' && d.hostPid ? d.hostPid : room.hostPid;
+  if (!c || !hostPid) { delete room.discover; return; }
+  // A process restart is not an opt-out. Start a fresh TTL from boot; the
+  // coarse point stays server-side and is never copied into a player view.
+  const pin = { lat: c.lat, lng: c.lng, at: Date.now(), hostPid };
+  room.discover = pin;
+  discovery.set(room.code, pin);
 }
 function haversineKm(a, b) {
   const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLng = (b.lng - a.lng) * Math.PI / 180;
@@ -1438,18 +1613,34 @@ function hostPublic(room) {
   return { hostName, hostAvatar, hostBg, hostPhoto };
 }
 function touchDiscovery(room) {
-  if (!room || !room.game || room.game.phase === 'end') return;
+  if (!room) return;
   const pin = discovery.get(room.code);
-  if (pin) pin.at = Date.now();
+  if (!pin) return;
+  // The public recap stays unlisted. A connected host keeps the opt-in warm
+  // through the sweep below; lobby activity keeps a waiting room listed too.
+  if (room.game && room.game.phase === 'end') return;
+  pin.at = Date.now();
+}
+function expireDiscover(room, pin, now) {
+  if (hostInRoom(room)) { pin.at = now; return false; }
+  if (now - pin.at <= DISCOVER_TTL_MS) return false;
+  clearDiscover(room);
+  if (rooms.has(room.code)) broadcast(room);
+  return true;
 }
 function searchNearby(origin) {
   const now = Date.now(), out = [];
-  for (const [code, pin] of discovery) {
-    if (!pin || now - pin.at > DISCOVER_TTL_MS) { discovery.delete(code); continue; }
+  for (const [code, pin] of [...discovery]) {
     const room = rooms.get(code);
-    if (!room || !hostInRoom(room)) { discovery.delete(code); continue; }
-    // The public recap is not a waiting room. Keep the pin so the lobby
-    // listing returns when the host starts the next round.
+    if (!room || !pin || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) {
+      discovery.delete(code);
+      if (room && room.discover) delete room.discover;
+      continue;
+    }
+    // A dropped host socket is not an opt-out. Mobile networks reconnect
+    // constantly; deleting here made an enabled room vanish from search
+    // while the host's toggle still said it was open.
+    if (expireDiscover(room, pin, now)) continue;
     if (room.game && room.game.phase === 'end') continue;
     if (pin.hostPid !== room.hostPid) pin.hostPid = room.hostPid;
     const km = haversineKm(origin, pin);
@@ -1509,7 +1700,9 @@ io.on('connection', (socket) => {
       if (lobby && (!room.game || room.game.phase === 'end')) applyProfile(lobby, socket.data);
       if (isSeatedPid(room, pid)) { if (room.watchers) delete room.watchers[pid]; }
       else rememberWatcher(room, socket);
-      socket.join(code); socket.data.room = code; markOnline(room, pid); broadcast(room);
+      socket.join(code); socket.data.room = code; markOnline(room, pid);
+      if (room.hostPid === pid) { const pin = discovery.get(code); if (pin) pin.at = Date.now(); }
+      broadcast(room);
       const seatedNow = isSeatedPid(room, pid);
       return cb({ room: code, user: db.pubUser(u), spectating: !seatedNow, seated: seatedNow });
     }
@@ -1583,7 +1776,7 @@ io.on('connection', (socket) => {
     const pid = socket.data.pid; const room = socket.data.room && rooms.get(socket.data.room);
     if (!room || !room.members.has(pid) && !findPlayer(room, pid) && room.hostPid !== pid) return cb({ error: '你不在房間中' });
     room.members.add(pid);
-    const GAME_ACTS = { vote:1, propose:1, quest:1, lady:1, assassinate:1, sword:1, swordflip:1, swordskip:1, veto:1, earlyassassin:1, ready:1 };
+    const GAME_ACTS = { vote:1, propose:1, quest:1, lady:1, assassinate:1, identify:1, skipidentify:1, sword:1, swordflip:1, swordskip:1, veto:1, earlyassassin:1, ready:1 };
     if (GAME_ACTS[String(type)] && room.game && room.game.phase !== 'end' && !inGameSeat(room, pid) && !(String(type)==='ready' && findPlayer(room, pid)))
       return cb({ error: '觀戰中不能進行此操作' });
     let err;
@@ -1602,6 +1795,22 @@ io.on('connection', (socket) => {
     if (!room.members.has(pid) && !findPlayer(room, pid)) return;
     const now = Date.now(); if (now - (emoteAt.get(pid) || 0) < 1900) return; emoteAt.set(pid, now);
     io.to(room.code).emit('emote', { id: pubId(pid), e });
+  });
+  socket.on('table:say', ({ text } = {}, cb = () => {}) => {
+    if (typeof cb !== 'function') cb = () => {};
+    if (!allowBurst(socket, 'say', 6, 10000)) return cb({ error: '講得太密，等一陣' });
+    const ctx = voiceCtx(socket);
+    if (!ctx) return cb({ error: '你不在房間中' });
+    if (!micMode(ctx.room)) return cb({ error: '麥克風模式未開啟' });
+    if (!isSeatedPid(ctx.room, ctx.pid)) return cb({ error: '觀戰中不能輸入' });
+    const cleaned = cleanSay(text);
+    if (cleaned.error) return cb({ error: cleaned.error });
+    const who = sayFrom(ctx.room, ctx.pid);
+    if (!who) return cb({ error: '觀戰中不能輸入' });
+    const line = { id: who.id, name: who.name, seat: who.seat, text: cleaned.text, t: Date.now() };
+    ctx.room.says = (Array.isArray(ctx.room.says) ? ctx.room.says : []).concat(line).slice(-SAY_KEEP);
+    broadcast(ctx.room);
+    cb({ ok: true });
   });
   socket.on('voice:mic', ({ on } = {}, cb = () => {}) => {
     if (!allowBurst(socket, 'vm', 8, 10000)) return cb({ error: '操作太頻密' });
@@ -1683,7 +1892,8 @@ io.on('connection', (socket) => {
     if (!room) return;
     voiceDrop(room, socket.data.pid, socket.id);
     markMaybeOffline(room, socket.data.pid);
-    if (room.hostPid === socket.data.pid) discovery.delete(room.code);
+    // Keep a nearby listing across a socket drop. The host did not turn it
+    // off, and another tab or an in-flight reconnect may still be in the room.
     setTimeout(() => rooms.has(room.code) && broadcast(room), 100);
     if (room.hostPid === socket.data.pid) {
       clearTimeout(hostAway.get(room.code));
@@ -1701,6 +1911,14 @@ setInterval(() => {
   const cutoff = Date.now() - 12 * 3600 * 1000;
   for (const [code, r] of rooms) if (r.touched < cutoff) { for (const p of seated(r)) pidRoom.delete(p.pid); dropRoom(code); }
 }, 30 * 60 * 1000).unref();
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, pin] of [...discovery]) {
+    const room = rooms.get(code);
+    if (!room || !pin) { discovery.delete(code); continue; }
+    expireDiscover(room, pin, now);
+  }
+}, 20000).unref();
 
 async function flushRooms() {
   await Promise.all([...rooms.values()].map(r => db.saveRoom(r.code, roomSnapshot(r)).catch(() => {})));

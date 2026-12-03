@@ -176,6 +176,20 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
         label: watch ? (watch.getAttribute('aria-label') || '') : '',
         display: cs ? cs.display : '',
         bg: cs ? cs.backgroundImage : '',
+        bgColor: cs ? cs.backgroundColor : '',
+        watchClip: watch ? watch.scrollWidth - watch.clientWidth : 99,
+        codeClip: (() => { const el = document.querySelector('.top-code'); return el ? el.scrollWidth - el.clientWidth : 99; })(),
+        releaseClip: (() => { const el = document.querySelector('[data-a="releaselist"]'); return el ? el.scrollWidth - el.clientWidth : 0; })(),
+        releaseText: ((document.querySelector('[data-a="releaselist"]') || {}).textContent || '').trim(),
+        group: (() => {
+          if (!watch) return null;
+          const eye = watch.querySelector('.watch-eye');
+          const lab = watch.querySelector('.watch-label');
+          if (!eye || !lab) return null;
+          const a = eye.getBoundingClientRect();
+          const b = lab.getBoundingClientRect();
+          return { l: Math.min(a.left, b.left), r: Math.max(a.right, b.right), t: Math.min(a.top, b.top), b: Math.max(a.bottom, b.bottom) };
+        })(),
         iw: innerWidth, ih: innerHeight, safe,
         header: box(header), watch: box(watch), main: box(main),
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
@@ -212,25 +226,31 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
     assert(view.text === '觀看 ' + opts.n + ' 人', tag + ' reads 觀看 ' + opts.n + ' 人 (' + view.text + ')');
     assert(view.n === String(opts.n) && view.label === '觀看人數 ' + opts.n + ' 人', tag + ' count is ' + opts.n);
     assert(view.text !== '觀看 10 人', tag + ' is not the seated count');
-    assert(/gradient/.test(view.bg), tag + ' count sits on parchment');
+    assert(view.bg === 'none' && /rgba\(0,\s*0,\s*0,\s*0\)|transparent/.test(view.bgColor), tag + ' count has no colored band (' + view.bg + ' / ' + view.bgColor + ')');
+    assert(view.header.b - view.safe < 58, tag + ' header stays a single row (' + (view.header.b - view.safe).toFixed(1) + ')');
     assert(!view.overflow, tag + ' does not overflow');
     assert(view.safe + 0.5 >= SAFE[opts.w].top, tag + ' safe area is applied (' + view.safe + ')');
     assert(view.header && view.header.t <= 1, tag + ' header is pinned');
-    assert(view.watch && view.watch.t >= view.safe - 1, tag + ' count is below the notch (' + view.watch.t.toFixed(1) + '/' + view.safe + ')');
-    assert(view.watch.b <= view.header.b + 1, tag + ' count stays inside the header');
+    assert(view.watch && view.group && view.watch.t >= view.safe - 1, tag + ' count is below the notch (' + view.watch.t.toFixed(1) + '/' + view.safe + ')');
+    assert(view.group.b <= view.header.b + 1 && view.group.t >= view.safe - 1, tag + ' count stays inside the white bar');
+    assert(view.watchClip <= 1 && view.codeClip <= 1, tag + ' count and room code are not truncated (' + view.watchClip + '/' + view.codeClip + ')');
     assert(view.main && view.main.t >= view.header.b - 1, tag + ' table starts below the header (' + view.main.t.toFixed(1) + '/' + view.header.b.toFixed(1) + ')');
     assert(view.codeText === code, tag + ' room code stays');
     assert(view.hits.code === 'copycode' && view.hits.invite === 'invite' && view.hits.more === 'menu' && view.hits.back === 'backBtn', tag + ' header controls stay tappable ' + JSON.stringify(view.hits));
-    if (opts.host) assert(view.controls.release && view.hits.release === 'releaselist', tag + ' 釋出座位 stays tappable');
+    if (opts.host) {
+      assert(view.controls.release && view.hits.release === 'releaselist' && view.releaseText === '釋出座位' && view.releaseClip <= 1, tag + ' 釋出座位 stays whole');
+    }
+    const rightEdge = opts.host ? view.controls.release.l : view.controls.invite.l;
+    const gapMid = (view.controls.code.r + rightEdge) / 2;
+    const countMid = (view.group.l + view.group.r) / 2;
+    assert(view.group.l >= view.controls.code.r - 1 && view.group.r <= rightEdge + 1, tag + ' count sits between the room code and the right controls');
+    assert(Math.abs(countMid - gapMid) <= 6, tag + ' count is centered in the gap (' + countMid.toFixed(1) + '/' + gapMid.toFixed(1) + ')');
     for (const key of ['back', 'code', 'invite', 'more', 'conn']) {
       const c = view.controls[key];
-      assert(c && c.t >= view.safe - 1 && c.b <= view.watch.t + 1, tag + ' ' + key + ' stays in the control row');
-      assert(!overlaps(c, view.watch), tag + ' ' + key + ' is not under the count');
+      assert(c && c.t >= view.safe - 1 && c.b <= view.header.b + 1, tag + ' ' + key + ' stays in the header row');
+      assert(!overlaps(c, view.group), tag + ' ' + key + ' does not meet the count');
     }
-    if (opts.host) {
-      const c = view.controls.release;
-      assert(c && c.b <= view.watch.t + 1 && !overlaps(c, view.watch), tag + ' 釋出座位 is not under the count');
-    }
+    if (opts.host) assert(!overlaps(view.controls.release, view.group), tag + ' 釋出座位 does not meet the count');
     assert(view.animals.length >= 8, tag + ' uses mixed animal avatars (' + view.animals.length + ')');
     assert(view.roles === 0, tag + ' hides role labels');
     const parts = ['face', 'nm', 'num', 'crown', 'wreath', 'pendant', 'flag'];
@@ -250,9 +270,15 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
   }
 
   await setSize(375, 812);
-  await send('Page.navigate', { url: APP });
-  await evalj(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('#app')) { clearInterval(t); r(1); } }, 30); })`);
-  await asUser(people[0]);
+  const hostProfile = JSON.stringify({ name: people[0].name, avatar: people[0].avatar, bg: people[0].bg || '#ffffff', fx: 'none', pendant: people[0].pendant || 'none' });
+  const hostScript = await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('cc.token', ${JSON.stringify(people[0].token)}); localStorage.setItem('cc.pid', ${JSON.stringify(people[0].user.id)}); localStorage.setItem('cc.guest', ${JSON.stringify(people[0].guestKey)}); localStorage.setItem('cc.profile', ${JSON.stringify(hostProfile)});` });
+  await send('Page.navigate', { url: APP + 'r/' + code });
+  const hostReady = await evalj(`new Promise(r => { const t0=Date.now(); const t=setInterval(() => { const w=document.querySelector('#topWatch'); if (w && !w.classList.contains('hidden') && document.querySelectorAll('.rt .st').length===10 && w.dataset.n==='0') { clearInterval(t); r(1);} else if (Date.now()-t0>12000) { clearInterval(t); r(0);} }, 50); })`);
+  if (!hostReady) throw new Error('host view missing ' + await evalj(`(document.body.innerText||'').replace(/\\s+/g,' ').slice(0,240)`));
+  await evalj(`new Promise(r => { const t0=Date.now(); const t=setInterval(() => { const toast=document.querySelector('#toast'); if (!toast || toast.classList.contains('hidden') || Date.now()-t0>2600) { clearInterval(t); r(1);} }, 40); })`);
+  await evalj(`Promise.all([...document.images].filter(i => !i.complete).map(i => new Promise(r => { i.addEventListener('load', r, { once:true }); i.addEventListener('error', r, { once:true }); })))`);
+  await evalj(`(() => { const m = document.querySelector('main'); if (m) m.scrollTop = 0; window.scrollTo(0,0); })()`);
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: hostScript.identifier });
   let view = await measure();
   assertClear('375 none', view, { w: 375, n: 0, host: true });
   assert(view.seats[0].crown, '375 seat 1 crown is visible');
@@ -299,6 +325,12 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
   assert(view.spec && /唔會看到隱藏身分/.test(view.body), 'spectator banner stays');
   assert(!/梅林|刺客|派西維爾|莫甘娜|莫德雷德|奧伯倫|我的身份/.test(view.body), 'spectator header does not leak a role');
   await shot('watch-spec-375.png');
+  await setSize(390, 844);
+  await evalj(`(() => { const m = document.querySelector('main'); if (m) m.scrollTop = 0; })()`);
+  view = await measure();
+  assertClear('390 spectator', view, { w: 390, n: 2, host: false });
+  assert(view.spec && !/梅林|刺客|派西維爾|莫甘娜|莫德雷德|奧伯倫/.test(view.body), '390 spectator still hides roles');
+  await shot('watch-spec-390.png');
 
   specs[1].s.close();
   const dropped = await evalj(`new Promise(r => { const t0=Date.now(); const t=setInterval(() => { const w=document.querySelector('#topWatch'); if (w && w.dataset.n === '1') { clearInterval(t); r(w.textContent.replace(/\\s+/g,' ').trim()); } else if (Date.now()-t0>4000) { clearInterval(t); r(''); } }, 40); })`);

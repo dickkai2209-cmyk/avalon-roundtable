@@ -89,7 +89,13 @@ class Page {
       const rows = await cdp.eval(namesExpr);
       assert(rows.length >= 40, tag + ' checks every role skin tile (' + rows.length + ')');
       const roles = new Set(rows.map(x => x.role));
-      assert(roles.size === 8, tag + ' covers all 8 roles');
+      assert(roles.size === 11, tag + ' covers the roster, including 不忠僕從 and both 術士 (' + [...roles].join(',') + ')');
+      assert(roles.has('unfaithful') && roles.has('sorcerer_good') && roles.has('sorcerer_evil'), tag + ' keeps 不忠僕從 and adds the 術士 pair');
+      const idsOf = (role) => rows.filter(x => x.role === role).map(x => x.skin).join(',');
+      assert(idsOf('sorcerer_good') === idsOf('unfaithful') && idsOf('sorcerer_evil') === idsOf('minion'), tag + ' 術士 uses the same skin slots as the other roles without a separate outfit');
+      const good = rows.find(x => x.role === 'sorcerer_good');
+      const evil = rows.find(x => x.role === 'sorcerer_evil');
+      assert(good && good.text === '好人術士' && evil && evil.text === '壞人術士', tag + ' skin cards name the pair');
       for (const row of rows) {
         assert(row.lines === 1, tag + ' ' + row.role + '/' + row.skin + '「' + row.text + '」is one line (' + row.lines + ')');
         assert(row.whiteSpace === 'nowrap', tag + ' name does not wrap');
@@ -178,9 +184,9 @@ class Page {
     await cdp.eval(`document.querySelector('[data-v="rules"]').click()`);
     await cdp.eval(`new Promise(r => setTimeout(r, 200))`);
     await cdp.eval(`document.querySelector('[data-a="rtab"][data-v="sides"]').click()`);
-    await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelectorAll('.rolecell').length === 8) { clearInterval(t); r(1); } }, 30); setTimeout(() => r(0), 3000); })`);
+    await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelectorAll('.rolecell').length === 11) { clearInterval(t); r(1); } }, 30); setTimeout(() => r(0), 3000); })`);
     const cells = await cdp.eval(`(() => [...document.querySelectorAll('.rolecell b')].map(b => { const cs = getComputedStyle(b); const card = b.closest('.rolecell').getBoundingClientRect(); const r = b.getBoundingClientRect(); return { text: b.textContent, lines: b.getClientRects().length, color: cs.color, size: parseFloat(cs.fontSize), sw: b.scrollWidth, cw: b.clientWidth, l: r.left, right: r.right, cardL: card.left, cardR: card.right }; }))()`);
-    assert(cells.length === 8, 'rules grid shows every role');
+    assert(cells.length === 11, 'rules grid shows every roster role once');
     for (const c of cells) {
       assert(c.lines === 1 && c.sw <= c.cw + 1 && c.l >= c.cardL - 1 && c.right <= c.cardR + 1, 'grid 「' + c.text + '」is one unclipped line');
       assert(lum(c.color) > 0.75 && c.size >= 14, 'grid 「' + c.text + '」is bright (' + c.color + ', ' + c.size + 'px)');

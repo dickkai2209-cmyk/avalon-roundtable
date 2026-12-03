@@ -10,7 +10,7 @@ const support = require('./support');
 const { build: buildReview } = require('./review');
 const {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME,
-  defaultSettings, presetRoles, currentSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
+  defaultSettings, presetRoles, currentSide, outcomeSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
   SPEAK_MS, speakOrder,
 } = require('./rules');
 
@@ -152,20 +152,24 @@ function standUp(room, pid) {
 }
 
 function setCapacity(room, n) {
+  const board = room.settings && room.settings.board === 'unfaithful' ? 'unfaithful' : 'standard';
   n = Math.max(5, Math.min(12, n | 0));
+  if (board === 'unfaithful' && n !== 9 && n !== 10) n = 10;
   const old = room.seats;
   const next = Array(n).fill(null);
   for (let i = 0; i < n; i++) next[i] = old[i] || null;
   room.seats = next;
   room.capacity = n;
   // standing extra seats already dropped
-  room.settings = { ...room.settings, ...defaultSettings(n), excalibur: !!room.settings.excalibur, veto: !!room.settings.veto, mic: !!room.settings.mic, lancelot: n >= 11 ? (room.settings.lancelot !== false) : !!room.settings.lancelot };
+  room.settings = { ...room.settings, ...defaultSettings(n), excalibur: !!room.settings.excalibur, veto: !!room.settings.veto, mic: !!room.settings.mic, lancelot: board === 'unfaithful' ? false : (n >= 11 ? (room.settings.lancelot !== false) : !!room.settings.lancelot), board };
+  if (board === 'unfaithful') room.settings.advanced = false;
   room.seats.forEach(p => { if (p) p.ready = false; });
 }
 
 function buildRoles(n, s) {
+  if (s && s.board === 'unfaithful' && n !== 9 && n !== 10) return { error: '不忠僕從版只供 9 或 10 人，其他人數未有此陣容' };
   const { good, evil, overflow } = presetRoles(n, s);
-  if (overflow) return { error: `${n} 人局角色數量超出陣營人數，請調整進階設定` };
+  if (overflow) return { error: s && s.board === 'unfaithful' ? '不忠僕從版只供 9 或 10 人，其他人數未有此陣容' : `${n} 人局角色數量超出陣營人數，請調整進階設定` };
   return { roles: shuffle(good.concat(evil)) };
 }
 
@@ -233,9 +237,10 @@ async function startGame(room) {
 
 function scoreGame(g) {
   const sideOf = (s) => currentSide(s.role, g.lanceSwitched);
+  const stakeOf = (s) => outcomeSide(s.role, g.lanceSwitched);
   const scores = {};
   for (const s of g.seats) {
-    const items = []; const my = sideOf(s); const won = my === g.winner;
+    const items = []; const my = sideOf(s); const won = stakeOf(s) === g.winner;
     if (won) items.push(['勝利', 12]);
     let correct = 0;
     for (const props of g.rounds) for (const p of props) {
@@ -255,13 +260,17 @@ function scoreGame(g) {
     }
     scores[s.id] = { total: items.reduce((a, x) => a + x[1], 0), items };
   }
-  const order = g.seats.map(s => s.id).sort((a, b) => (scores[b].total - scores[a].total) || ((sideOf(g.seats.find(s => s.id === b)) === g.winner) - (sideOf(g.seats.find(s => s.id === a)) === g.winner)));
+  const order = g.seats.map(s => s.id).sort((a, b) => (scores[b].total - scores[a].total) || ((stakeOf(g.seats.find(s => s.id === b)) === g.winner) - (stakeOf(g.seats.find(s => s.id === a)) === g.winner)));
   order.forEach((id, i) => scores[id].rank = i + 1);
   const hl = [];
   const mordred = g.seats.find(s => s.role === 'mordred');
   if (mordred && g.quests.some(q => q && q.team.includes(mordred.id))) hl.push(`莫德雷德 ${mordred.name} 成功混入任務隊伍`);
   const merlin = g.seats.find(s => s.role === 'merlin');
-  if (g.assassinTarget) hl.push(g.seats.find(s => s.id === g.assassinTarget)?.role === 'merlin' ? `刺客一擊即中，梅林 ${merlin.name} 倒下` : `梅林 ${merlin.name} 完美隱藏到最後`);
+  if (g.assassinTarget) {
+    const hitMerlin = g.seats.find(s => s.id === g.assassinTarget)?.role === 'merlin';
+    if (g.assassinBy === 'unfaithful') hl.push(hitMerlin ? `不忠僕從不參與討論，直接刺中梅林 ${merlin.name}` : `不忠僕從開刀未中，梅林 ${merlin.name} 安然無恙`);
+    else hl.push(hitMerlin ? `刺客一擊即中，梅林 ${merlin.name} 倒下` : `梅林 ${merlin.name} 完美隱藏到最後`);
+  }
   if (g.lanceLog.some(l => l.switched)) hl.push('蘭斯洛特的忠誠發生了變化');
   const maxRej = Math.max(0, ...g.rounds.map(r => r.filter(p => !p.approved).length));
   if (maxRej >= 3) hl.push(`同一輪連續被否決 ${maxRej} 次`);
@@ -287,10 +296,10 @@ async function endGame(room, winner, reason) {
   const rec = {
     gid: g.gid, room: room.code, startedAt: g.startedAt, endedAt: g.endedAt, n: g.n, winner, reason,
     settings: g.settings,
-    players: g.seats.map((s, i) => ({ id: s.id, name: s.name, avatar: s.avatar, bg: s.bg, pendant: s.pendant, pv: s.pv || 0, role: s.role, side: currentSide(s.role, g.lanceSwitched), seat: i + 1 })),
+    players: g.seats.map((s, i) => ({ id: s.id, name: s.name, avatar: s.avatar, bg: s.bg, pendant: s.pendant, pv: s.pv || 0, role: s.role, side: currentSide(s.role, g.lanceSwitched), winsWith: outcomeSide(s.role, g.lanceSwitched), seat: i + 1 })),
     quests: g.quests.map(q => q ? { success: q.success, fails: q.fails, team: q.team, sword: q.sword, flipped: q.flipped } : null),
     rounds: g.rounds, ladyLog: g.ladyLog, ladyStartId: g.ladyStartId || null, ladyUsed: g.ladyUsed || [],
-    lanceLog: g.lanceLog, assassinTarget: g.assassinTarget,
+    lanceLog: g.lanceLog, assassinTarget: g.assassinTarget, assassinBy: g.assassinBy || null, identifyResult: g.identifyResult || null,
     scores, mvp, runnerUp, highlights, review: buildReview({
       players: g.seats.map((s, i) => ({ ...s, seat: i + 1, role: s.role, name: s.name, id: s.id })),
       quests: g.quests, rounds: g.rounds, ladyLog: g.ladyLog, ladyStartId: g.ladyStartId, ladyUsed: g.ladyUsed,
@@ -308,12 +317,24 @@ function openDiscussion(g) {
   g.discuss = (g.discuss || 0) + 1;
 }
 
+function openAssassin(g) {
+  g.phase = 'assassin';
+  g.defectorId = null;
+  if (g.seats.some(s => s.role === 'unfaithful')) {
+    g.servantHunt = 'choose';
+    g.identifyResult = null;
+  } else {
+    g.servantHunt = null;
+    g.identifyResult = null;
+  }
+}
+
 function afterQuest(room, qev) {
   const g = room.game;
   const goodWins = g.quests.filter(q => q && q.success).length;
   const evilWins = g.quests.filter(q => q && !q.success).length;
   if (evilWins >= 3) return endGame(room, 'evil', '三個任務失敗，壞人勝利').then(() => { room.lastEvent = { seq: room.eventSeq, ...qev, then: 'end' }; });
-  if (goodWins >= 3) { g.phase = 'assassin'; return; }
+  if (goodWins >= 3) { openAssassin(g); return; }
   // Lancelot card after quests 2–4 (rounds 1,2,3)
   if (g.lance && g.round >= 1 && g.round <= 3 && g.lanceDeck.length) {
     const card = g.lanceDeck.shift();
@@ -337,7 +358,9 @@ async function act(room, pid, type, data) {
     case 'capacity': {
       if (!isHost) return '只有房主可以修改人數';
       if (g && g.phase !== 'end') return '遊戲進行中';
-      setCapacity(room, data.n);
+      const n = data.n | 0;
+      if (room.settings.board === 'unfaithful' && n !== 9 && n !== 10) return '不忠僕從版只供 9 或 10 人，其他人數未有此陣容';
+      setCapacity(room, n);
       return null;
     }
     case 'settings': {
@@ -351,9 +374,26 @@ async function act(room, pid, type, data) {
         if (!room.settings.mic) silenceRoom(room);
       }
       if (onlyMic) return null;
+      if ('board' in data) {
+        if (data.board !== 'standard' && data.board !== 'unfaithful') return '無效板子';
+        room.settings.board = data.board;
+        if (data.board === 'unfaithful') {
+          room.settings.lancelot = false;
+          room.settings.advanced = false;
+          if (room.capacity !== 9 && room.capacity !== 10) setCapacity(room, 10);
+        }
+      }
+      if (room.settings.board === 'unfaithful') {
+        if (data.lancelot) return '不忠僕從版陣容已固定，不能同時加入蘭斯洛特';
+        if (data.advanced || ['percival', 'morgana', 'mordred', 'oberon'].some(k => k in data)) return '不忠僕從版陣容已固定，不能改動角色';
+      }
       for (const k of ['lady', 'excalibur', 'lancelot', 'veto', 'advanced', 'percival', 'morgana', 'mordred', 'oberon'])
         if (k in data) room.settings[k] = !!data[k];
       if (['percival', 'morgana', 'mordred', 'oberon'].some(k => k in data)) room.settings.advanced = true;
+      if (room.settings.board === 'unfaithful') {
+        room.settings.lancelot = false;
+        room.settings.advanced = false;
+      }
       return null;
     }
     case 'sit': {
@@ -648,6 +688,7 @@ async function act(room, pid, type, data) {
       if (g.phase !== 'quest') return '現在不是任務階段';
       if (!g.team.includes(seat.id)) return '你不在任務隊伍中';
       if (seat.id in g.questVotes) return '你已經出過任務卡';
+      if (seat.role === 'unfaithful' && !data.success) return '不忠僕從只能交出成功，不能出失敗';
       let success = !!data.success;
       if (!canPlayFail(seat.role, g.lanceSwitched)) success = true;
       g.questVotes[seat.id] = success;
@@ -685,18 +726,55 @@ async function act(room, pid, type, data) {
     case 'earlyassassin': {
       if (!g || ['end', 'assassin'].includes(g.phase)) return '現在不能提前刺殺';
       if (seat.role !== 'assassin') return '只有刺客可以提前刺殺';
-      g.phase = 'assassin'; g.earlyAssassin = true; g.team = []; g.votes = {}; g.questVotes = {}; g.sword = null;
-      room.lastEvent = { seq: ++room.eventSeq, type: 'earlyassassin', name: seat.name };
+      g.earlyAssassin = true; g.team = []; g.votes = {}; g.questVotes = {}; g.sword = null;
+      openAssassin(g);
+      room.lastEvent = { seq: ++room.eventSeq, type: 'earlyassassin', name: seat.name, hunt: g.servantHunt === 'choose' };
+      return null;
+    }
+    case 'identify': {
+      if (g.phase !== 'assassin') return '現在不是刺殺階段';
+      if (g.servantHunt !== 'choose') return '現在不能指認不忠僕從';
+      if (seat.role !== 'assassin') return '只有刺客可以指認不忠僕從';
+      const t = g.seats.find(s => s.id === data.id);
+      if (!t || t.pid === pid) return '無效目標';
+      g.servantHunt = 'kill';
+      if (t.role === 'unfaithful') {
+        g.identifyResult = 'hit';
+        g.defectorId = t.id;
+        room.lastEvent = { seq: ++room.eventSeq, type: 'identify', hit: true, id: t.id, name: t.name };
+      } else {
+        g.identifyResult = 'miss';
+        g.defectorId = null;
+        room.lastEvent = { seq: ++room.eventSeq, type: 'identify', hit: false };
+      }
+      return null;
+    }
+    case 'skipidentify': {
+      if (g.phase !== 'assassin') return '現在不是刺殺階段';
+      if (g.servantHunt !== 'choose') return '現在不能跳過指認';
+      if (seat.role !== 'assassin') return '只有刺客可以跳過指認';
+      g.servantHunt = 'kill';
+      g.identifyResult = 'skip';
+      g.defectorId = null;
+      room.lastEvent = { seq: ++room.eventSeq, type: 'identify', hit: false, skipped: true };
       return null;
     }
     case 'assassinate': {
       if (g.phase !== 'assassin') return '現在不是刺殺階段';
-      if (seat.role !== 'assassin') return '只有刺客可以刺殺';
+      if (g.servantHunt === 'choose') return '請先指認不忠僕從，或跳過指認';
+      const byServant = !!(g.defectorId && g.defectorId === seat.id);
+      if (g.identifyResult === 'hit') {
+        if (!byServant) return '指認正確，改由不忠僕從開刀';
+      } else if (seat.role !== 'assassin') return '只有刺客可以刺殺';
       const t = g.seats.find(s => s.id === data.id);
       if (!t || t.pid === pid) return '無效目標';
       g.assassinTarget = t.id;
+      g.assassinBy = byServant ? 'unfaithful' : 'assassin';
       const pre = g.earlyAssassin ? '提前刺殺：' : '';
-      if (t.role === 'merlin') await endGame(room, 'evil', `${pre}刺客刺中梅林（${t.name}），壞人${g.earlyAssassin ? '' : '逆轉'}勝利`);
+      if (byServant) {
+        if (t.role === 'merlin') await endGame(room, 'evil', `${pre}不忠僕從不參與討論，直接刺中梅林（${t.name}），壞人${g.earlyAssassin ? '' : '逆轉'}勝利`);
+        else await endGame(room, 'good', `${pre}不忠僕從不參與討論，直接開刀但刺錯了（${t.name} 不是梅林），好人勝利`);
+      } else if (t.role === 'merlin') await endGame(room, 'evil', `${pre}刺客刺中梅林（${t.name}），壞人${g.earlyAssassin ? '' : '逆轉'}勝利`);
       else await endGame(room, 'good', `${pre}刺客刺錯了（${t.name} 不是梅林），好人勝利`);
       return null;
     }
@@ -754,12 +832,15 @@ function viewFor(room, pid) {
         claimable: s.claimable ? true : undefined,
         role: ended ? s.role : undefined,
         side: ended ? currentSide(s.role, g.lanceSwitched) : undefined,
+        winsWith: ended ? outcomeSide(s.role, g.lanceSwitched) : undefined,
         evil: (revealEvil && currentSide(s.role, g.lanceSwitched) === 'evil' && s.role !== 'oberon') ? true : undefined,
         assassin: revealEvil && s.role === 'assassin' ? true : undefined,
       })),
       team: g.team, voted: Object.keys(g.votes), questDone: Object.keys(g.questVotes).length,
       quests: g.quests.map(q => q ? { success: q.success, fails: q.fails, team: q.team, sword: q.sword } : null),
       rounds: g.rounds, winner: g.winner, reason: g.reason, assassinTarget: g.assassinTarget,
+      assassinBy: ended ? (g.assassinBy || null) : undefined,
+      servantHunt: g.servantHunt || null, identifyResult: g.identifyResult || null, defectorId: g.defectorId || null,
       ladyId: g.lady >= 0 ? g.seats[g.lady].id : null, ladyUsed: g.ladyUsed, ladyStartId: g.ladyStartId || null,
       // Mid-game the public chain is only who passed 湖中仙女 to whom. The alignment
       // stays on the inspector's own entry so they can reopen it; spectators and
@@ -1583,7 +1664,7 @@ io.on('connection', (socket) => {
     const pid = socket.data.pid; const room = socket.data.room && rooms.get(socket.data.room);
     if (!room || !room.members.has(pid) && !findPlayer(room, pid) && room.hostPid !== pid) return cb({ error: '你不在房間中' });
     room.members.add(pid);
-    const GAME_ACTS = { vote:1, propose:1, quest:1, lady:1, assassinate:1, sword:1, swordflip:1, swordskip:1, veto:1, earlyassassin:1, ready:1 };
+    const GAME_ACTS = { vote:1, propose:1, quest:1, lady:1, assassinate:1, identify:1, skipidentify:1, sword:1, swordflip:1, swordskip:1, veto:1, earlyassassin:1, ready:1 };
     if (GAME_ACTS[String(type)] && room.game && room.game.phase !== 'end' && !inGameSeat(room, pid) && !(String(type)==='ready' && findPlayer(room, pid)))
       return cb({ error: '觀戰中不能進行此操作' });
     let err;

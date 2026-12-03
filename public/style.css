@@ -1263,14 +1263,18 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
 .rcard .rname{color:#1b2244}
 .rolecell .t b{white-space:nowrap;color:#fff}
 
-/* Large skin preview. The bitmap is the full 480×640 file, never the 160px thumb.
-   Width is capped so a 2× screen draws it 1:1 and a 3× screen does not scale it up. */
-.skinprev{position:fixed;inset:0;z-index:80;background:rgba(8,10,18,.78);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
-.sp-sheet{width:min(100%,400px);max-height:100%;overflow:auto;text-align:center}
+/* Large skin preview. The bitmap is the full master (480×640, 864×1152 for 術士),
+   never the 160px thumb. The gold card fills the phone width; a 480-wide master is scaled up. */
+.skinprev{position:fixed;inset:0;z-index:80;background:rgba(8,10,18,.78);display:flex;align-items:flex-end;justify-content:center;box-sizing:border-box;padding:max(8px, env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}
+.sp-sheet{width:100%;max-width:440px;max-height:100%;text-align:center}
 .sp-frame{
   --sp-rim:16px;
   --sp-side:#7fb0ff;
-  position:relative;display:inline-block;max-width:calc(100vw - 24px);line-height:0;
+  --sp-foot:180px;
+  position:relative;display:block;box-sizing:border-box;line-height:0;
+  width:100%;
+  width:min(100%, calc((100dvh - max(8px, env(safe-area-inset-top, 0px)) - 8px - env(safe-area-inset-bottom, 0px) - var(--sp-foot) - 2 * var(--sp-rim)) * 0.75 + 2 * var(--sp-rim)));
+  max-width:100%;margin:0 auto;
   padding:var(--sp-rim);border-radius:18px;
   background:
     radial-gradient(120% 80% at 50% 0,rgba(255,250,230,.55),transparent 46%),
@@ -1278,8 +1282,8 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
   box-shadow:0 0 0 1px #5c3e12,inset 0 1px 0 rgba(255,250,230,.9),0 18px 40px rgba(0,0,0,.55);
 }
 .sp-frame.evil{--sp-side:#ff7d90}
-.sp-well{display:inline-block;position:relative;line-height:0;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,236,190,.95),0 0 0 5px var(--sp-side),0 0 0 6px rgba(255,236,190,.8)}
-.sp-frame .sp-img{width:min(72vw,240px);height:auto;object-fit:contain;object-position:center;border-radius:0;display:block;background:#10182e}
+.sp-well{display:block;position:relative;line-height:0;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,236,190,.95),0 0 0 5px var(--sp-side),0 0 0 6px rgba(255,236,190,.8)}
+.sp-frame .sp-img{width:100%;height:auto;aspect-ratio:3/4;object-fit:contain;object-position:center;border-radius:0;display:block;background:#10182e}
 .sp-inset{position:absolute;inset:6px;border:1px solid rgba(255,244,214,.92);border-radius:14px;box-shadow:inset 0 0 0 1px rgba(92,62,18,.28);pointer-events:none;z-index:4}
 .sp-c{position:absolute;width:20px;height:20px;z-index:6;pointer-events:none;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2.5 24V9.2Q2.5 2.5 9.2 2.5H24' fill='none' stroke='%23fff6d4' stroke-width='2.4' stroke-linecap='round'/><path d='M7 20V11Q7 7 11 7H20' fill='none' stroke='%236b4510' stroke-width='1.15' stroke-linecap='round'/><path d='M6.2 6.2l2.1 2.1-2.1 2.1-2.1-2.1z' fill='%23fff3c4' stroke='%236b4510' stroke-width='.7'/></svg>") center/contain no-repeat}
 .sp-c.tl{top:1px;left:1px}
@@ -1296,11 +1300,6 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
 .sp-sub{color:#fff;font-weight:800;font-size:14px;margin:10px 0 2px}
 .skinprev .btn{margin-top:8px}
 .skinprev .btn:disabled{opacity:.72;filter:none}
-@media (min-resolution:2.5dppx){
-  .sp-frame .sp-img{width:min(64vw,160px)}
-  .sp-frame .rn{font-size:16px}
-  .sp-frame .en{font-size:10px;letter-spacing:.06em}
-}
 @media (prefers-reduced-motion:reduce){
   .skinprev,.sp-frame,.sp-img,.sp-frame .cap,.sp-c,.sp-crest,.sp-inset{animation:none;transition:none}
 }

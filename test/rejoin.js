@@ -77,8 +77,8 @@ function readDb() { return JSON.parse(fs.readFileSync(path.join(DATA, 'db.json')
   process.on('exit', stopAll);
 
   const html = await fetch(URL + '/').then((r) => r.text());
-  assert(html.includes('/app.js?v=90') && html.includes('/style.css?v=94'), 'style cache is 94 and app cache is 90');
-  assert(!html.includes('/style.css?v=93') && !html.includes('/style.css?v=92') && !html.includes('/app.js?v=91') && !html.includes('/app.js?v=89'), 'previous style cache 93 and app cache 89 are not reused');
+  assert(html.includes('/app.js?v=90') && html.includes('/style.css?v=95'), 'style cache is 95 and app cache is 90');
+  assert(!html.includes('/style.css?v=94') && !html.includes('/style.css?v=93') && !html.includes('/style.css?v=92') && !html.includes('/app.js?v=91') && !html.includes('/app.js?v=89'), 'previous style cache 94 and app cache 89 are not reused');
 
   const key = 'rejoin-guest-key-01';
   const made = await guest(key, '回歸', { avatar: 'panda', pendant: 'bow' });

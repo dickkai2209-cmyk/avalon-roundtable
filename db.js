@@ -322,7 +322,7 @@ async function saveGame(rec) {
     for (const pid of rec.winner === 'none' ? [] : rec.pids) {
       const st = rec.players[rec.pids.indexOf(pid)];
       if (!st) continue;
-      const won = st.side === rec.winner;
+      const won = (st.winsWith || st.side) === rec.winner;
       if (won) await pool.query('UPDATE users SET veto_cards = LEAST(COALESCE(veto_cards,0) + 1, 10) WHERE id=$1', [pid]);
       await pool.query(
         `INSERT INTO user_stats (user_id,played,won,mvp,roles) VALUES ($1,1,$2,$3,$4)
@@ -346,7 +346,7 @@ async function saveGame(rec) {
     if (mem.games.length > 2000) mem.games.splice(0, mem.games.length - 2000);
     for (const pid of rec.winner === 'none' ? [] : rec.pids) {
       const st = rec.players[rec.pids.indexOf(pid)]; if (!st) continue;
-      const won = (st.side || require('./rules').ROLE_SIDE[st.role]) === rec.winner;
+      const won = (st.winsWith || st.side || (st.role === 'unfaithful' ? 'evil' : require('./rules').ROLE_SIDE[st.role])) === rec.winner;
       const s = mem.stats[pid] || (mem.stats[pid] = { played: 0, won: 0, mvp: 0, roles: {} });
       const r = s.roles[st.role] || (s.roles[st.role] = { played: 0, won: 0 });
       s.played++; r.played++; if (won) { s.won++; r.won++; }

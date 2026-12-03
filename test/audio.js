@@ -24,7 +24,7 @@ process.on('exit', killAll);
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const voiceSrc = fs.readFileSync(path.join(ROOT, 'public/voice.js'), 'utf8');
-assert(html.includes('style.css?v=88') && html.includes('app.js?v=86'), 'style cache is 88 and app cache is 86');
+assert(html.includes('style.css?v=89') && html.includes('app.js?v=87'), 'style cache is 89 and app cache is 87');
 assert(!html.includes('style.css?v=87') && !html.includes('style.css?v=86') && !html.includes('app.js?v=85') && !html.includes('app.js?v=84') && !html.includes('style.css?v=83') && !html.includes('app.js?v=83'), 'previous style cache 87 and app cache 85 are not reused');
 assert(html.includes('voice.js?v=5') && !html.includes('voice.js?v=6'), 'voice.js cache stays 5');
 for (let v = 68; v <= 87; v++) assert(!html.includes('style.css?v=' + v), 'style cache ' + v + ' is not reused');

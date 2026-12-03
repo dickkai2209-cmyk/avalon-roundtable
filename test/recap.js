@@ -181,5 +181,9 @@ assert(app.includes('ladyRecapHtml') && app.includes('voteRecapHtml') && !app.in
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 assert(html.includes('style.css?v=88') && html.includes('app.js?v=87') && html.includes('review.js?v=2') && html.includes('voice.js?v=5'), 'style cache is 88, app cache is 87, and the other asset caches stay put');
 assert(!html.includes('style.css?v=87') && !html.includes('app.js?v=86'), 'previous style cache 87 and app cache 86 are not reused');
+const posterFn = app.slice(app.indexOf('async function makePoster'), app.indexOf('async function cardBlob'));
+assert(posterFn.includes('掃碼查看對局回放') && posterFn.includes('HK阿瓦隆') && posterFn.includes('Amigosparty · Teddy Design Limited') && posterFn.includes('/api/qr?text='), 'poster footer keeps the QR, caption, and credits');
+assert(!posterFn.includes('replayUrl(r).replace') && !posterFn.includes("fillText(replayUrl"), 'poster footer does not print the long replay URL');
+assert(posterFn.includes('drawCharm') && posterFn.includes('drawMvpCharm') && posterFn.includes("p.pendant === 'laurel'"), 'identity tiles draw charms and the MVP laurel mark');
 
 console.log('RECAP TESTS PASSED');

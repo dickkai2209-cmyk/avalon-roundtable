@@ -2873,7 +2873,7 @@ async function makePoster(r, personal = true) {
   const props = []; (r.rounds || []).forEach((rs, ri) => rs.forEach((pp, k) => props.push({ ri, k, pp, last: k === rs.length - 1 })));
   const chip = Math.min(34, Math.floor((W - pad * 2 - 150) / n) - 4); const rowH = chip + 20;
   const roundsN = (r.rounds || []).filter(x => x.length).length;
-  const H = 330 + (me ? 180 : 0) + 90 + gridRows * cellH + 110 + props.length * rowH + roundsN * 40 + 300;
+  const H = 330 + (me ? 180 : 0) + 90 + gridRows * cellH + 110 + props.length * rowH + roundsN * 40 + 286;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const rr = (X, Y, w, h, rad) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, w, h, rad) : x.rect(X, Y, w, h); };
   const C = { bg: '#f4f6fa', card: '#ffffff', line: '#e6e9ef', ink: '#1f2633', sub: '#5d6472', mute: '#8a909c', blue: '#2f6fe8', red: '#e23a52', green: '#2fa866', gold: '#f5b800' };
@@ -2889,6 +2889,55 @@ async function makePoster(r, personal = true) {
   const [logo, amigos] = await Promise.all([load('/img/logo-merlin.webp'), load('/img/amigos.webp')]);
   const hero = early ? null : (ps.find(p => p.id === r.mvp && sideOf(p) === r.winner) || ps.find(p => sideOf(p) === r.winner));
   const drawAv = async (p, cx, cy, rad, ring) => canvasDrawAv(x, load, p, cx, cy, rad);
+  const palCache = {};
+  const palUrl = (k) => {
+    if (palCache[k] !== undefined) return palCache[k];
+    const kind = PD_PAL[k];
+    const svg = kind && PD_PAL_SVG[kind];
+    const m = svg && svg.match(/href="(data:image\/webp;base64,[^"]+)"/);
+    palCache[k] = m ? m[1] : '';
+    return palCache[k];
+  };
+  // Identity-grid charms only. Larger than the in-game 52% rim, shifted down so the
+  // extra size stays off the face, the name above, and the frame's crown, wreath, or sword.
+  const drawCharm = async (p, cx, cy, rad) => {
+    const src = palUrl(p && p.pendant);
+    if (!src) return;
+    const im = await load(src);
+    if (!im) return;
+    const D = rad * 2;
+    const s = D * 0.72;
+    const dx = cx - rad + D * 0.16 - s;
+    const dy = cy - rad + D * 0.375 - s;
+    x.save();
+    x.shadowColor = '#1a2030';
+    x.shadowBlur = 0;
+    const o = 1.6;
+    for (let a = 0; a < 12; a++) {
+      const t = a * Math.PI / 6;
+      x.shadowOffsetX = Math.cos(t) * o;
+      x.shadowOffsetY = Math.sin(t) * o;
+      x.drawImage(im, dx, dy, s, s);
+    }
+    x.shadowColor = 'rgba(0,0,0,0)';
+    x.shadowOffsetX = 0;
+    x.shadowOffsetY = 0;
+    x.drawImage(im, dx, dy, s, s);
+    x.restore();
+  };
+  const drawMvpCharm = (cx, cy, rad) => {
+    x.save();
+    x.font = 'bold 13px sans-serif';
+    const w = Math.ceil(x.measureText('MVP').width + 14), h = 18;
+    const bx = cx - rad + 2, by = cy - rad - h - 8;
+    x.fillStyle = '#f6c445';
+    rr(bx, by, w, h, 6); x.fill();
+    x.lineWidth = 2; x.strokeStyle = '#7a4e08'; x.stroke();
+    x.fillStyle = '#3a2504';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('MVP', bx + w / 2, by + h / 2 + 0.5);
+    x.restore();
+  };
 
   if (hero) await drawAv(hero, pad + 92, 150, 58, accent);
   else { x.fillStyle = '#eef0f4'; x.beginPath(); x.arc(pad + 92, 150, 58, 0, Math.PI * 2); x.fill(); x.font = '56px sans-serif'; x.textAlign = 'center'; x.fillText('🏳️', pad + 92, 170); }
@@ -2924,11 +2973,21 @@ async function makePoster(r, personal = true) {
     const p = ps[i]; const cx = pad + 16 + (i % cols) * cellW + cellW / 2, cy = gy + Math.floor(i / cols) * cellH + 46;
     const side = sideOf(p);
     await drawAv(p, cx, cy, 40, side === 'good' ? '#bcd2ff' : '#ffc2cb');
+    await drawCharm(p, cx, cy, 40);
+    if (p.pendant === 'laurel') drawMvpCharm(cx, cy, 40);
     if (p.id === r.assassinTarget) { x.strokeStyle = C.red; x.lineWidth = 3; x.beginPath(); x.arc(cx + 30, cy - 30, 13, 0, Math.PI * 2); x.moveTo(cx + 13, cy - 30); x.lineTo(cx + 47, cy - 30); x.moveTo(cx + 30, cy - 47); x.lineTo(cx + 30, cy - 13); x.stroke(); }
     const tag = roleN(p.role).replace('莫德雷德的', '').replace('亞瑟的', ''); x.font = 'bold 16px sans-serif'; const tw = x.measureText(tag).width + 18;
     x.fillStyle = side === 'good' ? C.blue : C.red; rr(cx - tw / 2, cy + 48, tw, 26, 13); x.fill();
-    x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText(tag, cx, cy + 67);
-    x.fillStyle = C.sub; x.font = '16px sans-serif'; x.fillText(`${p.seat}號 ${String(p.name).slice(0, 6)}${p.id === r.mvp ? ' 🏅' : ''}`, cx, cy + 98);
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillText(tag, cx, cy + 67);
+    const nm = `${p.seat}號 ${String(p.name).slice(0, 6)}`;
+    x.fillStyle = C.sub; x.font = '16px sans-serif';
+    if (p.id === r.mvp) {
+      const nw = x.measureText(nm).width;
+      x.font = '22px sans-serif'; const medal = '🏅'; const mw = x.measureText(medal).width;
+      const gap = 3, total = nw + gap + mw;
+      x.font = '16px sans-serif'; x.fillText(nm, cx - total / 2 + nw / 2, cy + 98);
+      x.font = '22px sans-serif'; x.fillText(medal, cx + total / 2 - mw / 2, cy + 99);
+    } else x.fillText(nm, cx, cy + 98);
   }
   y += gridH + 20;
   // mission record
@@ -2952,17 +3011,19 @@ async function makePoster(r, personal = true) {
   }
   x.textAlign = 'left'; x.font = '15px sans-serif'; x.fillStyle = C.mute; x.fillText('綠＝贊成　紅＝反對　藍框＝隊員　👑＝隊長　⌖＝被刺殺', pad + 22, y + recH - 22);
   y += recH + 20;
-  // footer
-  card(y, 210);
+  // footer — QR and credits only. The replay link stays inside the code, not as a long line of text.
+  const footH = 196;
+  card(y, footH);
   const qr = await load('/api/qr?text=' + encodeURIComponent(replayUrl(r)));
-  x.strokeStyle = C.line; x.lineWidth = 2; rr(pad + 20, y + 20, 170, 170, 14); x.stroke(); if (qr) x.drawImage(qr, pad + 30, y + 30, 150, 150);
-  x.textAlign = 'left'; x.fillStyle = C.ink; x.font = 'bold 32px sans-serif'; x.fillText('HK阿瓦隆', pad + 214, y + 66);
-  x.fillStyle = C.mute; x.font = 'bold 15px sans-serif'; x.fillText('HK AVALON', pad + 214, y + 92);
-  x.fillStyle = C.sub; x.font = '18px sans-serif'; x.fillText('掃碼查看對局回放', pad + 214, y + 132);
-  x.fillStyle = C.mute; x.font = '14px sans-serif'; x.fillText(replayUrl(r).replace(/^https?:\/\//, ''), pad + 214, y + 158);
-  if (amigos) x.drawImage(amigos, pad + 214, y + 166, 26, 20);
-  x.fillText('Amigosparty · Teddy Design Limited', pad + 246, y + 182);
-  if (logo) { x.save(); x.beginPath(); x.arc(W - pad - 78, y + 104, 36, 0, Math.PI * 2); x.clip(); x.drawImage(logo, W - pad - 114, y + 68, 72, 72); x.restore(); }
+  const q = 164;
+  x.strokeStyle = C.line; x.lineWidth = 2; rr(pad + 16, y + 16, q, q, 14); x.stroke(); if (qr) x.drawImage(qr, pad + 26, y + 26, q - 20, q - 20);
+  const tx = pad + 206;
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = C.ink; x.font = 'bold 32px sans-serif'; x.fillText('HK阿瓦隆', tx, y + 58);
+  x.fillStyle = C.mute; x.font = 'bold 15px sans-serif'; x.fillText('HK AVALON', tx, y + 84);
+  x.fillStyle = C.sub; x.font = '18px sans-serif'; x.fillText('掃碼查看對局回放', tx, y + 120);
+  if (amigos) x.drawImage(amigos, tx, y + 140, 26, 20);
+  x.fillStyle = C.mute; x.font = '14px sans-serif'; x.fillText('Amigosparty · Teddy Design Limited', tx + 32, y + 156);
+  if (logo) { x.save(); x.beginPath(); x.arc(W - pad - 70, y + 98, 36, 0, Math.PI * 2); x.clip(); x.drawImage(logo, W - pad - 106, y + 62, 72, 72); x.restore(); }
   return c;
 }
 async function cardBlob(r) { const c = await makePoster(r, true); return new Promise(res => c.toBlob(b => res(b), 'image/png')); }

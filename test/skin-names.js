@@ -28,7 +28,7 @@ class Page {
   constructor(wsUrl) { this.ws = new WebSocket(wsUrl); this.id = 0; this.pending = new Map();
     this.ws.addEventListener('message', ev => { const msg = JSON.parse(ev.data); if (msg.id && this.pending.has(msg.id)) { const p = this.pending.get(msg.id); this.pending.delete(msg.id); msg.error ? p.reject(new Error(JSON.stringify(msg.error))) : p.resolve(msg.result); } }); }
   ready() { return new Promise(r => this.ws.addEventListener('open', r, { once: true })); }
-  send(method, params = {}, timeout = 20000) {
+  send(method, params = {}, timeout = 60000) {
     const id = ++this.id;
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => { this.pending.delete(id); reject(new Error('timeout ' + method)); }, timeout);
@@ -124,14 +124,24 @@ class Page {
       const cs = getComputedStyle(img);
       const ncs = getComputedStyle(rn);
       const r = rn.getBoundingClientRect();
-      const frame = ov.querySelector('.sp-frame').getBoundingClientRect();
+      const card = ov.querySelector('.sp-frame');
+      const frame = card.getBoundingClientRect();
+      const ir = img.getBoundingClientRect();
       return {
         open: !!ov, src: img.getAttribute('src'), fit: cs.objectFit, alt: img.alt,
         text: rn.textContent, en: en && en.textContent, lines: rn.getClientRects().length,
         color: ncs.color, size: parseFloat(ncs.fontSize),
         sw: rn.scrollWidth, cw: Math.ceil(frame.width),
         nw: img.naturalWidth, nh: img.naturalHeight, dw: img.clientWidth, dh: img.clientHeight,
+        dpr: window.devicePixelRatio,
         btn: btn.textContent, dis: btn.disabled,
+        side: card.classList.contains('evil') ? 'evil' : (card.classList.contains('good') ? 'good' : ''),
+        pad: parseFloat(getComputedStyle(card).paddingTop),
+        inset: parseFloat(getComputedStyle(ov.querySelector('.sp-inset')).borderTopWidth),
+        corners: ov.querySelectorAll('.sp-c').length,
+        crest: !!ov.querySelector('.sp-crest'),
+        imgL: ir.left, imgT: ir.top, imgR: ir.right, imgB: ir.bottom,
+        frameL: frame.left, frameT: frame.top, frameR: frame.right, frameB: frame.bottom,
         puts: 0, href: location.href, app: document.querySelector('#app') === window.__mark,
         docSW: document.documentElement.scrollWidth, docCW: document.documentElement.clientWidth,
         nameRight: r.right, frameRight: frame.right, nameLeft: r.left, frameLeft: frame.left
@@ -139,8 +149,12 @@ class Page {
     })()`);
     assert(prev.open && prev.href === before.href && prev.app, 'preview does not refresh or rebuild the picker');
     assert(prev.src.includes('/img/percival_festive.webp') && !prev.src.includes('_t.'), 'preview uses full festive art');
+    assert(prev.nw === 480 && prev.nh === 640, 'preview bitmap is the full 480×640 file (' + prev.nw + '×' + prev.nh + ')');
+    assert(prev.dw * prev.dpr <= prev.nw + 1 && prev.dh * prev.dpr <= prev.nh + 1, 'preview is not scaled above the source (' + prev.dw + 'css ×' + prev.dpr + ')');
     assert(prev.fit === 'contain', 'preview art is contained, not cropped');
     assert(prev.nw > 0 && Math.abs(prev.dw / prev.dh - prev.nw / prev.nh) < 0.04, 'displayed art keeps its aspect ratio');
+    assert(prev.side === 'good' && prev.pad >= 12 && prev.inset >= 1 && prev.corners === 4 && prev.crest, 'good preview sits in a rimmed card');
+    assert(prev.imgL >= prev.frameL + 8 && prev.imgT >= prev.frameT + 8 && prev.imgR <= prev.frameR - 8 && prev.imgB <= prev.frameB - 8, 'art is inset inside the card frame');
     assert(prev.text === '派西維爾' && prev.lines === 1 && lum(prev.color) > 0.75 && prev.size >= 18, 'large preview Chinese name is one bright line');
     assert(prev.en === 'PERCIVAL', 'English stays a secondary label');
     assert(prev.nameLeft >= prev.frameLeft - 1 && prev.nameRight <= prev.frameRight + 1, 'preview name is not clipped');
@@ -177,8 +191,61 @@ class Page {
     const motion = await cdp.eval(`(() => { const ov = document.querySelector('.skinprev'); const cs = getComputedStyle(ov); return { anim: cs.animationName, text: ov.querySelector('.rn').textContent }; })()`);
     assert(motion.anim === 'none' && motion.text === '梅林', 'reduced motion keeps a still preview with the role name');
 
-    // Every role's full-card caption (rules peek uses the same face) stays one light line.
+    // Every role and skin in this preview: full file, no upscale, card rim, good and evil.
     await cdp.eval(`document.querySelector('#sp-x').click()`);
+    const audit = await cdp.eval(`(async () => {
+      const evil = { assassin:1, morgana:1, mordred:1, oberon:1, minion:1, sorcerer_evil:1 };
+      const tiles = [...document.querySelectorAll('.skin[data-a="skin"]')];
+      const out = [];
+      for (const tile of tiles) {
+        tile.click();
+        const img = document.querySelector('.skinprev img');
+        if (img && img.decode) { try { await img.decode(); } catch (e) {} }
+        const frame = document.querySelector('.sp-frame');
+        const rn = document.querySelector('.skinprev .rn');
+        const en = document.querySelector('.skinprev .en');
+        const sub = document.querySelector('.sp-sub');
+        const fr = frame.getBoundingClientRect();
+        const ir = img.getBoundingClientRect();
+        const rr = rn.getBoundingClientRect();
+        const er = en ? en.getBoundingClientRect() : null;
+        out.push({
+          role: tile.dataset.r, skin: tile.dataset.s,
+          src: img.getAttribute('src'), nw: img.naturalWidth, nh: img.naturalHeight,
+          dw: img.clientWidth, dh: img.clientHeight, dpr: window.devicePixelRatio,
+          side: frame.classList.contains('evil') ? 'evil' : (frame.classList.contains('good') ? 'good' : ''),
+          want: evil[tile.dataset.r] ? 'evil' : 'good',
+          pad: parseFloat(getComputedStyle(frame).paddingTop),
+          corners: frame.querySelectorAll('.sp-c').length,
+          lines: rn.getClientRects().length, enLines: en ? en.getClientRects().length : 1,
+          nameIn: rr.left >= fr.left - 1 && rr.right <= fr.right + 1 && rr.top >= fr.top - 1 && rr.bottom <= fr.bottom + 1,
+          enIn: !er || (er.left >= fr.left - 1 && er.right <= fr.right + 1),
+          inset: ir.left >= fr.left + 8 && ir.top >= fr.top + 8 && ir.right <= fr.right - 8 && ir.bottom <= fr.bottom - 8,
+          eq: document.querySelector('#sp-eq').textContent, x: document.querySelector('#sp-x').textContent,
+          sub: sub.textContent
+        });
+        document.querySelector('#sp-x').click();
+      }
+      return out;
+    })()`);
+    assert(audit.length >= 40, 'preview audit covers every skin tile (' + audit.length + ')');
+    const seen = new Set(audit.map(x => x.role));
+    assert(seen.size === 11 && seen.has('sorcerer_good') && seen.has('sorcerer_evil') && [...seen].every(r => audit.some(x => x.role === r)), 'preview audit includes every roster role');
+    assert(audit.some(x => x.side === 'good') && audit.some(x => x.side === 'evil'), 'preview frame has good and evil variants');
+    for (const row of audit) {
+      const master = row.role === 'sorcerer_good' || row.role === 'sorcerer_evil';
+      assert(row.src.startsWith('/img/') && /\/[^/]+\.webp(\?v=2)?$/.test(row.src) && !row.src.includes('_t.'), row.role + '/' + row.skin + ' uses the full file (' + row.src + ')');
+      assert(master ? row.src.includes('?v=2') : !row.src.includes('?v='), row.role + '/' + row.skin + ' cache query matches the art (' + row.src + ')');
+      assert(row.nw === (master ? 864 : 480) && row.nh === (master ? 1152 : 640), row.role + '/' + row.skin + ' bitmap is the stored master (' + row.nw + '×' + row.nh + ')');
+      assert(row.dw * row.dpr <= row.nw + 1 && row.dh * row.dpr <= row.nh + 1, row.role + '/' + row.skin + ' is not upscaled');
+      assert(Math.abs(row.dw / row.dh - 480 / 640) < 0.04, row.role + '/' + row.skin + ' keeps card proportions');
+      assert(row.side === row.want && row.pad >= 12 && row.corners === 4 && row.inset, row.role + '/' + row.skin + ' sits in a ' + row.want + ' card frame');
+      assert(row.lines === 1 && row.enLines === 1 && row.nameIn && row.enIn, row.role + '/' + row.skin + ' name stays inside the card');
+      assert(row.x === '關閉' && row.eq && row.sub.includes('·'), row.role + '/' + row.skin + ' keeps the subtitle and 關閉');
+    }
+    assert(audit.every(x => x.x === '關閉' && x.eq && x.sub.includes('·')), 'preview keeps 換上/關閉 and the skin subtitle');
+
+    // Every role's full-card caption (rules peek uses the same face) stays one light line.
     await cdp.eval(`document.querySelector('#backBtn').click()`);
     await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('[data-v="rules"]')) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 4000); })`);
     await cdp.eval(`document.querySelector('[data-v="rules"]').click()`);

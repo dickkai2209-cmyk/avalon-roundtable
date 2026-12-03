@@ -2798,9 +2798,13 @@ function openSkinPreview(role, skinId) {
   ov.setAttribute('role', 'dialog');
   ov.setAttribute('aria-modal', 'true');
   ov.setAttribute('aria-label', `${face} ${sk.n}`);
+  const art = skinArt(role, skinId);
   ov.innerHTML = `<div class="sp-sheet">
-      <div class="sp-frame">
-        <img class="sp-img sk-${sk.id}" src="${img(skinArt(role, skinId))}" alt="${esc(face)} ${esc(sk.n)}">
+      <div class="sp-frame ${meta.side || 'good'} sk-${sk.id}">
+        <div class="sp-well"><img class="sp-img sk-${sk.id}" src="${img(art)}" width="480" height="640" alt="${esc(face)} ${esc(sk.n)}" decoding="async"></div>
+        <span class="sp-inset" aria-hidden="true"></span>
+        <i class="sp-c tl" aria-hidden="true"></i><i class="sp-c tr" aria-hidden="true"></i><i class="sp-c bl" aria-hidden="true"></i><i class="sp-c br" aria-hidden="true"></i>
+        <i class="sp-crest" aria-hidden="true"></i>
         <div class="cap"><div class="rn">${esc(face)}</div>${meta.en ? `<div class="en">${esc(meta.en)}</div>` : ''}</div>
       </div>
       <div class="sp-sub">${esc(face)} · ${esc(skinLabel(role, sk))}</div>

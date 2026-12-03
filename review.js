@@ -5,8 +5,8 @@
   else root.AvalonReview = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   const RN = {
-    merlin: '梅林', percival: '派西維爾', servant: '忠臣', lancelot_good: '蘭斯洛特（正）',
-    assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '爪牙', lancelot_evil: '蘭斯洛特（邪）',
+    merlin: '梅林', percival: '派西維爾', servant: '忠臣', lancelot_good: '蘭斯洛特（正）', sorcerer_good: '術士',
+    assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '爪牙', lancelot_evil: '蘭斯洛特（邪）', sorcerer_evil: '術士',
   };
   const roleN = (k) => RN[k] || k || '未知身份';
   const seatsOf = (r) => r.players || r.seats || [];
@@ -142,8 +142,8 @@
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const SIDE = {
-    merlin: 'good', percival: 'good', servant: 'good', lancelot_good: 'good',
-    assassin: 'evil', morgana: 'evil', mordred: 'evil', oberon: 'evil', minion: 'evil', lancelot_evil: 'evil',
+    merlin: 'good', percival: 'good', servant: 'good', lancelot_good: 'good', sorcerer_good: 'good',
+    assassin: 'evil', morgana: 'evil', mordred: 'evil', oberon: 'evil', minion: 'evil', lancelot_evil: 'evil', sorcerer_evil: 'evil',
   };
   const LADY_MARK = '<svg class="lady-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="6.2" r="3.15" fill="#1aa7a8"/><circle cx="17.8" cy="12" r="3.15" fill="#1aa7a8"/><circle cx="12" cy="17.8" r="3.15" fill="#1aa7a8"/><circle cx="6.2" cy="12" r="3.15" fill="#1aa7a8"/><circle cx="12" cy="12" r="2.15" fill="#d7f6f4"/></svg>';
 

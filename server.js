@@ -498,6 +498,7 @@ async function act(room, pid, type, data) {
       if (g && g.phase !== 'end') return '遊戲已開始';
       const e = await startGame(room);
       if (!e && room.game) {
+        room.says = [];
         // An opted-in room stays searchable. Late arrivals join as spectators
         // and do not take a seat. The pin still expires if the host leaves.
         const pin = discovery.get(room.code);
@@ -731,6 +732,7 @@ function viewFor(room, pid) {
     spectating: !isSeatedPid(room, pid), spectators: specs,
     seats: room.seats.map((p, i) => p ? { ...pubPlayer({ ...p, seat: i + 1 }), online: playerOnline(room, p.pid), isHost: p.pid === room.hostPid } : { empty: true, seat: i + 1 }),
     floor: floorView(room),
+    says: publicSays(room),
     preset, teamSizes: TEAM_SIZES[room.capacity], evilCount: EVIL_COUNT[room.capacity],
     game: null,
   };
@@ -1227,6 +1229,7 @@ const DISCOVER_MAX = 12;
 function voiceBucket(code) { let m = voicePub.get(code); if (!m) { m = new Map(); voicePub.set(code, m); } return m; }
 function silenceRoom(room) {
   if (!room) return;
+  room.says = [];
   clearFloor(room);
   const m = voicePub.get(room.code);
   voicePub.delete(room.code);
@@ -1234,6 +1237,42 @@ function silenceRoom(room) {
   io.to(room.code).emit('voice:mode', { on: false });
 }
 function micMode(room) { return !!(room && room.settings && room.settings.mic === true); }
+const SAY_MAX = 40;
+const SAY_KEEP = 12;
+function cleanSay(raw) {
+  if (typeof raw !== 'string') return { error: '請輸入文字' };
+  const chars = Array.from(raw.slice(0, 200).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim());
+  if (!chars.length) return { error: '請輸入文字' };
+  if (chars.length > SAY_MAX) return { error: '最多 40 個字' };
+  return { text: chars.join('') };
+}
+function sayFrom(room, pid) {
+  const lobby = findPlayer(room, pid);
+  if (lobby) return { id: lobby.id, name: String(lobby.name || '騎士').slice(0, 24), seat: findSeat(room, pid) + 1 };
+  const seats = room.game && room.game.seats;
+  if (!Array.isArray(seats)) return null;
+  const i = seats.findIndex(s => s && s.pid === pid);
+  if (i < 0) return null;
+  return { id: seats[i].id, name: String(seats[i].name || '騎士').slice(0, 24), seat: i + 1 };
+}
+function publicSays(room) {
+  if (!micMode(room) || !Array.isArray(room.says)) return [];
+  const out = [];
+  for (const l of room.says) {
+    if (!l || typeof l !== 'object') continue;
+    const text = typeof l.text === 'string' ? Array.from(l.text).slice(0, SAY_MAX).join('') : '';
+    const id = String(l.id || '');
+    if (!text || !id) continue;
+    out.push({
+      id,
+      name: String(l.name || '騎士').slice(0, 24),
+      seat: Math.max(0, Math.min(12, l.seat | 0)),
+      text,
+      t: l.t | 0,
+    });
+  }
+  return out.slice(-SAY_KEEP);
+}
 function voiceDrop(room, pid, sid) {
   if (!room || !pid) return;
   const m = voicePub.get(room.code); if (!m) return;
@@ -1602,6 +1641,22 @@ io.on('connection', (socket) => {
     if (!room.members.has(pid) && !findPlayer(room, pid)) return;
     const now = Date.now(); if (now - (emoteAt.get(pid) || 0) < 1900) return; emoteAt.set(pid, now);
     io.to(room.code).emit('emote', { id: pubId(pid), e });
+  });
+  socket.on('table:say', ({ text } = {}, cb = () => {}) => {
+    if (typeof cb !== 'function') cb = () => {};
+    if (!allowBurst(socket, 'say', 6, 10000)) return cb({ error: '講得太密，等一陣' });
+    const ctx = voiceCtx(socket);
+    if (!ctx) return cb({ error: '你不在房間中' });
+    if (!micMode(ctx.room)) return cb({ error: '麥克風模式未開啟' });
+    if (!isSeatedPid(ctx.room, ctx.pid)) return cb({ error: '觀戰中不能輸入' });
+    const cleaned = cleanSay(text);
+    if (cleaned.error) return cb({ error: cleaned.error });
+    const who = sayFrom(ctx.room, ctx.pid);
+    if (!who) return cb({ error: '觀戰中不能輸入' });
+    const line = { id: who.id, name: who.name, seat: who.seat, text: cleaned.text, t: Date.now() };
+    ctx.room.says = (Array.isArray(ctx.room.says) ? ctx.room.says : []).concat(line).slice(-SAY_KEEP);
+    broadcast(ctx.room);
+    cb({ ok: true });
   });
   socket.on('voice:mic', ({ on } = {}, cb = () => {}) => {
     if (!allowBurst(socket, 'vm', 8, 10000)) return cb({ error: '操作太頻密' });

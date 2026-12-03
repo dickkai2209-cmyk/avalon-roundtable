@@ -237,7 +237,7 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .rstat{text-align:center;font-size:11px}
 .rstat img{width:100%;aspect-ratio:1;border-radius:12px;object-fit:cover;border:2px solid var(--line)}
 .rstat.good img{border-color:rgba(127,176,255,.6)}.rstat.evil img{border-color:rgba(255,125,144,.6)}
-.rstat b{display:block;font-size:12px;color:var(--ivory)}
+.rstat b{display:block;font-size:12px;color:var(--ivory);white-space:nowrap;letter-spacing:0}
 .bar{height:7px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#cf9f45,#f6dc96)}
 /* history */

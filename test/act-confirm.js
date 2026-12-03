@@ -160,6 +160,13 @@ function bot(key, name) {
     assert(info.btn.includes('rgb(15, 118, 110)'), 'teal confirm button');
     assert(parseFloat(info.pad) >= 20, 'sheet keeps bottom safe padding');
     assert(info.confirms === 0, 'no native confirm');
+    const placed = await evalj(`(() => {
+      const box = document.querySelector('#actconf').getBoundingClientRect();
+      const main = document.querySelector('main');
+      const ok = document.querySelector('#act-ok').getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, okTop: ok.top, okBottom: ok.bottom, ih: innerHeight, scroll: main ? main.scrollTop : 0 };
+    })()`);
+    assert(placed.scroll < 8 && placed.top >= 0 && placed.okTop >= 0 && placed.okBottom <= placed.ih + 1, 'lady confirm is on screen without scrolling (' + JSON.stringify(placed) + ')');
     await shot('lady-confirm-375.png');
     await evalj(`document.querySelector('#act-cancel').click()`);
     await sleep(80);

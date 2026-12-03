@@ -179,7 +179,11 @@ const chainFn = app.slice(app.indexOf('function ladyChainHtml'), app.indexOf('fu
 assert(chainFn.includes('reveal && l.side'), 'mid-game public lady row still gates alignment on reveal');
 assert(app.includes('ladyRecapHtml') && app.includes('voteRecapHtml') && !app.includes('查驗同傳遞'), 'the recap uses the chain and grid');
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-assert(html.includes('style.css?v=88') && html.includes('app.js?v=86') && html.includes('review.js?v=2') && html.includes('voice.js?v=5'), 'style cache is 88, app cache is 86, and the other asset caches stay put');
-assert(!html.includes('style.css?v=87') && !html.includes('app.js?v=85'), 'previous style cache 87 and app cache 85 are not reused');
+assert(html.includes('style.css?v=88') && html.includes('app.js?v=87') && html.includes('review.js?v=2') && html.includes('voice.js?v=5'), 'style cache is 88, app cache is 87, and the other asset caches stay put');
+assert(!html.includes('style.css?v=87') && !html.includes('app.js?v=86'), 'previous style cache 87 and app cache 86 are not reused');
+const posterFn = app.slice(app.indexOf('async function makePoster'), app.indexOf('async function cardBlob'));
+assert(posterFn.includes('掃碼查看對局回放') && posterFn.includes('HK阿瓦隆') && posterFn.includes('Amigosparty · Teddy Design Limited') && posterFn.includes('/api/qr?text='), 'poster footer keeps the QR, caption, and credits');
+assert(!posterFn.includes('replayUrl(r).replace') && !posterFn.includes("fillText(replayUrl"), 'poster footer does not print the long replay URL');
+assert(posterFn.includes('drawCharm') && posterFn.includes('drawMvpCharm') && posterFn.includes("p.pendant === 'laurel'"), 'identity tiles draw charms and the MVP laurel mark');
 
 console.log('RECAP TESTS PASSED');

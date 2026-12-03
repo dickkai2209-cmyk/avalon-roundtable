@@ -2567,7 +2567,7 @@ const WK_ROLES = ['merlin', 'percival', 'servant', 'servant', 'assassin', 'morga
 function rulesHtml() {
   const tabs = TABS.map(([k, n]) => `<button type="button" data-a="rtab" data-v="${k}" class="${k === rulesTab ? 'sel' : ''}" aria-selected="${k === rulesTab ? 'true' : 'false'}">${n}</button>`).join('');
   const pages = TABS.map(([k, n], i) => `<section class="rules-page" data-tab="${k}" data-page="${i + 1}" aria-label="${n}">${rulesSection(k)}</section>`).join('');
-  return `<div class="rules-shell"><div class="tabs" role="tablist">${tabs}</div><div class="rules-pager" id="rulesPager">${pages}</div></div>`;
+  return `<div class="rules-shell"><div class="tabs" role="tablist">${tabs}</div><div class="rules-pager" id="rulesPager"><div class="rules-track" id="rulesTrack">${pages}</div></div></div>`;
 }
 function rulesSection(tab) {
   const P_ = (h) => `<div class="card parch rules">${h}</div>`;
@@ -2618,21 +2618,26 @@ function rulesSection(tab) {
   }
   return '';
 }
-let rulesSnapLock = 0;
+let rulesIndex = 0;
+let rulesDrag = null;
+let rulesMomGen = 0;
+let rulesAnimGen = 0;
+let rulesWheelAcc = 0, rulesWheelAt = 0, rulesWheelLockUntil = 0, rulesWheelLockDir = 0;
 function rulesPagerEl() { return document.getElementById('rulesPager'); }
+function rulesTrackEl() { return document.getElementById('rulesTrack'); }
 function rulesMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; }
+function rulesH() {
+  const pager = rulesPagerEl();
+  return (pager && pager.clientHeight) || 1;
+}
 function layoutRulePages() {
   const pager = rulesPagerEl();
   if (!pager) return 0;
   const h = pager.clientHeight;
+  if (!h) return 0;
+  pager.style.setProperty('--rules-h', h + 'px');
   pager.querySelectorAll('.rules-page').forEach(p => { p.style.height = h + 'px'; });
   return h;
-}
-function currentRuleIndex() {
-  const pager = rulesPagerEl();
-  if (!pager) return 0;
-  const h = pager.clientHeight || 1;
-  return Math.max(0, Math.min(TABS.length - 1, Math.round(pager.scrollTop / h)));
 }
 function syncRuleTabs() {
   $$('.rules-shell .tabs button').forEach(x => {
@@ -2646,25 +2651,68 @@ function syncRuleTabs() {
   const left = sel.offsetLeft - (row.clientWidth - sel.offsetWidth) / 2;
   row.scrollTo({ left: Math.max(0, left), behavior: rulesMotion() });
 }
+function rulesPaint(extra, animate) {
+  const track = rulesTrackEl();
+  if (!track) return;
+  const reduce = rulesMotion() !== 'smooth';
+  track.style.transition = animate && !reduce ? 'transform .32s cubic-bezier(.22,.82,.28,1)' : 'none';
+  track.style.transform = `translate3d(0,${Math.round(-rulesIndex * rulesH() + (extra || 0))}px,0)`;
+}
+function rulesArmSettle() {
+  const track = rulesTrackEl();
+  if (!track) return;
+  const index = rulesIndex;
+  const gen = ++rulesAnimGen;
+  let closed = false;
+  const finish = (ev) => {
+    if (ev && ev.type === 'transitionend' && (ev.target !== track || ev.propertyName !== 'transform')) return;
+    if (closed || gen !== rulesAnimGen || rulesIndex !== index || rulesDrag) return;
+    closed = true;
+    track.removeEventListener('transitionend', finish);
+    rulesPaint(0, false);
+  };
+  track.addEventListener('transitionend', finish);
+  setTimeout(finish, 480);
+}
+function rulesVisualExtra() {
+  const track = rulesTrackEl();
+  if (!track) return 0;
+  const t = getComputedStyle(track).transform;
+  if (!t || t === 'none') return 0;
+  const ty = new DOMMatrix(t).m42;
+  return ty - (-rulesIndex * rulesH());
+}
 function scrollRulesTo(i, behavior) {
   const pager = rulesPagerEl();
   if (!pager) return;
+  rulesMomGen++;
   i = Math.max(0, Math.min(TABS.length - 1, i | 0));
+  const animate = behavior ? behavior !== 'auto' : rulesMotion() === 'smooth';
   const prev = rulesTab;
+  rulesIndex = i;
   rulesTab = TABS[i][0];
   syncRuleTabs();
-  const h = layoutRulePages() || pager.clientHeight || 1;
-  const top = i * h;
-  const behaviorUsed = behavior || rulesMotion();
-  if (Math.abs(pager.scrollTop - top) > 2) {
-    rulesSnapLock = Date.now() + (behaviorUsed === 'auto' ? 0 : 650);
-    pager.scrollTo({ top, behavior: behaviorUsed });
-  }
+  layoutRulePages();
+  rulesPaint(0, animate);
+  if (animate) rulesArmSettle();
   if (rulesTab === 'round' && prev !== rulesTab) animateDemo();
 }
+function rulesNudge(dir) {
+  const h = rulesH();
+  const index = rulesIndex;
+  const bump = (dir > 0 ? -1 : 1) * Math.min(72, Math.round(h * 0.12));
+  rulesPaint(bump, false);
+  const gen = ++rulesAnimGen;
+  requestAnimationFrame(() => {
+    if (gen !== rulesAnimGen || rulesIndex !== index || rulesDrag) return;
+    rulesPaint(0, true);
+    rulesArmSettle();
+  });
+}
 function pageRules(dir) {
-  if (Date.now() < rulesSnapLock) return;
-  scrollRulesTo(currentRuleIndex() + dir);
+  const next = rulesIndex + dir;
+  if (next < 0 || next >= TABS.length) { rulesNudge(dir); return; }
+  scrollRulesTo(next);
 }
 function refreshRulePage(key) {
   const page = document.querySelector(`.rules-page[data-tab="${key}"]`);
@@ -2677,108 +2725,237 @@ function rulesModalOpen() {
   const m = document.getElementById('modal');
   return !!(m && !m.classList.contains('hidden'));
 }
-function rulePageCanScroll(page, dy) {
-  if (!page || !dy) return false;
-  const max = page.scrollHeight - page.clientHeight;
-  if (max <= 8) return false;
-  if (dy > 0) return page.scrollTop < max - 4;
-  return page.scrollTop > 4;
+function rulesNode(t) {
+  if (!t) return null;
+  return t.nodeType === 1 ? t : t.parentElement;
+}
+function rulesPageMax(page) {
+  if (!page) return 0;
+  return Math.max(0, page.scrollHeight - page.clientHeight);
+}
+function rulesDamp(mag, h) {
+  const cap = Math.min(88, h * 0.2);
+  return cap * (1 - Math.exp(-Math.abs(mag) / Math.max(120, h * 0.45)));
+}
+function rulesRubber(extra) {
+  const h = rulesH();
+  const last = TABS.length - 1;
+  if (rulesIndex <= 0 && extra > 0) return rulesDamp(extra, h);
+  if (rulesIndex >= last && extra < 0) return -rulesDamp(extra, h);
+  if (extra > h) return h;
+  if (extra < -h) return -h;
+  return extra;
+}
+function rulesVelocity(samples) {
+  if (!samples || samples.length < 2) return 0;
+  const b = samples[samples.length - 1];
+  let a = samples[0];
+  for (let i = samples.length - 1; i >= 0; i--) {
+    if (b.t - samples[i].t >= 48) { a = samples[i]; break; }
+  }
+  const dt = b.t - a.t;
+  const dy = b.y - a.y;
+  if (dt <= 12) return dy / 16;
+  return dy / dt;
+}
+function rulesSuppressClick() {
+  const shell = document.querySelector('.rules-shell');
+  if (!shell) return;
+  const stop = (ev) => {
+    if (!ev.isTrusted) return;
+    shell.removeEventListener('click', stop, true);
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+  shell.addEventListener('click', stop, true);
+  setTimeout(() => shell.removeEventListener('click', stop, true), 700);
+}
+function rulesCoast(page, velFinger) {
+  if (!page) return;
+  let v = -velFinger * 14;
+  if (Math.abs(v) < 0.7) return;
+  const gen = rulesMomGen;
+  const tick = () => {
+    if (gen !== rulesMomGen || rulesDrag || view !== 'rules') return;
+    const max = rulesPageMax(page);
+    const next = Math.max(0, Math.min(max, page.scrollTop + v));
+    if (next === page.scrollTop) return;
+    page.scrollTop = next;
+    v *= 0.9;
+    if (Math.abs(v) < 0.35) return;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function finishRulesDrag(d) {
+  const shell = document.querySelector('.rules-shell');
+  if (shell) shell.classList.remove('is-dragging');
+  if (!d.moved || d.axis !== 'y') {
+    if (Math.abs(d.extra) > 1) { rulesPaint(0, true); rulesArmSettle(); }
+    return;
+  }
+  rulesSuppressClick();
+  const h = rulesH();
+  const extra = d.extra || 0;
+  const dist = Math.abs(extra);
+  const vel = rulesVelocity(d.samples);
+  const flick = Math.abs(vel) > 0.4 && dist > 18;
+  const far = dist > Math.max(36, Math.min(52, h * 0.08));
+  if (d.mode !== 'page' && dist <= 1) {
+    rulesCoast(d.page, vel);
+    return;
+  }
+  let dir = 0;
+  if (flick || far) dir = extra < 0 ? 1 : -1;
+  if (!dir) { rulesPaint(0, true); rulesArmSettle(); return; }
+  const dest = rulesIndex + dir;
+  if (dest < 0 || dest >= TABS.length) { rulesPaint(0, true); rulesArmSettle(); return; }
+  scrollRulesTo(dest);
 }
 function mountRules() {
   const shell = document.querySelector('.rules-shell');
   const pager = rulesPagerEl();
   if (!shell || !pager) return;
+  rulesDrag = null;
+  rulesMomGen++;
+  rulesWheelAcc = 0;
+  rulesWheelLockUntil = 0;
   const place = () => {
     const h = layoutRulePages();
     if (!h) return;
     const i = Math.max(0, TABS.findIndex(([k]) => k === rulesTab));
-    pager.scrollTop = i * h;
+    rulesIndex = i < 0 ? 0 : i;
+    rulesPaint(0, false);
   };
   place();
-  requestAnimationFrame(place);
+  requestAnimationFrame(() => { if (!rulesDrag) place(); });
   syncRuleTabs();
   if (rulesTab === 'round') animateDemo();
   if (shell.dataset.bound) return;
   shell.dataset.bound = '1';
-  let wheelAcc = 0, wheelAccAt = 0;
   shell.addEventListener('wheel', (e) => {
     if (rulesModalOpen()) return;
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    const page = e.target.closest && e.target.closest('.rules-page');
+    if (e.ctrlKey || e.metaKey) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 4) return;
     let dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 16;
-    else if (e.deltaMode === 2) dy *= pager.clientHeight || 400;
-    if (rulePageCanScroll(page, dy)) return;
-    e.preventDefault();
+    else if (e.deltaMode === 2) dy *= rulesH();
+    if (!dy) return;
+    const pageNode = rulesNode(e.target);
+    const page = pageNode && pageNode.closest ? pageNode.closest('.rules-page') : null;
+    const max = rulesPageMax(page);
+    if (page && max > 18) {
+      const top = page.scrollTop;
+      const atEnd = dy > 0 && top >= max - 2;
+      const atStart = dy < 0 && top <= 2;
+      if (!atEnd && !atStart) {
+        if (e.cancelable) e.preventDefault();
+        page.scrollTop = Math.max(0, Math.min(max, top + dy));
+        rulesWheelAcc = 0;
+        return;
+      }
+    }
+    if (e.cancelable) e.preventDefault();
     const now = Date.now();
-    if (now < rulesSnapLock) return;
-    wheelAcc = now - wheelAccAt > 180 ? dy : wheelAcc + dy;
-    wheelAccAt = now;
-    if (Math.abs(wheelAcc) < 28) return;
-    const dir = wheelAcc > 0 ? 1 : -1;
-    wheelAcc = 0;
-    pageRules(dir);
+    const dirGuess = dy > 0 ? 1 : -1;
+    if (now < rulesWheelLockUntil && rulesWheelLockDir === dirGuess) return;
+    rulesWheelAcc = now - rulesWheelAt > 200 ? dy : rulesWheelAcc + dy;
+    rulesWheelAt = now;
+    if (Math.abs(rulesWheelAcc) < 28) return;
+    const dir = rulesWheelAcc > 0 ? 1 : -1;
+    rulesWheelAcc = 0;
+    const next = rulesIndex + dir;
+    rulesWheelLockDir = dir;
+    rulesWheelLockUntil = now + (next < 0 || next >= TABS.length ? 240 : 380);
+    if (next < 0 || next >= TABS.length) rulesNudge(dir);
+    else scrollRulesTo(next);
   }, { passive: false });
-  let drag = null;
-  const suppressClick = () => {
-    shell.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); }, { capture: true, once: true });
-  };
   shell.addEventListener('touchstart', (e) => {
-    if (rulesModalOpen() || e.touches.length !== 1) { drag = null; return; }
+    const startEl = rulesNode(e.target);
+    const onPager = !!(startEl && startEl.closest && startEl.closest('.rules-pager'));
+    if (rulesModalOpen() || !onPager || e.touches.length !== 1) {
+      const d = rulesDrag;
+      rulesDrag = null;
+      if (d) { rulesPaint(0, true); rulesArmSettle(); }
+      return;
+    }
+    rulesMomGen++;
     const t = e.touches[0];
-    const page = e.target.closest && e.target.closest('.rules-page');
-    drag = { x: t.clientX, y: t.clientY, pagerTop: pager.scrollTop, page, pageTop: page ? page.scrollTop : 0, axis: null };
+    const extra = rulesVisualExtra();
+    const page = startEl.closest('.rules-page');
+    if (Math.abs(extra) > 1) rulesPaint(extra, false);
+    rulesDrag = {
+      x: t.clientX, y: t.clientY, lastY: t.clientY, page,
+      axis: null, mode: null, moved: false,
+      extra: Math.abs(extra) > 1 ? extra : 0,
+      samples: [{ y: t.clientY, t: Date.now() }],
+    };
   }, { passive: true });
   shell.addEventListener('touchmove', (e) => {
-    if (!drag || e.touches.length !== 1) return;
+    const d = rulesDrag;
+    if (!d || e.touches.length !== 1) return;
     const t = e.touches[0];
-    const dx = t.clientX - drag.x, dy = t.clientY - drag.y;
-    if (!drag.axis) {
+    const dx = t.clientX - d.x, dy = t.clientY - d.y;
+    if (!d.axis) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (d.axis === 'y') {
+        d.moved = true;
+        const shellEl = document.querySelector('.rules-shell');
+        if (shellEl) shellEl.classList.add('is-dragging');
+      }
     }
-  }, { passive: true });
-  shell.addEventListener('touchend', (e) => {
-    if (!drag) return;
-    const d = drag;
-    drag = null;
-    if (d.axis === 'x') return;
-    const y = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientY : d.y;
-    const delta = d.y - y;
-    if (d.page && Math.abs(d.page.scrollTop - d.pageTop) > 4) return;
-    if (rulePageCanScroll(d.page, delta)) return;
-    if (Math.abs(delta) < 42) return;
-    const h = pager.clientHeight || 1;
-    const start = Math.round(d.pagerTop / h);
-    const dest = start + (delta > 0 ? 1 : -1);
-    suppressClick();
-    scrollRulesTo(dest);
-    requestAnimationFrame(() => scrollRulesTo(dest));
+    if (d.axis !== 'y') return;
+    if (e.cancelable) e.preventDefault();
+    const step = t.clientY - d.lastY;
+    d.lastY = t.clientY;
+    d.samples.push({ y: t.clientY, t: Date.now() });
+    if (d.samples.length > 6) d.samples.shift();
+    let remain = step;
+    const page = d.page;
+    const max = rulesPageMax(page);
+    if (d.mode !== 'page' && page && max > 18) {
+      if (remain > 0 && page.scrollTop > 0.5) {
+        const before = page.scrollTop;
+        page.scrollTop = before - Math.min(before, remain);
+        remain -= before - page.scrollTop;
+      } else if (remain < 0 && page.scrollTop < max - 0.5) {
+        const before = page.scrollTop;
+        page.scrollTop = before + Math.min(max - before, -remain);
+        remain += page.scrollTop - before;
+      }
+    }
+    if (Math.abs(remain) >= 1) {
+      d.mode = 'page';
+      d.extra += remain;
+      rulesPaint(rulesRubber(d.extra), false);
+    }
+  }, { passive: false });
+  shell.addEventListener('touchend', () => {
+    const d = rulesDrag;
+    rulesDrag = null;
+    if (d) finishRulesDrag(d);
   });
-  shell.addEventListener('touchcancel', () => { drag = null; });
+  shell.addEventListener('touchcancel', () => {
+    const d = rulesDrag;
+    rulesDrag = null;
+    if (d) finishRulesDrag(d);
+  });
   shell.addEventListener('keydown', (e) => {
     if (rulesModalOpen()) return;
     if (e.target && e.target.closest && e.target.closest('input, textarea')) return;
     if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); pageRules(1); }
     else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); pageRules(-1); }
   });
-  pager.addEventListener('scroll', () => {
-    const key = TABS[currentRuleIndex()][0];
-    if (key === rulesTab) return;
-    const prev = rulesTab;
-    rulesTab = key;
-    syncRuleTabs();
-    if (key === 'round' && prev !== 'round') animateDemo();
-  }, { passive: true });
-  pager.addEventListener('scrollend', () => { rulesSnapLock = 0; });
   const onResize = () => {
     if (view !== 'rules' || !document.body.contains(pager)) {
       window.removeEventListener('resize', onResize);
       return;
     }
     const i = Math.max(0, TABS.findIndex(([k]) => k === rulesTab));
-    const h = layoutRulePages();
-    if (h) pager.scrollTop = i * h;
+    rulesIndex = i < 0 ? 0 : i;
+    layoutRulePages();
+    rulesPaint(0, false);
   };
   window.addEventListener('resize', onResize);
 }

@@ -2413,7 +2413,7 @@ function reviewHtml(r) {
   const proposals = [];
   const cards = built.cards.map(c => {
     if (c.type === 'lady') {
-      if (typeof AvalonReview !== 'undefined' && AvalonReview.ladyRecapHtml) return AvalonReview.ladyRecapHtml(c, seats, (p, size) => av(p, size || 64));
+      if (typeof AvalonReview !== 'undefined' && AvalonReview.ladyRecapHtml) return AvalonReview.ladyRecapHtml(c, seats, (p, size) => av(p, size || 36));
       if (c.disabled) return `<article class="rev-card"><h4><span class="rev-k">湖中仙女</span> 本局未開啟</h4></article>`;
       if (c.unknown) return `<article class="rev-card"><h4><span class="rev-k">湖中仙女</span></h4><p class="rev-miss">舊記錄未保存是否開啟湖中仙女，未有記錄。</p></article>`;
       return '';
@@ -2434,6 +2434,19 @@ function liveRecord(g) {
     highlights: g.highlights || [], review: g.review, myId: S.meId, room: S.code,
     startedAt: g.startedAt || null, endedAt: g.endedAt || Date.now(), mineHost: !!(S && S.isHost) };
 }
+function highlightsHtml(r) {
+  const lines = (r && r.highlights) || [];
+  if (!lines.length) return '';
+  const seats = (r && r.players) || [];
+  const items = lines.map(h => {
+    const text = typeof h === 'string' ? h : (h && typeof h.text === 'string' ? h.text : '');
+    const people = (typeof AvalonReview !== 'undefined' && AvalonReview.highlightPlayers)
+      ? AvalonReview.highlightPlayers(text, seats) : [];
+    const faces = people.map(p => `<span class="hl-av">${av(p, 26)}</span>`).join('');
+    return `<li>${faces ? `<span class="hl-faces">${faces}</span>` : ''}<span class="hl-txt">${esc(text)}</span></li>`;
+  }).join('');
+  return `<div class="card hl-card"><h3>精彩時刻</h3><ul class="hl">${items}</ul></div>`;
+}
 function detailHtml(r) {
   const seats = r.players;
   const goodWin = r.winner === 'good';
@@ -2443,7 +2456,7 @@ function detailHtml(r) {
   <div class="card settle-page">${settled.list}</div>
   <div class="card"><h3>全員身份</h3>${roundTable(seats, { label: s => `<span class="lbl ${ROLE[s.role].side === 'good' ? 'g' : 'e'}">${ROLE[s.role].n}</span>`, marker: s => (s.id === r.assassinTarget ? '🗡️' : '') + (s.id === r.mvp ? '🏅' : '') + (s.id === r.myId ? '⭐' : ''), center: `<b>${r.winner === 'none' ? '提前結束' : goodWin ? '藍方勝利' : '紅方勝利'}</b>🗡️ 被刺殺　🏅 MVP` })}</div>
   ${reviewHtml(r)}
-  ${r.highlights && r.highlights.length ? `<div class="card"><h3>精彩時刻</h3><ul class="hl">${r.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>` : ''}
+  ${highlightsHtml(r)}
   <div class="card"><h3>組隊 / 投票全記錄</h3>${voteGrid(seats, r.rounds || [], r.quests, r.myId)}</div>
   <button class="btn story" data-a="story">📸 分享到 IG 限時動態 / Threads</button>
   <button class="btn ghost" data-a="poster">🖼️ 生成戰報海報</button>`;
@@ -3704,5 +3717,5 @@ document.addEventListener('click', async (e) => {
   }
 });
 render();
-window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
+window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
 })();

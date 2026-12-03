@@ -1843,30 +1843,39 @@ body:has(.rules-shell) main{
   height:100%;
 }
 .rules-shell .tabs{flex:none}
+/* The pager is not a scroll-snap container. Snap plus a nested scroller
+   was leaving the gesture between pages. JS moves the track and always
+   settles on a whole page. */
 .rules-pager{
   flex:1 1 0;
   min-height:0;
-  overflow-x:hidden;
-  overflow-y:auto;
-  scroll-snap-type:y mandatory;
-  overscroll-behavior:contain;
-  -webkit-overflow-scrolling:touch;
-  touch-action:pan-y;
-  scrollbar-width:none;
+  position:relative;
+  overflow:hidden;
+  touch-action:none;
+  background:var(--bg);
 }
-.rules-pager::-webkit-scrollbar{display:none}
+.rules-track{
+  position:absolute;
+  left:0;
+  right:0;
+  top:0;
+  width:100%;
+  will-change:transform;
+}
 .rules-page{
   box-sizing:border-box;
-  height:100%;
+  width:100%;
+  height:var(--rules-h, 100%);
   overflow-x:hidden;
   overflow-y:auto;
-  overscroll-behavior:contain;
-  -webkit-overflow-scrolling:touch;
-  touch-action:pan-y;
-  scroll-snap-align:start;
-  scroll-snap-stop:always;
+  overscroll-behavior:none;
+  touch-action:none;
   padding-bottom:8px;
   background:var(--bg);
+}
+.rules-shell.is-dragging{user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion: reduce){
+  .rules-track{will-change:auto}
 }
 .rules-page>.card{margin:0}
 @media (max-width:420px){

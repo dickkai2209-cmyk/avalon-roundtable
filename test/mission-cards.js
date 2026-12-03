@@ -234,9 +234,11 @@ function pngSize(file) {
     const protected = [...document.querySelectorAll('.rt .st .av, .rt .st .nm, .rt > .no, .rt .mark.crown, .rt .mark.wreath, .rt .mark.sword, .rt .pov')].map(box);
     const fab = box(document.querySelector('.myrole-fab'));
     const note = document.querySelector('.qpick-note');
+    const pop = document.querySelector('.actpop-card');
     return {
       title: document.title || '',
       cards, red, protected, fab, note: note ? note.textContent : '',
+      popTop: pop ? pop.getBoundingClientRect().top : innerHeight,
       sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
       iw: innerWidth, ih: innerHeight,
     };
@@ -258,7 +260,7 @@ function pngSize(file) {
     for (const c of m.cards) {
       assert(c.box.l >= -1 && c.box.r <= m.iw + 1 && c.box.t >= 0 && c.box.b <= m.ih + 1, tag + ' card stays inside the phone (' + JSON.stringify(c.box) + ')');
       assert(c.hitInside, tag + ' card ' + c.alt + ' is the thing under the finger');
-      assert(!m.protected.some(p => overlaps(c.box, p)), tag + ' card does not cover a face, name, seat number, crown, wreath, sword, or pendant');
+      assert(!m.protected.some(p => p.b <= m.popTop + 1 && overlaps(c.box, p)), tag + ' card does not cover a face, name, seat number, crown, wreath, sword, or pendant that sits above the action popup');
       assert(!overlaps(c.box, m.fab), tag + ' card does not cover the identity button');
     }
     assert(m.sw <= m.cw + 1, tag + ' has no horizontal overflow');

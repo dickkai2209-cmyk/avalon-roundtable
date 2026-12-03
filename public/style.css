@@ -1982,6 +1982,7 @@ body:has(.rules-shell) main{
   position:fixed;inset:0;z-index:28;pointer-events:none;
   background:linear-gradient(180deg, rgba(11,18,48,0) 0%, rgba(11,18,48,0) 46%, rgba(11,18,48,.22) 78%, rgba(11,18,48,.34) 100%);
 }
+body:has(.actpop-card) .myrole-fab{display:none}
 .actpop-card{
   position:fixed;z-index:29;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));
   transform:translateX(-50%);

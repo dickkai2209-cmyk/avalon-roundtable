@@ -202,7 +202,9 @@ class CDP {
       const sum = Number(info.rows[1][i]) + Number(info.rows[2][i]);
       assert(sum === Number(info.rows[0][i]), '375 ' + info.rows[0][i] + ' players add up (' + sum + ')');
     }
-    assert(info.pages === 9, 'nine rule pages');
+    assert(info.pages === 10, 'ten rule pages, including 術士 and 不忠僕從 (' + info.pages + ')');
+    const ruleTabs = await cdp.eval(`[...document.querySelectorAll('.rules-shell .tabs button')].map(b => b.dataset.v).join(',')`);
+    assert(ruleTabs.includes('sorcerer') && ruleTabs.includes('unfaithful') && ruleTabs.includes('overview'), 'rules tabs keep both boards ' + ruleTabs);
     assert(info.pageH.every(h => Math.abs(h - info.ph) <= 2), 'each page is one pager viewport ' + info.pageH.join(',') + ' vs ' + info.ph);
     assert(info.table.l >= info.shell.l - 1 && info.table.r <= info.shell.r + 1, '375 table stays inside the rules shell');
     assert(info.table.r - info.table.l > 200 && info.rows[0].includes('12'), '375 table shows the 12 column');
@@ -303,25 +305,25 @@ class CDP {
     await swipe(pBack.y, pBack.y + Math.min(150, pBack.h * 0.28), 8, 0);
     await expectPage('win', '375 middle swipe up goes previous');
 
-    await openTab('ext');
-    if ((await rooms()).find(r => r.tab === 'ext').max > 18) await atEdge('ext', 'end');
-    await expectPage('ext', '375 last page');
+    await openTab('unfaithful');
+    if ((await rooms()).find(r => r.tab === 'unfaithful').max > 18) await atEdge('unfaithful', 'end');
+    await expectPage('unfaithful', '375 last page');
     await sleep(40);
     await cdp.shot('rules-375-last');
     await wheel(180);
     await sleep(420);
-    await expectPage('ext', '375 last page wheel down does not stick or trap');
+    await expectPage('unfaithful', '375 last page wheel down does not stick or trap');
     const endPull = await holdSwipe(1, 0.34);
-    const endShift = await shiftOf('ext');
+    const endShift = await shiftOf('unfaithful');
     assert(endShift < -8, '375 last page pulls up instead of locking (' + endShift + ')');
     await cdp.shot('rules-375-last-overscroll');
     await release(endPull.p, endPull.y1);
-    await expectPage('ext', '375 last page settles back on 擴展');
+    await expectPage('unfaithful', '375 last page settles back on 不忠僕從');
     await sleep(40);
     await cdp.shot('rules-375-last-settled');
-    await atEdge('ext', 'start');
+    await atEdge('unfaithful', 'start');
     await wheel(-160);
-    await expectPage('tips', '375 last page wheel up still goes to the previous page');
+    await expectPage('sorcerer', '375 last page wheel up still goes to the previous page');
 
     await cdp.eval(`document.querySelector('.rules-shell .tabs button[data-v="quest"]').click()`);
     await expectPage('quest', '375 tab still jumps to 任務');
@@ -392,17 +394,17 @@ class CDP {
     await swipe(pFirst.y, pFirst.y - Math.min(150, pFirst.h * 0.28), 8, 0);
     await expectPage('sides', '390 first page can still advance');
 
-    await openTab('ext');
-    if ((await rooms()).find(r => r.tab === 'ext').max > 18) await atEdge('ext', 'end');
+    await openTab('unfaithful');
+    if ((await rooms()).find(r => r.tab === 'unfaithful').max > 18) await atEdge('unfaithful', 'end');
     await wheel(180);
     await sleep(420);
-    await expectPage('ext', '390 last page wheel down does not trap');
+    await expectPage('unfaithful', '390 last page wheel down does not trap');
     const pLast = await pointer();
     await swipe(pLast.y, pLast.y - 120, 6, 0);
-    await expectPage('ext', '390 last page swipe down settles back');
-    await atEdge('ext', 'start');
+    await expectPage('unfaithful', '390 last page swipe down settles back');
+    await atEdge('unfaithful', 'start');
     await swipe(pLast.y, pLast.y + Math.min(150, pLast.h * 0.28), 8, 0);
-    await expectPage('tips', '390 last page swipe up goes previous');
+    await expectPage('sorcerer', '390 last page swipe up goes previous');
 
     const note = [
       '規則介紹 paging: finger/wheel down moves to the next section, up moves to the previous section.',

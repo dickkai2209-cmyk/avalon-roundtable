@@ -329,7 +329,7 @@ async function mk(name) {
     await waitFor(`document.querySelector('#modal').classList.contains('hidden')`);
   }
   await waitFor(`document.querySelector('[data-a="quest"][data-v="1"]')`);
-  const failDisabled = await cdp.eval(`!!(document.querySelector('[data-a="quest"][data-v="0"]') || {}).disabled`);
+  const failDisabled = await cdp.eval(`(() => { const b = document.querySelector('[data-a="quest"][data-v="0"]'); return !!(b && (b.disabled || b.getAttribute('aria-disabled') === 'true')); })()`);
   await cdp.eval('window.__blockAct = true');
   await clickSel('[data-a="quest"][data-v="1"]');
   if (!failDisabled) await clickSel('[data-a="quest"][data-v="0"]');

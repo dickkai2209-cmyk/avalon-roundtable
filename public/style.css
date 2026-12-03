@@ -1013,7 +1013,7 @@ img,canvas,svg,video{max-width:100%}
 .topbar.in-room.has-watch #topTitle{flex:0 0 auto;min-width:max-content;overflow:visible;text-overflow:clip}
 .topbar.in-room.has-watch .top-code{letter-spacing:0}
 /* 390 uses the larger pills. Keep them at the 375 size while the count is in the bar
-   so 觀看 N 人 keeps a gap before 釋出座位. */
+   so the viewer capsule keeps a gap before 釋出座位. */
 .topbar.in-room.has-watch .top-room-acts{gap:4px}
 .topbar.in-room.has-watch .top-room-acts .rbtn{padding:3px 6px;font-size:12px}
 .topbar.in-room.has-watch .top-release{height:30px;padding:0 7px;font-size:12px}
@@ -1021,27 +1021,36 @@ img,canvas,svg,video{max-width:100%}
   display:none;
   align-items:center;
   justify-content:center;
-  gap:2px;
   margin:0;
-  padding:0 6px;
+  padding:0;
   background:none;
   border:0;
   box-shadow:none;
-  color:#1d2333;
-  font-size:11px;
-  font-weight:800;
-  letter-spacing:0;
-  line-height:1;
-  white-space:nowrap;
+  min-width:0;
 }
 .topbar.in-room.has-watch .watch-count{
   display:flex;
   flex:1 1 auto;
-  min-width:0;
-  overflow:hidden;
 }
-.watch-count .watch-eye{flex:none;width:12px;height:12px;color:inherit;display:block}
-.watch-count b{color:inherit;font-weight:800;font-variant-numeric:tabular-nums}
+.watch-pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  height:22px;
+  padding:0 8px 0 7px;
+  border-radius:999px;
+  background:#1d2333;
+  color:#fff;
+  font-size:13px;
+  font-weight:800;
+  line-height:1;
+  letter-spacing:0;
+  flex:none;
+  font-variant-numeric:tabular-nums;
+}
+.watch-pill .watch-eye{flex:none;width:13px;height:13px;color:#fff;display:block}
+.watch-pill .watch-label{color:#fff;font-weight:800;min-width:1ch;text-align:center}
 .top-release{
   flex:none;height:32px;margin:0;padding:0 9px;border-radius:999px;
   font-size:13px;font-weight:800;line-height:1;letter-spacing:0;white-space:nowrap;
@@ -1055,8 +1064,6 @@ img,canvas,svg,video{max-width:100%}
   .topbar.in-room .top-room-acts{gap:4px}
   .topbar.in-room .top-room-acts .rbtn{padding:3px 6px;font-size:12px}
   .top-release{height:30px;padding:0 7px;font-size:12px}
-  .topbar.in-room.has-watch .watch-count{font-size:11px;gap:2px}
-  .topbar.in-room.has-watch .watch-eye{width:12px;height:12px}
 }
 
 /* Compact lobby meta: no code pill, no waiting copy, no seated-count duplicate */

@@ -401,6 +401,8 @@ async function makeGuest(name, avatar) {
         await click(`.rt .st[data-id="${target.id}"]`);
         await sleep(300);
         await click('[data-a="lady"]');
+        await sleep(200);
+        if (await page.eval(`!!document.querySelector('#act-ok')`)) await click('#act-ok');
         await until(() => hostBot.st.game.phase !== 'lady', 8000, 'lady');
         await sleep(400);
         await drainModals(1400);

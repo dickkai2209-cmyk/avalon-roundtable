@@ -179,7 +179,7 @@ const chainFn = app.slice(app.indexOf('function ladyChainHtml'), app.indexOf('fu
 assert(chainFn.includes('reveal && l.side'), 'mid-game public lady row still gates alignment on reveal');
 assert(app.includes('ladyRecapHtml') && app.includes('voteRecapHtml') && !app.includes('查驗同傳遞'), 'the recap uses the chain and grid');
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-assert(html.includes('style.css?v=92') && html.includes('app.js?v=88') && html.includes('review.js?v=2') && html.includes('voice.js?v=5'), 'style cache is 92, app cache is 88, and the other asset caches stay put');
-assert(!html.includes('style.css?v=91') && !html.includes('app.js?v=87'), 'previous style cache 91 and app cache 87 are not reused');
+assert(html.includes('style.css?v=93') && html.includes('app.js?v=88') && html.includes('review.js?v=2') && html.includes('voice.js?v=5'), 'style cache is 93, app cache is 88, and the other asset caches stay put');
+assert(!html.includes('style.css?v=92') && !html.includes('app.js?v=87'), 'previous style cache 92 and app cache 87 are not reused');
 
 console.log('RECAP TESTS PASSED');

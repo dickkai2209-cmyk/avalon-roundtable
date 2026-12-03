@@ -310,6 +310,85 @@ async function deleteSession(raw) {
 }
 
 const J = (v) => v === undefined ? null : JSON.stringify(v);
+function roleSeenAt(rec) {
+  const t = rec && rec.endedAt;
+  const n = t instanceof Date ? t.getTime() : (typeof t === 'string' ? Date.parse(t) : Number(t));
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : Date.now();
+}
+function roleFromGame(game, userId) {
+  const pids = Array.isArray(game && game.pids) ? game.pids : [];
+  const players = Array.isArray(game && game.players) ? game.players : [];
+  const i = pids.indexOf(userId);
+  if (i < 0) return '';
+  const p = players[i];
+  return p && p.role ? String(p.role) : '';
+}
+// Finished games already store the dealt role. user_stats.roles[role].played is that
+// count, and camp is the role's printed side (not a switched Lancelot side).
+// `at` is the latest counted game's end time for that role, used only to break
+// most-drawn ties. Older rows may lack `at`; we fill it from stored games and
+// never invent a played count. Games that were not kept (the json file only
+// holds the latest 2000) and early ends (winner none, never counted) stay unstamped.
+async function gamesForRoleStamp(userId) {
+  if (mode === 'pg') {
+    const r = await pool.query(
+      `SELECT players, pids, ended_at, winner FROM games WHERE $1 = ANY(pids) AND winner IS DISTINCT FROM 'none'`,
+      [userId]
+    );
+    return r.rows.map(row => ({ players: row.players, pids: row.pids, endedAt: row.ended_at, winner: row.winner }));
+  }
+  return (mem.games || []).filter(g => g && g.winner !== 'none' && Array.isArray(g.pids) && g.pids.includes(userId));
+}
+async function persistRoleSeen(userId, seen) {
+  const entries = Object.entries(seen || {}).filter(([, at]) => at > 0);
+  if (!entries.length) return;
+  if (mode === 'pg') {
+    for (const [role, at] of entries) {
+      await pool.query(
+        `UPDATE user_stats
+         SET roles = jsonb_set(roles, ARRAY[$2, 'at'], to_jsonb($3::bigint), true)
+         WHERE user_id = $1
+           AND roles ? $2
+           AND jsonb_typeof(roles->$2) = 'object'
+           AND COALESCE(roles->$2->>'at', '') = ''`,
+        [userId, role, at]
+      );
+    }
+    return;
+  }
+  const s = mem.stats[userId];
+  if (!s || !s.roles) return;
+  let changed = false;
+  for (const [role, at] of entries) {
+    if (!s.roles[role] || typeof s.roles[role] !== 'object') continue;
+    if (Number(s.roles[role].at) > 0) continue;
+    s.roles[role].at = at;
+    changed = true;
+  }
+  if (changed) saveJson();
+}
+async function stampMissingRoleTimes(userId, roles) {
+  if (!roles || typeof roles !== 'object') return roles || {};
+  const missing = Object.keys(roles).filter(k => (Number(roles[k] && roles[k].played) || 0) > 0 && !(Number(roles[k].at) > 0));
+  if (!missing.length) return roles;
+  const seen = {};
+  for (const g of await gamesForRoleStamp(userId)) {
+    const role = roleFromGame(g, userId);
+    if (!role || !missing.includes(role)) continue;
+    const at = roleSeenAt(g);
+    if (!seen[role] || at > seen[role]) seen[role] = at;
+  }
+  let stamped = false;
+  for (const role of missing) {
+    if (!(seen[role] > 0) || !roles[role] || typeof roles[role] !== 'object' || Number(roles[role].at) > 0) continue;
+    roles[role].at = seen[role];
+    stamped = true;
+  }
+  if (!stamped) return roles;
+  if (mode === 'pg') await persistRoleSeen(userId, seen);
+  else saveJson();
+  return roles;
+}
 async function saveGame(rec) {
   if (mode === 'pg') {
     const ins = await pool.query(
@@ -337,7 +416,9 @@ async function saveGame(rec) {
       const cur = (await pool.query('SELECT roles FROM user_stats WHERE user_id=$1', [pid])).rows[0];
       const roles = cur.roles || {};
       const r = roles[st.role] || { played: 0, won: 0 };
-      r.played++; if (won) r.won++; roles[st.role] = r;
+      r.played++; if (won) r.won++;
+      if (st.role) r.at = roleSeenAt(rec);
+      roles[st.role] = r;
       await pool.query('UPDATE user_stats SET roles=$2 WHERE user_id=$1', [pid, J(roles)]);
     }
   } else {
@@ -350,6 +431,7 @@ async function saveGame(rec) {
       const s = mem.stats[pid] || (mem.stats[pid] = { played: 0, won: 0, mvp: 0, roles: {} });
       const r = s.roles[st.role] || (s.roles[st.role] = { played: 0, won: 0 });
       s.played++; r.played++; if (won) { s.won++; r.won++; }
+      if (st.role) r.at = roleSeenAt(rec);
       if (rec.mvpPid === pid) s.mvp = (s.mvp || 0) + 1;
       if (won) { const u = mem.users.find(x => x.id === pid); if (u) u.veto_cards = Math.min((u.veto_cards == null ? 1 : u.veto_cards) + 1, 10); }
     }
@@ -381,11 +463,18 @@ function rowToGame(r) {
   };
 }
 async function getStats(userId) {
+  let row;
   if (mode === 'pg') {
     const r = await pool.query('SELECT * FROM user_stats WHERE user_id=$1', [userId]);
-    return r.rows[0] || { played: 0, won: 0, mvp: 0, roles: {} };
+    row = r.rows[0] || { played: 0, won: 0, mvp: 0, roles: {} };
+  } else {
+    row = mem.stats[userId] || { played: 0, won: 0, mvp: 0, roles: {} };
   }
-  return mem.stats[userId] || { played: 0, won: 0, mvp: 0, roles: {} };
+  if (row.roles && typeof row.roles === 'string') {
+    try { row.roles = JSON.parse(row.roles); } catch (e) { row.roles = {}; }
+  }
+  row.roles = await stampMissingRoleTimes(userId, row.roles || {});
+  return row;
 }
 
 async function getVetoCards(id) {

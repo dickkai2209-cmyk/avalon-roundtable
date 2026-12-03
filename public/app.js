@@ -2989,11 +2989,55 @@ function shareSheet(r) {
   });
 }
 
+// share-stats-camp
+// Printed camp comes from the role itself (ROLE.side). A switched Lancelot stays
+// under the role that was dealt. Most-drawn ties use the latest counted game
+// (`roles[role].at`); if neither side has a time, the fixed role order decides.
+const SHARE_ROLE_ORDER = ['merlin', 'percival', 'servant', 'lancelot_good', 'assassin', 'morgana', 'mordred', 'oberon', 'minion', 'lancelot_evil'];
+function campPlayed(roles) {
+  let good = 0, evil = 0;
+  for (const [k, v] of Object.entries(roles || {})) {
+    const n = Math.max(0, Math.trunc(Number(v && v.played) || 0));
+    if (!n) continue;
+    const side = (ROLE[k] || {}).side;
+    if (side === 'good') good += n;
+    else if (side === 'evil') evil += n;
+  }
+  return { good, evil };
+}
+function topDrawnRole(roles) {
+  const src = roles || {};
+  let best = 0;
+  const ties = [];
+  for (const [k, v] of Object.entries(src)) {
+    const n = Math.max(0, Math.trunc(Number(v && v.played) || 0));
+    const side = (ROLE[k] || {}).side;
+    if (!n || (side !== 'good' && side !== 'evil')) continue;
+    if (n > best) { best = n; ties.length = 0; ties.push(k); }
+    else if (n === best) ties.push(k);
+  }
+  if (!best) return null;
+  ties.sort((a, b) => {
+    const ta = Number(src[a] && src[a].at) || 0;
+    const tb = Number(src[b] && src[b].at) || 0;
+    if (ta !== tb) return tb - ta;
+    const ia = SHARE_ROLE_ORDER.indexOf(a);
+    const ib = SHARE_ROLE_ORDER.indexOf(b);
+    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+  });
+  return { role: ties[0], played: best, tied: ties.length };
+}
+function shareRoleName(k) {
+  if (RN[k]) return RN[k];
+  return String((ROLE[k] || {}).n || k).replace(/^亞瑟的/, '').replace(/^莫德雷德的/, '');
+}
+// share-stats-camp-end
 // ================= 9:16 story share image (IG Story / Threads) =================
 async function makeStory(r) {
   const load = (src) => new Promise(res => { if (!src) return res(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
   const W = 1080, H = 1920; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-  const st = myStats || {}; const me = r && r.myId ? (r.players || []).find(p => p.id === r.myId) : null;
+  const st = myStats || {}; const camps = campPlayed(st.roles); const drawRole = !r ? topDrawnRole(st.roles) : null; const drawCamp = !!(drawRole && (camps.good + camps.evil) > 0);
+  const me = r && r.myId ? (r.players || []).find(p => p.id === r.myId) : null;
   const meP = me || { ...profile, id: profile.id }; const early = r && r.winner === 'none';
   const won = !!(r && me && !early && sideOf(me) === r.winner); const good = r ? r.winner === 'good' : true;
   const accent = !r ? '#7b5cff' : early ? '#7a808c' : good ? '#2f6fe8' : '#e23a52';
@@ -3004,13 +3048,13 @@ async function makeStory(r) {
   x.fillStyle = g; x.fillRect(0, 0, W, H);
   x.save(); x.globalAlpha = .55; for (let i = 0; i < 70; i++) { const sx = (i * 397) % W, sy = (i * 761) % H, s = 3 + (i % 5) * 2; x.fillStyle = i % 3 ? '#ffd76a' : '#c9b8ff'; x.beginPath(); x.moveTo(sx, sy - s * 2); x.lineTo(sx + s / 2, sy - s / 2); x.lineTo(sx + s * 2, sy); x.lineTo(sx + s / 2, sy + s / 2); x.lineTo(sx, sy + s * 2); x.lineTo(sx - s / 2, sy + s / 2); x.lineTo(sx - s * 2, sy); x.lineTo(sx - s / 2, sy - s / 2); x.fill(); } x.restore();
   // header
-  const [logo, amigos, qr] = await Promise.all([load('/img/logo-merlin.webp'), load('/img/amigos.webp'), load('/api/qr?text=' + encodeURIComponent(r ? replayUrl(r) : (PUBLIC_ORIGIN || location.origin)))]);
+  const [logo, amigos, qr, roleArt] = await Promise.all([load('/img/logo-merlin.webp'), load('/img/amigos.webp'), load('/api/qr?text=' + encodeURIComponent(r ? replayUrl(r) : (PUBLIC_ORIGIN || location.origin))), load(drawCamp ? thumb(drawRole.role) : '')]);
   if (logo) { x.save(); x.beginPath(); x.arc(W / 2 - 180, 128, 48, 0, Math.PI * 2); x.clip(); x.drawImage(logo, W / 2 - 228, 80, 96, 96); x.restore(); }
   x.textAlign = 'left'; x.font = '900 72px sans-serif'; x.fillStyle = '#1f2633'; x.fillText('HK阿瓦隆', W / 2 - 92, 150);
   x.font = '600 26px sans-serif'; x.fillStyle = '#8a909c'; x.fillText('HK AVALON', W / 2 - 88, 190);
   // result banner
   let y = 260;
-  x.save(); x.shadowColor = 'rgba(30,40,80,.12)'; x.shadowBlur = 40; x.shadowOffsetY = 10; x.fillStyle = '#fff'; rr(70, y, W - 140, r ? 1000 : 820, 48); x.fill(); x.restore();
+  x.save(); x.shadowColor = 'rgba(30,40,80,.12)'; x.shadowBlur = 40; x.shadowOffsetY = 10; x.fillStyle = '#fff'; rr(70, y, W - 140, r ? 1000 : (drawCamp ? 668 : 820), 48); x.fill(); x.restore();
   x.save(); rr(70, y, W - 140, 170, 48); x.clip(); const bg2 = x.createLinearGradient(70, 0, W - 70, 0); bg2.addColorStop(0, accent); bg2.addColorStop(1, !r ? '#b18cff' : good && !early ? '#6aa0ff' : early ? '#a3a8b3' : '#ff7a8c'); x.fillStyle = bg2; x.fillRect(70, y, W - 140, 170); x.restore();
   ctr(!r ? '我的戰績' : early ? '提前結束' : good ? '藍方勝利' : '紅方勝利', y + 100, '900 76px sans-serif', '#fff');
   ctr(!r ? `${st.played || 0} 場 · 勝率 ${pct(st.won, st.played)}%` : `${r.n} 人局${r.room ? ' · 房間 ' + r.room : ''}`, y + 148, '600 30px sans-serif', 'rgba(255,255,255,.92)');
@@ -3035,12 +3079,50 @@ async function makeStory(r) {
       x.font = '900 42px sans-serif'; x.fillStyle = q ? '#fff' : '#b9bdc8'; x.textAlign = 'center'; x.fillText(!q ? String(i + 1) : q.success ? '✓' : '✗', qx, qy + 15); }
     y += 150;
   }
-  // stats box
-  y = Math.max(y + 40, r ? 1330 : 1150);
+  // stats box — 我的戰績 adds 好人/壞人場數 and 抽得最多的角色 under the original three tiles
+  y = drawCamp ? 972 : Math.max(y + 40, r ? 1330 : 1150);
   const kp = [['總場數', String(st.played || 0)], ['勝率', pct(st.won, st.played) + '%'], ['MVP', String(st.mvp || 0)]];
   const bw = (W - 140 - 40) / 3;
-  kp.forEach(([k, v], i) => { const bx = 70 + i * (bw + 20); x.fillStyle = '#ffffff'; x.save(); x.shadowColor = 'rgba(30,40,80,.08)'; x.shadowBlur = 24; rr(bx, y, bw, 170, 32); x.fill(); x.restore();
-    x.textAlign = 'center'; x.font = '900 60px sans-serif'; x.fillStyle = i === 2 ? '#d29a00' : accent; x.fillText(v, bx + bw / 2, y + 90); x.font = '600 28px sans-serif'; x.fillStyle = '#8a909c'; x.fillText(k, bx + bw / 2, y + 138); });
+  const tileH = drawCamp ? 142 : 170;
+  const fitText = (text, maxW, px, weight) => {
+    let size = px;
+    while (size > 22) { x.font = `${weight} ${size}px sans-serif`; if (x.measureText(String(text)).width <= maxW) return size; size -= 2; }
+    x.font = `${weight} ${size}px sans-serif`;
+    return size;
+  };
+  kp.forEach(([k, v], i) => { const bx = 70 + i * (bw + 20); x.fillStyle = '#ffffff'; x.save(); x.shadowColor = 'rgba(30,40,80,.08)'; x.shadowBlur = 24; rr(bx, y, bw, tileH, 32); x.fill(); x.restore();
+    x.textAlign = 'center'; x.fillStyle = i === 2 ? '#d29a00' : accent; fitText(v, bw - 28, drawCamp ? 54 : 60, '900'); x.fillText(v, bx + bw / 2, y + (drawCamp ? 78 : 90));
+    x.font = '600 28px sans-serif'; x.fillStyle = '#8a909c'; x.fillText(k, bx + bw / 2, y + (drawCamp ? 116 : 138)); });
+  if (drawCamp) {
+    const campY = y + tileH + 18, campH = 132, campW = (W - 140 - 20) / 2;
+    [['好人場數', String(camps.good), '#2f6fe8', '#f4f7ff'], ['壞人場數', String(camps.evil), '#e23a52', '#fff5f6']].forEach(([k, v, col, bg], i) => {
+      const bx = 70 + i * (campW + 20);
+      x.save(); x.shadowColor = 'rgba(30,40,80,.08)'; x.shadowBlur = 24; x.fillStyle = bg; rr(bx, campY, campW, campH, 32); x.fill(); x.restore();
+      x.textAlign = 'center'; x.fillStyle = col; fitText(v, campW - 36, 52, '900'); x.fillText(v, bx + campW / 2, campY + 74);
+      x.font = '600 26px sans-serif'; x.fillStyle = '#8a909c'; x.fillText(k, bx + campW / 2, campY + 110);
+    });
+    const ry = campY + campH + 18, rh = 214, rx = 70, rw = W - 140;
+    x.save(); x.shadowColor = 'rgba(30,40,80,.08)'; x.shadowBlur = 24; x.fillStyle = '#ffffff'; rr(rx, ry, rw, rh, 32); x.fill(); x.restore();
+    const side = (ROLE[drawRole.role] || {}).side === 'evil' ? 'evil' : 'good';
+    const ring = side === 'evil' ? '#e23a52' : '#2f6fe8';
+    const ts = 156, tx = rx + 28, ty = ry + (rh - ts) / 2;
+    x.save(); rr(tx - 5, ty - 5, ts + 10, ts + 10, 28); x.fillStyle = ring; x.fill(); x.restore();
+    x.save(); rr(tx, ty, ts, ts, 24); x.clip();
+    if (roleArt) {
+      const iw = roleArt.naturalWidth || roleArt.width, ih = roleArt.naturalHeight || roleArt.height;
+      const sc = Math.max(ts / iw, ts / ih), dw = iw * sc, dh = ih * sc;
+      x.drawImage(roleArt, tx + (ts - dw) / 2, ty + (ts - dh) / 2, dw, dh);
+    } else {
+      x.fillStyle = side === 'evil' ? '#fff5f6' : '#f4f7ff'; x.fillRect(tx, ty, ts, ts);
+      x.fillStyle = ring; x.font = '800 54px sans-serif'; x.textAlign = 'center'; x.fillText(shareRoleName(drawRole.role).slice(0, 1), tx + ts / 2, ty + ts / 2 + 18);
+    }
+    x.restore();
+    const textX = tx + ts + 32, maxW = rx + rw - 28 - textX;
+    const rn = shareRoleName(drawRole.role);
+    x.textAlign = 'left'; x.font = '600 26px sans-serif'; x.fillStyle = '#8a909c'; x.fillText('抽得最多的角色', textX, ry + 64);
+    x.fillStyle = '#1f2633'; fitText(rn, maxW, 48, '800'); x.fillText(rn, textX, ry + 122);
+    x.fillStyle = ring; fitText(drawRole.played + ' 場', maxW, 32, '800'); x.fillText(drawRole.played + ' 場', textX, ry + 168);
+  }
   // footer: QR + url + credit
   const fy = H - 300; if (qr) { x.fillStyle = '#fff'; rr(110, fy, 210, 210, 24); x.fill(); x.drawImage(qr, 125, fy + 15, 180, 180); }
   x.textAlign = 'left'; x.font = '800 40px sans-serif'; x.fillStyle = '#1f2633'; x.fillText(r ? '掃碼睇完整覆盤' : '一齊嚟玩阿瓦隆！', 360, fy + 80);
@@ -3704,5 +3786,5 @@ document.addEventListener('click', async (e) => {
   }
 });
 render();
-window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
+window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, campPlayed, topDrawnRole, shareRoleName, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
 })();

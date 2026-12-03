@@ -233,7 +233,7 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
     assert(view.header && view.header.t <= 1, tag + ' header is pinned');
     assert(view.watch && view.group && view.watch.t >= view.safe - 1, tag + ' count is below the notch (' + view.watch.t.toFixed(1) + '/' + view.safe + ')');
     assert(view.group.b <= view.header.b + 1 && view.group.t >= view.safe - 1, tag + ' count stays inside the white bar');
-    assert(view.watchClip <= 1 && view.codeClip <= 1, tag + ' count and room code are not truncated (' + view.watchClip + '/' + view.codeClip + ')');
+    assert(view.watchClip <= 0 && view.codeClip <= 0, tag + ' count and room code are not truncated (' + view.watchClip + '/' + view.codeClip + ')');
     assert(view.main && view.main.t >= view.header.b - 1, tag + ' table starts below the header (' + view.main.t.toFixed(1) + '/' + view.header.b.toFixed(1) + ')');
     assert(view.codeText === code, tag + ' room code stays');
     assert(view.hits.code === 'copycode' && view.hits.invite === 'invite' && view.hits.more === 'menu' && view.hits.back === 'backBtn', tag + ' header controls stay tappable ' + JSON.stringify(view.hits));
@@ -241,10 +241,13 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
       assert(view.controls.release && view.hits.release === 'releaselist' && view.releaseText === '釋出座位' && view.releaseClip <= 1, tag + ' 釋出座位 stays whole');
     }
     const rightEdge = opts.host ? view.controls.release.l : view.controls.invite.l;
+    const gapLeft = view.group.l - view.controls.code.r;
+    const gapRight = rightEdge - view.group.r;
     const gapMid = (view.controls.code.r + rightEdge) / 2;
     const countMid = (view.group.l + view.group.r) / 2;
-    assert(view.group.l >= view.controls.code.r - 1 && view.group.r <= rightEdge + 1, tag + ' count sits between the room code and the right controls');
+    assert(gapLeft >= 4 && gapRight >= 4, tag + ' count keeps a clear gap (' + gapLeft.toFixed(1) + 'px / ' + gapRight.toFixed(1) + 'px)');
     assert(Math.abs(countMid - gapMid) <= 6, tag + ' count is centered in the gap (' + countMid.toFixed(1) + '/' + gapMid.toFixed(1) + ')');
+    assert(view.codeText.length === 4, tag + ' room code is the 4-character code');
     for (const key of ['back', 'code', 'invite', 'more', 'conn']) {
       const c = view.controls[key];
       assert(c && c.t >= view.safe - 1 && c.b <= view.header.b + 1, tag + ' ' + key + ' stays in the header row');

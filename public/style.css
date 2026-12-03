@@ -994,15 +994,21 @@ img,canvas,svg,video{max-width:100%}
    The left cluster and the right controls do not shrink to make room. */
 .topbar.in-room.has-watch{padding-left:2px;padding-right:2px}
 .topbar.in-room.has-watch .top-left{flex:0 0 auto;min-width:max-content;gap:15px}
-.topbar.in-room.has-watch .title{flex:0 0 auto;overflow:visible}
+.topbar.in-room.has-watch .title{flex:0 0 auto;overflow:visible;letter-spacing:0}
 .topbar.in-room.has-watch #topTitle{flex:0 0 auto;min-width:max-content;overflow:visible;text-overflow:clip}
+.topbar.in-room.has-watch .top-code{letter-spacing:0}
+/* 390 uses the larger pills. Keep them at the 375 size while the count is in the bar
+   so 觀看 N 人 keeps a gap before 釋出座位. */
+.topbar.in-room.has-watch .top-room-acts{gap:4px}
+.topbar.in-room.has-watch .top-room-acts .rbtn{padding:3px 6px;font-size:12px}
+.topbar.in-room.has-watch .top-release{height:30px;padding:0 7px;font-size:12px}
 .watch-count{
   display:none;
   align-items:center;
   justify-content:center;
   gap:2px;
   margin:0;
-  padding:0 2px;
+  padding:0 6px;
   background:none;
   border:0;
   box-shadow:none;
@@ -1034,7 +1040,7 @@ img,canvas,svg,video{max-width:100%}
   .topbar.in-room .top-room-acts{gap:4px}
   .topbar.in-room .top-room-acts .rbtn{padding:3px 6px;font-size:12px}
   .top-release{height:30px;padding:0 7px;font-size:12px}
-  .topbar.in-room.has-watch .watch-count{font-size:11px;gap:2px;padding:0 2px}
+  .topbar.in-room.has-watch .watch-count{font-size:11px;gap:2px}
   .topbar.in-room.has-watch .watch-eye{width:12px;height:12px}
 }
 

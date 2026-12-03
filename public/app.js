@@ -573,6 +573,7 @@ function openActConfirm(kind) {
   const lady = kind === 'lady';
   actConfirm = draft;
   openModal(`<div class="actconf ${lady ? 'lake' : 'slay'}" id="actconf" role="dialog" aria-modal="true" aria-labelledby="actconf-title">
+    ${lady ? '<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>湖中仙女</div>' : ''}
     <h2 id="actconf-title">${lady ? '查驗這位騎士？' : '刺殺這位騎士？'}</h2>
     <div class="actconf-who">${av(target, 84)}<div class="actconf-meta"><b>${esc(target.name)}</b><span>${seatNo}號</span></div></div>
     <p class="actconf-note" id="actconf-note">${lady ? '只有你會看到陣營。取消不會查驗。' : '刺中梅林紅方勝，刺錯藍方勝。取消不會刺殺。'}</p>
@@ -2266,10 +2267,32 @@ function lobbyHtml() {
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
   </div>`;
 }
+function voteAskHtml(g) {
+  return `<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 組隊投票</div>
+    <h2 id="actpop-title">是否同意此隊伍出任務？</h2>
+    ${voteTeamHtml(g.team)}
+    <p class="actpop-note">全員投完後同時公開</p>
+    <div class="btns"><button class="btn good" data-a="vote" data-v="1">✓ 贊成</button><button class="btn evil" data-a="vote" data-v="0">✕ 反對</button></div>`;
+}
+function questAskHtml(g, me) {
+  const two = g.twoFailRound === g.round ? '<p class="actpop-note warn">本輪需 2 張失敗才算任務失敗</p>' : '';
+  return `<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 任務</div>
+    <h2 id="actpop-title">秘密選擇你的任務卡</h2>
+    ${two}
+    <div class="qpick"><button type="button" class="qcard ok" data-a="quest" data-v="1"><img src="/img/q_success.webp?v=2" alt="任務成功" width="240" height="320" decoding="async"></button><button type="button" class="qcard ng" data-a="quest" data-v="0" ${me.canFail ? '' : 'disabled'}><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button></div>
+    ${me.canFail ? '' : '<p class="actpop-note">你只能出「成功」</p>'}`;
+}
+function ladyResumeHtml(p) {
+  return `<div class="lady-resume" role="region" aria-label="湖中仙女查驗">
+    <div class="lady-resume-who">${av(p, 40)}<div><b>${esc(p.name)}</b><span>${p.seat || ''}號</span></div></div>
+    <button type="button" class="btn" data-a="lady">查驗</button>
+    <button type="button" class="lady-resume-x" data-a="ladyclear" aria-label="取消選擇">×</button>
+  </div>`;
+}
 function gameHtml() {
   const g = S.game; const me = g.me; const meId = S.meId;
   const need = g.teamSizes[g.round]; const isLeader = g.leaderId === meId; const isLady = g.ladyId === meId;
-  let panel = '', center = '';
+  let panel = '', center = '', actionPop = '';
   const selCount = selected.size;
   let pickLive = false;
   if (g.phase === 'team') {
@@ -2287,8 +2310,8 @@ function gameHtml() {
     else if (picking) panel = `<div class="phase">隊長正在選擇隊伍</div>`;
   } else if (g.phase === 'vote') {
     center = `<b>投票中</b>${g.voted.length}/${g.n} 已投`;
-    panel = `<div class="phase">是否同意此隊伍出任務？</div>${voteTeamHtml(g.team)}<div class="small muted" style="margin-top:6px">全員投完後同時公開</div>` +
-      (me && !me.voted ? `<div class="btns"><button class="btn good" data-a="vote" data-v="1">✓ 贊成</button><button class="btn evil" data-a="vote" data-v="0">✕ 反對</button></div>` : `<div class="center muted" style="margin-top:10px">${me ? '你已投' + (me.myVote ? '「贊成」' : '「反對」') + '，等待其他騎士…' : '觀戰中，等待投票結果'}</div>`);
+    if (me && !me.voted) actionPop = `<div class="actpop-scrim" aria-hidden="true"></div><div class="actpop-card vote-panel" role="dialog" aria-modal="true" aria-labelledby="actpop-title">${voteAskHtml(g)}</div>`;
+    else panel = `<div class="phase">是否同意此隊伍出任務？</div>${voteTeamHtml(g.team)}<div class="small muted" style="margin-top:6px">全員投完後同時公開</div><div class="center muted" style="margin-top:10px">${me ? '你已投' + (me.myVote ? '「贊成」' : '「反對」') + '，等待其他騎士…' : '觀戰中，等待投票結果'}</div>`;
   } else if (g.phase === 'sword') {
     const proposer = (g.rounds[g.round]||[]).slice(-1)[0];
     const amL = proposer && proposer.leader === meId;
@@ -2301,15 +2324,16 @@ function gameHtml() {
     panel = amS ? `<div class="phase">⚔️ 你持有王者之劍</div><div class="small muted">可翻轉另一位隊員的任務卡（你會看到原本是什麼），或不使用。</div><button class="btn" data-a="swordflip" ${selCount===1?'':'disabled'}>翻轉此卡</button><button class="btn ghost" data-a="swordskip">不使用</button>`
       : `<div class="phase">⚔️ 王者之劍</div><div class="small muted">等待 ${chip(g.sword)} 決定是否翻轉一張任務卡</div>`;
   } else if (g.phase === 'quest') {
-    const onTeam = g.team.includes(meId);
+    const onTeam = !!(me && g.team.includes(meId));
     center = `<b>任務進行中</b>${g.questDone}/${g.team.length} 已出卡`;
-    panel = `<div class="phase">任務進行中</div><div>${g.team.map(id => chip(id)).join('')}</div>${g.twoFailRound === g.round ? '<div class="small result-evil" style="margin-top:6px">本輪需 2 張失敗才算任務失敗</div>' : ''}` +
-      (onTeam && !me.questSubmitted ? `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick"><button class="qcard ok" data-a="quest" data-v="1"><img src="/img/q_success.webp?v=2" alt="任務成功" width="240" height="320" decoding="async"></button><button class="qcard ng" data-a="quest" data-v="0" ${me.canFail ? '' : 'disabled'}><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button></div>${me.canFail ? '' : '<div class="small muted center" style="margin-top:6px">你只能出「成功」</div>'}`
-        : `<div class="center muted" style="margin-top:10px">${onTeam ? '你已交卡，等待其他隊員…' : '等待隊員秘密出卡…'}</div>`);
+    if (onTeam && !me.questSubmitted) actionPop = `<div class="actpop-scrim" aria-hidden="true"></div><div class="actpop-card actpop-quest" role="dialog" aria-modal="true" aria-labelledby="actpop-title">${questAskHtml(g, me)}</div>`;
+    else panel = `<div class="phase">任務進行中</div><div>${g.team.map(id => chip(id)).join('')}</div>${g.twoFailRound === g.round ? '<div class="small result-evil" style="margin-top:6px">本輪需 2 張失敗才算任務失敗</div>' : ''}<div class="center muted" style="margin-top:10px">${onTeam ? '你已交卡，等待其他隊員…' : '等待隊員秘密出卡…'}</div>`;
   } else if (g.phase === 'lady') {
     center = `<b>湖中仙女</b>${esc(P(g.ladyId).name)} 查驗中`;
-    panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${selCount ? esc(P([...selected][0]).name) : '無'}</div><button class="btn" data-a="lady" ${selCount === 1 ? '' : 'disabled'}>查驗</button>`
+    const picked = isLady && selCount === 1 ? P([...selected][0]) : null;
+    panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選圓桌上的一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${picked ? esc(picked.name) : '無'}</div>`
       : `<div class="phase">🌊 湖中仙女</div><div class="small muted">${chip(g.ladyId)} 正在選擇查驗對象</div>`;
+    if (picked) actionPop = ladyResumeHtml(picked);
   } else if (g.phase === 'assassin') {
     const amA = me && me.role === 'assassin'; const as = g.seats.find(s => s.assassin);
     center = g.earlyAssassin ? `<b>刺殺階段</b>紅方已亮明身份` : `<b>刺殺時刻</b>好人已完成 3 個任務`;
@@ -2360,7 +2384,8 @@ function gameHtml() {
   ${panel ? `<div class="card${pickLive ? ' pick-ready' : ''}${g.phase === 'vote' ? ' vote-panel' : ''}">${panel}</div>` : ''}
   ${ended ? `<div id="detail">${detailHtml(liveRecord(g))}</div>` : ''}
   ${ended ? `<div class="end-next">${S.isHost ? '<button type="button" class="btn" data-a="lobby">🔁 再來一局（保留座位）</button>' : '<p class="end-wait">等待房主開新一局（座位保留）</p>'}</div>` : ''}
-  ${me && !ended ? `<button type="button" class="myrole-fab" data-a="role" aria-label="我的身份"><span class="mini-back" style="background-image:url(${thumb(cardBackOf())})"></span><span>我的身份</span></button>` : ''}`;
+  ${me && !ended ? `<button type="button" class="myrole-fab" data-a="role" aria-label="我的身份"><span class="mini-back" style="background-image:url(${thumb(cardBackOf())})"></span><span>我的身份</span></button>` : ''}
+  ${actionPop}`;
 }
 function floorClock(msLeft) {
   const sec = Math.max(0, Math.ceil(msLeft / 1000));
@@ -3675,8 +3700,11 @@ document.addEventListener('click', async (e) => {
       const id = el.dataset.id; const g = S.game;
       if (g.phase === 'team') { if (selected.has(id)) selected.delete(id); else if (selected.size < g.teamSizes[g.round]) selected.add(id); else toast(`最多選 ${g.teamSizes[g.round]} 人`); }
       else selected = new Set(selected.has(id) ? [] : [id]);
-      return render();
+      render();
+      if (g.phase === 'lady' && g.ladyId === S.meId && selected.size === 1) openActConfirm('lady');
+      return;
     }
+    case 'ladyclear': selected = new Set(); if (actConfirm && actConfirm.kind === 'lady' && !actConfirm.busy) closeModal(); return render();
     case 'propose': { const r = await act('propose', { team: [...selected] }); if (r.ok) selected = new Set(); return; }
     case 'vote': hideVoteRemind(); return act('vote', { approve: el.dataset.v === '1' });
     case 'quest': hideVoteRemind(); return act('quest', { success: el.dataset.v === '1' });

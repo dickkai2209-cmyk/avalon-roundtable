@@ -1321,18 +1321,16 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
   color:#8a5a12;
 }
 .lb-mvp-k,.lb-mvp-n{
-  position:relative;z-index:1;
+  position:relative;z-index:2;
   font-family:inherit;font-weight:800;line-height:1;
   font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum" 1,"lnum" 1;
-  background:linear-gradient(180deg,#fffdf4 0%,#ffe7a4 40%,#e8b23a 72%,#fff1c4 100%);
-  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-  color:#c8962e;
+  background:none;-webkit-text-fill-color:#2a160c;color:#2a160c;
 }
 .lb-mvp-k{font-size:10px;letter-spacing:.05em;font-weight:800}
 .lb-mvp-n{width:2ch;flex:none;text-align:right;font-size:15px;letter-spacing:0}
 .lb-mvp::after{
   content:"";position:absolute;z-index:0;inset:0;pointer-events:none;
-  background:linear-gradient(108deg,transparent 34%,rgba(255,255,255,.7) 50%,transparent 66%);
+  background:linear-gradient(108deg,transparent 34%,rgba(255,255,255,.42) 50%,transparent 66%);
   transform:translateX(-140%);
   animation:lbGoldShimmer 4.2s ease-in-out infinite;
 }

@@ -348,11 +348,12 @@ function walk(v, where) {
         rules: /全球所有玩家|唔係只計呢間房|固定身份編號|四捨五入/.test(document.body.innerText),
         pin: pin ? { state: pin.dataset.state, text: pin.innerText.replace(/\\s+/g, ' ').trim(), above: !!(list && (pin.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)) } : null,
         title: document.querySelector('#topTitle').textContent, scroll: app.scrollHeight, body: document.body.innerText.includes('機械sim'),
+        heading: !!document.querySelector('#app h3'),
       };
     })()`);
-    assert(ui.title === '排行榜' && ui.n === 100, 'mobile board lists 100 rows under the 排行榜 title');
+    assert(ui.title === '排行榜' && ui.n === 100 && !ui.heading, 'mobile board lists 100 rows under the top-bar 排行榜 title and drops the card heading');
     assert(!ui.note && !ui.rules, 'the rules note and its description link are gone');
-    assert(ui.pin && ui.pin.above && ui.pin.state === 'unranked' && ui.pin.text.includes('你的排名') && ui.pin.text.includes('未上榜') && ui.pin.text.includes('0%') && ui.pin.text.includes('MVP 次數 0') && ui.pin.text.includes('0勝/0場') && !ui.pin.text.includes('示例甲'), '0 games pins 未上榜 with zeroed stats and does not borrow another player');
+    assert(ui.pin && ui.pin.above && ui.pin.state === 'unranked' && ui.pin.text.includes('你的排名') && ui.pin.text.includes('未上榜') && ui.pin.text.includes('0%') && ui.pin.text.includes('MVP 0') && !ui.pin.text.includes('MVP 次數') && ui.pin.text.includes('0勝/0場') && !ui.pin.text.includes('示例甲'), '0 games pins 未上榜 with zeroed stats and does not borrow another player');
     assert(!ui.body, 'fixture names are not rendered');
     const top = ui.rows[0];
     assert(top.text.includes('精確乙') && top.text.includes('33%') && top.text.includes('13勝/40場') && top.text.includes('MVP 13') && top.text.indexOf('MVP 13') < top.text.indexOf('33%'), 'first row is the most MVP, with the win rate still visible');
@@ -444,13 +445,13 @@ function walk(v, where) {
       const rank = pin.querySelector('.lb-me-rank').getBoundingClientRect();
       const av = pin.querySelector('.av').getBoundingClientRect();
       const nm = pin.querySelector('.nm').getBoundingClientRect();
-      const mvpEl = pin.querySelector('.lb-me-mvp');
+      const mvpEl = pin.querySelector('.lb-mvp');
       const mvp = mvpEl.getBoundingClientRect();
       const rateEl = pin.querySelector('.lb-me-rate');
       const rate = rateEl.getBoundingClientRect();
       const label = pin.querySelector('.lb-me-k').getBoundingClientRect();
       const subs = [...pin.querySelectorAll('.lb-me-sub')].map(el => el.getBoundingClientRect());
-      const mvpPx = parseFloat(getComputedStyle(mvpEl.querySelector('b')).fontSize);
+      const mvpPx = parseFloat(getComputedStyle(mvpEl.querySelector('.lb-mvp-n')).fontSize);
       const ratePx = parseFloat(getComputedStyle(rateEl).fontSize);
       return {
         inside, overflow,
@@ -528,7 +529,7 @@ function walk(v, where) {
       };
     })()`);
     assert(ranked.title === '排行榜' && ranked.state === 'ranked' && ranked.rank === String(alphaRank) && ranked.rowRank === ranked.rank && ranked.rowStill, 'the signed-in rank is pinned and the matching list row stays ' + JSON.stringify(ranked));
-    assert(ranked.text.includes('你的排名') && ranked.text.includes('示例甲') && ranked.text.includes('100%') && ranked.text.includes('MVP 次數 3') && ranked.text.includes('3勝/3場'), 'the pin shows the rounded win rate, MVP count, and record');
+    assert(ranked.text.includes('你的排名') && ranked.text.includes('示例甲') && ranked.text.includes('100%') && ranked.text.includes('MVP 3') && !ranked.text.includes('MVP 次數') && ranked.text.includes('3勝/3場'), 'the pin shows the rounded win rate, MVP count, and record');
     assert(ranked.av.includes('/img/av/panda.webp') && ranked.pd.includes('/img/pd/crown.webp'), 'the pin uses the viewer avatar and pendant');
     assert(ranked.label.includes('第 ' + alphaRank + ' 名') && ranked.label.includes('100%') && !ranked.note && !ranked.rules, 'the pin names the true rank without the rules note');
     assert(!ranked.text.includes('好人勝利場') && !ranked.text.includes('狼人勝利場') && !ranked.text.includes('16.5'), 'the pin does not copy werewolf score lines');

@@ -2183,7 +2183,7 @@ function boardPin(me) {
   const label = ranked
     ? `你的排名，第 ${rank} 名，${nick}，MVP ${mvp} 次，勝率 ${rate}%，${won} 勝 / ${played} 場`
     : `你的排名，未上榜，${nick}，MVP ${mvp} 次，勝率 ${rate}%，${won} 勝 / ${played} 場`;
-  return `<section class="lb-me" data-state="${ranked ? 'ranked' : 'unranked'}" data-rank="${ranked ? rank : ''}" aria-label="${esc(label)}"><div class="lb-me-k">你的排名</div><div class="lb-me-row"><div class="lb-me-rank ${rankCls}">${esc(rankText)}</div>${av(me, 56)}<div class="lb-me-main"><div class="lb-me-top"><b class="nm">${esc(nick)}</b><strong class="lb-me-mvp">MVP 次數 <b>${mvp}</b></strong></div><div class="lb-me-sub">${won}勝/${played}場</div><div class="lb-me-sub lb-me-rate">勝率 ${rate}%</div></div></div></section>`;
+  return `<section class="lb-me" data-state="${ranked ? 'ranked' : 'unranked'}" data-rank="${ranked ? rank : ''}" aria-label="${esc(label)}"><div class="lb-me-k">你的排名</div><div class="lb-me-row"><div class="lb-me-rank ${rankCls}">${esc(rankText)}</div>${av(me, 56)}<div class="lb-me-main"><div class="lb-me-top"><b class="nm">${esc(nick)}</b><span class="lb-mvp"><span class="lb-mvp-k">MVP</span><span class="lb-mvp-n">${mvp}</span></span></div><div class="lb-me-sub">${won}勝/${played}場</div><div class="lb-me-sub lb-me-rate">勝率 ${rate}%</div></div></div></section>`;
 }
 function boardHtml(data) {
   const rows = (data && data.players) || [];
@@ -2197,7 +2197,7 @@ function boardHtml(data) {
       const label = `第 ${p.rank} 名，${nick}，MVP ${mvp} 次，勝率 ${rate}%，${p.won} 勝 / ${p.played} 場`;
       return `<li data-rank="${p.rank}" aria-label="${esc(label)}"><span class="lb-rank" aria-hidden="true">${p.rank}</span>${av(p, 44)}<div class="lb-main"><div class="nm">${esc(nick)}</div></div><div class="lb-rec"><div class="lb-rate"><span class="lb-mvp"><span class="lb-mvp-k">MVP</span><span class="lb-mvp-n">${mvp}</span></span><b>${rate}%</b></div><span class="lb-wl"><span class="lb-won">${p.won}</span>勝/<span class="lb-played">${p.played}</span>場</span></div></li>`;
     }).join('')}</ol>`;
-  return `<div class="card"><h3>排行榜</h3>${pin}${body}</div>`;
+  return `<div class="card lb-card">${pin}${body}</div>`;
 }
 let boardReq = 0;
 async function loadBoard() {

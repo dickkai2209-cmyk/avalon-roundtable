@@ -47,7 +47,17 @@ const skinsFor = (role) => {
   return out;
 };
 const ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'assassin', 'morgana', 'mordred', 'oberon', 'minion'];
-const img = (r) => `/img/${r}.webp`, thumb = (r) => `/img/${r}_t.webp`, thumbCb = (k) => `/img/${k}.webp`;
+// 數據統計 and 角色皮膚. 術士 is a pair that this list left out. 不忠僕從 is already in ROLE_ORDER.
+const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']);
+function pairName(k) {
+  if (k === 'sorcerer_good') return '好人術士';
+  if (k === 'sorcerer_evil') return '壞人術士';
+  return '';
+}
+const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2 };
+const img = (r) => `/img/${r}.webp` + (ROLE_IMG_V[r] ? `?v=${ROLE_IMG_V[r]}` : '');
+const thumb = (r) => `/img/${r}_t.webp` + (ROLE_IMG_V[r] ? `?v=${ROLE_IMG_V[r]}` : '');
+const thumbCb = (k) => `/img/${k}.webp`;
 const SKINS = [
   { id: 'classic', n: '經典', need: 0 },
   { id: 'casual', n: '日常便服', need: 0, outfit: 1 },
@@ -557,7 +567,7 @@ socket.on('state', (st) => {
     const prevR = prev && prev.myAvoidResult;
     if (!prevR || prevR.gid !== st.myAvoidResult.gid) {
       const r = st.myAvoidResult;
-      const nm = (ROLE[r.role] && ROLE[r.role].n) || '';
+      const nm = pairName(r.role) || (ROLE[r.role] && ROLE[r.role].n) || '';
       if (r.status === 'applied') toast(isGM() ? `已避開${nm}（GM 無限，冇扣減）` : `已避開${nm}，開局扣咗 1 張迴避卡`, 'ok');
       else if (r.status === 'conflict') toast(`今局避開唔到${nm}，冇扣卡`);
       else if (r.status === 'inactive') toast(`${nm}唔喺本局陣容，冇扣卡`);
@@ -1493,7 +1503,7 @@ function roomHead() {
 function avoidBtn() {
   if (!S || (S.game && S.game.phase !== 'end')) return '';
   const vc = S.myVetoCards == null ? (account && account.vetoCards) : S.myVetoCards;
-  const picked = S.myAvoid && ROLE[S.myAvoid] ? ROLE[S.myAvoid].n : '';
+  const picked = S.myAvoid ? (pairName(S.myAvoid) || (ROLE[S.myAvoid] && ROLE[S.myAvoid].n) || '') : '';
   const label = '迴避卡' + (picked ? '，已選' + picked : '');
   return `<button type="button" class="avoid-btn" data-a="avoid" aria-label="${esc(label)}"><img src="/img/veto_t.webp" alt="" width="24" height="32"><b>${vetoAmt(vc)}</b></button>`;
 }
@@ -1523,7 +1533,7 @@ function openAvoidSheet() {
       const ok = $('#avoid-ok', el);
       if (broke) { ok.disabled = true; ok.textContent = '沒有迴避卡'; return; }
       ok.disabled = !pick;
-      ok.textContent = pick ? `確認避開${ROLE[pick].n}` : '請揀一個角色';
+      ok.textContent = pick ? `確認避開${pairName(pick) || ROLE[pick].n}` : '請揀一個角色';
     };
     paint();
     el.querySelectorAll('.avoid-tile').forEach(b => b.addEventListener('click', (e) => {
@@ -1566,9 +1576,10 @@ function skinArt(role, skin = 'classic') {
 }
 function roleFace(role, skin = 'classic', small) {
   const r = ROLE[role] || { n: RN[role], side: (role||'').includes('evil')?'evil':'good', en: '' };
+  const shown = pairName(role) || r.n || RN[role] || '';
   const cap = small
-    ? `<div class="rn">${r.n || RN[role] || ''}</div>`
-    : `<div class="side">${r.side === 'good' ? '亞瑟的忠誠陣營' : '莫德雷德的爪牙陣營'}</div><div class="rn">${r.n || RN[role] || ''}</div><div class="en">${r.en || ''}</div>`;
+    ? `<div class="rn">${shown}</div>`
+    : `<div class="side">${r.side === 'good' ? '亞瑟的忠誠陣營' : '莫德雷德的爪牙陣營'}</div><div class="rn">${shown}</div><div class="en">${r.en || ''}</div>`;
   return `<div class="rc ${r.side || 'good'} sk-${skin}"><div class="art" style="background-image:url(${img(skinArt(role, skin))})"></div><div class="cap">${cap}</div></div>`;
 }
 
@@ -2005,7 +2016,7 @@ function settleParts(r) {
 }
 function youHtml(me, r) {
   if (!me) return '觀戰 · 不計個人分數';
-  const role = esc((ROLE[me.p.role] || {}).n || '');
+  const role = esc(pairName(me.p.role) || (ROLE[me.p.role] || {}).n || '');
   const result = r.winner === 'none' ? '不計勝負' : (me.stake === r.winner ? '勝利' : '落敗');
   return `你是 ${esc(me.p.seat || '')}號 <span class="role">${role}</span> · ${result}`;
 }
@@ -2017,9 +2028,9 @@ function settleBody(r) {
   const reason = outcomeText(r);
   const you = youHtml(me, r);
   const honor = loseMvp && me && loseMvp.p.id === me.p.id ? '<div class="settle-honor">你是敗方 MVP · 雖敗猶榮</div>' : '';
-  const mvpCard = mvp ? `<div class="settle-mvp"><span class="settle-crown" aria-hidden="true"></span><span class="k">本局 MVP</span>${av(mvp.p, 28)}<div class="mv-mid"><b>${esc(mvp.p.name)}</b><span>${esc((ROLE[mvp.p.role] || {}).n || '')}</span></div><strong class="mv-pts">${mvp.total} 分</strong></div>` : '';
+  const mvpCard = mvp ? `<div class="settle-mvp"><span class="settle-crown" aria-hidden="true"></span><span class="k">本局 MVP</span>${av(mvp.p, 28)}<div class="mv-mid"><b>${esc(mvp.p.name)}</b><span>${esc(pairName(mvp.p.role) || (ROLE[mvp.p.role] || {}).n || '')}</span></div><strong class="mv-pts">${mvp.total} 分</strong></div>` : '';
   const list = early ? '<p class="settle-none">本局不計分，沒有排名。</p>' : `<ol class="settle-list">${rows.map(x => {
-    const role = (ROLE[x.p.role] || {}).n || '';
+    const role = pairName(x.p.role) || (ROLE[x.p.role] || {}).n || '';
     const sum = x.items.reduce((a, it) => a + it[1], 0);
     const crown = x.p.id === r.mvp ? '<span class="settle-crown sm" aria-hidden="true"></span>' : '';
     return `<li class="settle-row ${x.p.id === r.mvp ? 'is-mvp' : ''}" data-rank="${x.rank}" data-id="${esc(x.p.id)}"><details><summary>${av(x.p, 24)}<span class="who"><span class="ln"><b>${esc(x.p.name)}</b>${crown}${x.p.id === myId ? '<i class="me">我</i>' : ''}</span><em class="${x.side}">${esc(role)}</em></span><strong class="pts">${x.total}</strong></summary><ul class="settle-break" data-sum="${sum}" data-total="${x.total}">${x.items.map(([l, v]) => `<li data-label="${esc(l)}" data-pts="${v}"><span>${esc(l)}</span><b>+${v}</b></li>`).join('')}<li class="sum"><span>合計</span><b>${x.total}</b></li></ul></details></li>`;
@@ -2597,7 +2608,7 @@ function gameHtml() {
     ].filter(Boolean).join(' '),
     marks: liveMark,
     marker: s => ended && s.id === g.assassinTarget ? '🗡️' : '',
-    label: s => ended ? `<span class="lbl ${ROLE[s.role].side === 'good' ? 'g' : 'e'}">${ROLE[s.role].n}</span>` : (s.evil ? '<span class="lbl e">壞人</span>' : ''),
+    label: s => ended ? `<span class="lbl ${ROLE[s.role].side === 'good' ? 'g' : 'e'}">${pairName(s.role) || ROLE[s.role].n}</span>` : (s.evil ? '<span class="lbl e">壞人</span>' : ''),
     center,
   });
   const micCard = S.isHost ? `<div class="card micmode"><div class="toggle"><div class="grow"><b>麥克風模式</b><div class="muted small">${S.settings && S.settings.mic ? '已開啟。每人要自己點頭像右下角。' : '未開啟。頭像上不會顯示咪。'}</div></div><button type="button" class="sw ${S.settings && S.settings.mic ? 'on' : ''}" data-a="tg" data-k="mic" aria-label="麥克風模式"></button></div></div>` : '';
@@ -2704,7 +2715,7 @@ function detailHtml(r) {
   const settled = settleBody(r);
   return `${endSummaryHtml(r)}
   <div class="card settle-page">${settled.list}</div>
-  <div class="card"><h3>全員身份</h3>${roundTable(seats, { label: s => `<span class="lbl ${ROLE[s.role].side === 'good' ? 'g' : 'e'}">${ROLE[s.role].n}</span>`, marker: s => (s.id === r.assassinTarget ? '🗡️' : '') + (s.id === r.mvp ? '🏅' : '') + (s.id === r.myId ? '⭐' : ''), center: `<b>${r.winner === 'none' ? '提前結束' : goodWin ? '藍方勝利' : '紅方勝利'}</b>🗡️ 被刺殺　🏅 MVP` })}</div>
+  <div class="card"><h3>全員身份</h3>${roundTable(seats, { label: s => `<span class="lbl ${ROLE[s.role].side === 'good' ? 'g' : 'e'}">${pairName(s.role) || ROLE[s.role].n}</span>`, marker: s => (s.id === r.assassinTarget ? '🗡️' : '') + (s.id === r.mvp ? '🏅' : '') + (s.id === r.myId ? '⭐' : ''), center: `<b>${r.winner === 'none' ? '提前結束' : goodWin ? '藍方勝利' : '紅方勝利'}</b>🗡️ 被刺殺　🏅 MVP` })}</div>
   ${reviewHtml(r)}
   ${highlightsHtml(r)}
   <div class="card"><h3>組隊 / 投票全記錄</h3>${voteGrid(seats, r.rounds || [], r.quests, r.myId)}</div>
@@ -2721,7 +2732,8 @@ async function loadHistory() {
   if (view !== 'history') return;
   $('#app').innerHTML = list.length ? list.map(g => {
     const r = ROLE[g.myRole] || ROLE.servant; const me = g.players.find(p => p.id === g.myId) || {}; const won = playerWon(me.role ? me : { role: g.myRole }, g.winner);
-    return `<div class="card hitem" data-a="detail" data-g="${g.gid}"><img src="${thumb(g.myRole)}" alt=""><div class="grow"><div><b class="serif">${r.n}</b> ${g.winner === 'none' ? '<span class="badge">提前結束</span>' : won ? '<span class="badge ok">勝</span>' : '<span class="badge evil">負</span>'}${g.mvp === g.myId ? '<span class="badge">🏅 MVP</span>' : ''}</div>
+    const shown = pairName(g.myRole) || r.n;
+    return `<div class="card hitem" data-a="detail" data-g="${g.gid}"><img src="${thumb(g.myRole)}" alt=""><div class="grow"><div><b class="serif">${shown}</b> ${g.winner === 'none' ? '<span class="badge">提前結束</span>' : won ? '<span class="badge ok">勝</span>' : '<span class="badge evil">負</span>'}${g.mvp === g.myId ? '<span class="badge">🏅 MVP</span>' : ''}</div>
       <div class="small muted">${g.n} 人局 · 座位 ${me.seat || '-'} · ${winTitle(g.winner)}</div><div class="tiny muted">${fmtTime(g.endedAt)}　${g.quests.map(q => q ? (q.success ? '🔵' : '🔴') : '⚪').join('')}</div></div><span class="gold">›</span></div>`;
   }).join('') : '<div class="card center muted">還未有完成的對局<br><span class="small">完成一局後會自動記錄</span></div>';
 }
@@ -2731,8 +2743,8 @@ async function loadStats() {
   $('#app').innerHTML = `<div class="card row">${av(profile, 56)}<div><div class="name">${esc(profile.name || '騎士')}</div><div class="small muted">MVP ${st.mvp || 0} 次</div></div></div>
   <div class="card"><div class="kpis"><div class="kpi"><b>${st.played}</b><span>總場數</span></div><div class="kpi"><b>${pct(st.won, st.played)}%</b><span>勝率</span></div><div class="kpi"><b>${st.won}</b><span>勝場</span></div></div>
     <div class="row" style="margin-top:14px;gap:8px"><div class="grow"><span class="badge good">好人</span> <b>${gw}</b> 勝 <b>${gp - gw}</b> 負<div class="bar"><i style="width:${pct(gw, gp)}%;background:var(--good)"></i></div></div><div class="grow"><span class="badge evil">壞人</span> <b>${ew}</b> 勝 <b>${ep - ew}</b> 負<div class="bar"><i style="width:${pct(ew, ep)}%;background:var(--evil)"></i></div></div></div></div>
-  <div class="card"><h3>各角色戰績</h3><div class="rstats">${ROLE_ORDER.map(k => { const r = (st.roles || {})[k] || { played: 0, won: 0 };
-    return `<div class="rstat ${ROLE[k].side}"><img src="${thumb(k)}" alt=""><b>${ROLE[k].n.replace('莫德雷德的', '')}</b>${r.played} 場 · ${pct(r.won, r.played)}%</div>`; }).join('')}</div></div>
+  <div class="card"><h3>各角色戰績</h3><div class="rstats">${ROSTER.map(k => { const r = (st.roles || {})[k] || { played: 0, won: 0 };
+    return `<div class="rstat ${ROLE[k].side}" data-role="${k}"><img src="${thumb(k)}" alt=""><b>${pairName(k) || ROLE[k].n.replace('莫德雷德的', '')}</b>${r.played} 場 · ${pct(r.won, r.played)}%</div>`; }).join('')}</div></div>
   <button class="btn story" data-a="storystats">📸 分享戰績到 IG 限時動態 / Threads</button>
   <div class="footer">數據跟隨此瀏覽器的玩家身份保存</div>`;
 }
@@ -2744,9 +2756,9 @@ function skinsHtml() {
         <div class="rcard good holo" id="shiny-sample"><div class="strip"></div><div class="rart" style="background-image:url(${img('merlin')})"></div><div class="rname">梅林</div></div>
         <div class="shiny-status">預覽中 · 未裝備 · 撳卡再播一次</div>
       </button>
-    </div><div class="card"><div class="small muted">主要角色有不同服裝（日常便服、節日盛裝）及特效皮膚。玩得越多解鎖越多，揭曉身份時會顯示你所選的皮膚，並保存到帳號。</div></div>` + ROLE_ORDER.map(k => {
+    </div><div class="card"><div class="small muted">主要角色有不同服裝（日常便服、節日盛裝）及特效皮膚。玩得越多解鎖越多，揭曉身份時會顯示你所選的皮膚，並保存到帳號。</div></div>` + ROSTER.map(k => {
     const played = rolePlayed(k); const cur = skinOf(k); const mine = skinsFor(k); const next = mine.find(s => s.need > played);
-    return `<div class="card"><div class="row between"><h3 style="margin:0">${ROLE[k].n}</h3><span class="small muted">已玩 ${played} 場</span></div>
+    return `<div class="card" data-role="${k}"><div class="row between"><h3 style="margin:0">${pairName(k) || ROLE[k].n}</h3><span class="small muted">已玩 ${played} 場</span></div>
       <div class="skinrow" style="margin-top:10px">${skinsFor(k).map(s => `<div class="skin ${played >= s.need ? '' : 'lock'} ${cur === s.id ? 'sel' : ''}" data-a="skin" data-r="${k}" data-s="${s.id}">${roleFace(k, s.id, true)}<div style="margin-top:4px">${skinLabel(k, s)}${played >= s.need ? '' : ` 🔒${s.need}場`}</div></div>`).join('')}</div>
       ${next ? `<div class="tiny muted" style="margin-top:6px">下一款「${skinLabel(k, next)}」：${played}/${next.need} 場</div><div class="bar"><i style="width:${pct(played, next.need)}%"></i></div>` : '<div class="tiny gold" style="margin-top:6px">已解鎖全部皮膚 ✦</div>'}</div>`;
   }).join('');
@@ -2759,7 +2771,7 @@ function equipSkin(role, skinId) {
   const prev = { ...skinSel };
   skinSel[role] = skinId;
   $$(`.skin[data-a="skin"][data-r="${role}"]`).forEach(x => x.classList.toggle('sel', x.dataset.s === skinId));
-  const label = `${(ROLE[role] || {}).n || role} · ${skinLabel(role, sk)}`;
+  const label = `${pairName(role) || (ROLE[role] || {}).n || role} · ${skinLabel(role, sk)}`;
   return saveSkins(prev).then(() => { toast(`已換上：${label}`, 'ok'); return true; })
     .catch((err) => {
       skinSel = prev;
@@ -2771,6 +2783,7 @@ function equipSkin(role, skinId) {
 function openSkinPreview(role, skinId) {
   const sk = skinById(skinId);
   const meta = ROLE[role] || { n: RN[role] || role, en: '', side: 'good' };
+  const face = pairName(role) || meta.n;
   if (!sk) return;
   const played = rolePlayed(role);
   const locked = played < sk.need;
@@ -2779,18 +2792,18 @@ function openSkinPreview(role, skinId) {
   const y = window.scrollY;
   const prev = document.querySelector('.skinprev');
   if (prev) prev.remove();
-  const req = locked ? `再玩 ${sk.need - played} 場${meta.n}即可解鎖` : '';
+  const req = locked ? `再玩 ${sk.need - played} 場${face}即可解鎖` : '';
   const ov = document.createElement('div');
   ov.className = 'skinprev';
   ov.setAttribute('role', 'dialog');
   ov.setAttribute('aria-modal', 'true');
-  ov.setAttribute('aria-label', `${meta.n} ${sk.n}`);
+  ov.setAttribute('aria-label', `${face} ${sk.n}`);
   ov.innerHTML = `<div class="sp-sheet">
       <div class="sp-frame">
-        <img class="sp-img sk-${sk.id}" src="${img(skinArt(role, skinId))}" alt="${esc(meta.n)} ${esc(sk.n)}">
-        <div class="cap"><div class="rn">${esc(meta.n)}</div>${meta.en ? `<div class="en">${esc(meta.en)}</div>` : ''}</div>
+        <img class="sp-img sk-${sk.id}" src="${img(skinArt(role, skinId))}" alt="${esc(face)} ${esc(sk.n)}">
+        <div class="cap"><div class="rn">${esc(face)}</div>${meta.en ? `<div class="en">${esc(meta.en)}</div>` : ''}</div>
       </div>
-      <div class="sp-sub">${esc(meta.n)} · ${esc(skinLabel(role, sk))}</div>
+      <div class="sp-sub">${esc(face)} · ${esc(skinLabel(role, sk))}</div>
       <button type="button" class="btn" id="sp-eq" ${locked || equipped ? 'disabled' : ''}>${esc(equipped ? '使用中' : (locked ? req : '換上'))}</button>
       <button type="button" class="btn ghost" id="sp-x">關閉</button>
     </div>`;
@@ -2838,7 +2851,7 @@ function rulesSection(tab) {
     case 'overview': return P_(`<h4>🏰 遊戲目標</h4><p>圓桌旁坐著<b>亞瑟的忠臣（好人）</b>與<b>莫德雷德的爪牙（壞人）</b>。好人要完成 3 個任務；壞人要令 3 個任務失敗，或在最後刺殺梅林。</p>
       <h4>👥 人數配置</h4><table><tr><th>人數</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th></tr><tr><td>好人</td><td>3</td><td>4</td><td>4</td><td>5</td><td>6</td><td>6</td><td>7</td><td>7</td></tr><tr><td>壞人</td><td>2</td><td>2</td><td>3</td><td>3</td><td>3</td><td>4</td><td>4</td><td>5</td></tr></table>
       <h4>📱 使用方法</h4><p>一人建立房間，其他人掃二維碼或輸入 4 位房間號入座。每人手機只顯示自己的身份。重新整理或斷線會自動回到原座位（同一部手機同一瀏覽器）。</p>`);
-    case 'sides': return `<div class="rolegrid">${ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']).map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>`;
+    case 'sides': return `<div class="rolegrid">${ROSTER.map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>`;
     case 'knows': {
       const viewer = WK_ROLES.indexOf(wkRole); const vr = wkRole;
       const seenAs = (v, r) => { if (v === 'merlin' && ROLE[r].side === 'evil' && r !== 'mordred') return ['壞人', 'e']; if (v === 'percival' && (r === 'merlin' || r === 'morgana')) return ['梅林?', 'p']; if (ROLE[v].side === 'evil' && v !== 'oberon' && ROLE[r].side === 'evil' && r !== 'oberon' && r !== v) return ['隊友', 'e']; return null; };

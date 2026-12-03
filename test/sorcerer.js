@@ -82,6 +82,15 @@ const rulesPage = app.slice(app.indexOf("case 'sorcerer'"), app.indexOf('let rul
 assert(rulesPage.includes('標準版') && rulesPage.includes('魔法') && rulesPage.includes('單數'), 'rules page explains the board and magic');
 assert(!rulesPage.includes('梅林看不到') && !rulesPage.includes('术士'), 'public 術士 rules do not leak Merlin blindness or simplified characters');
 assert(app.includes('好人陣營') && app.includes("sorcerer_good") && app.includes("sorcerer_evil"), 'both sorcerer cards are on the role list');
+assert(/const ROLE_ORDER = \[[^\]]*unfaithful[^\]]*\]/.test(app) && !/const ROLE_ORDER = \[[^\]]*sorcerer/.test(app), 'ROLE_ORDER already has 不忠僕從 and does not list 術士 twice');
+assert(app.includes("const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil'])"), 'stats and skins roster adds the pair after the existing roles');
+assert(app.includes("if (k === 'sorcerer_good') return '好人術士'") && app.includes("if (k === 'sorcerer_evil') return '壞人術士'"), 'the pair is named 好人術士 and 壞人術士');
+const statsFn = app.slice(app.indexOf('async function loadStats'), app.indexOf('function skinsHtml'));
+const skinsFn = app.slice(app.indexOf('function skinsHtml'), app.indexOf('function equipSkin'));
+assert(statsFn.includes('ROSTER.map') && statsFn.includes('pairName(k)') && statsFn.includes("k === 'unfaithful' ? 'evil'"), '數據統計 lists both 術士 and still counts 不忠僕從 with the evil stake');
+assert(skinsFn.includes('ROSTER.map') && skinsFn.includes('pairName(k)'), '角色皮膚 lists both 術士');
+const sides = app.slice(app.indexOf("case 'sides'"), app.indexOf("case 'knows'"));
+assert(sides.includes('ROSTER.map') && !sides.includes('sorcerer_good\', \'sorcerer_evil'), 'rules camp grid uses that roster once');
 
 const PORT = 36100 + (process.pid % 700);
 const URL = 'http://127.0.0.1:' + PORT;
@@ -104,6 +113,28 @@ async function until(fn, ms = 8000) {
 }
 
 (async () => {
+  const statDir = '/tmp/av-sorc-stats-' + process.pid;
+  fs.rmSync(statDir, { recursive: true, force: true });
+  fs.mkdirSync(statDir, { recursive: true });
+  process.env.DATA_DIR = statDir;
+  process.env.DATABASE_URL = '';
+  delete require.cache[require.resolve('../db')];
+  const db = require('../db');
+  await db.init();
+  const user = await db.createGuest({ guestKey: 'sorc-stats-' + process.pid, name: '術士統計' });
+  const base = { room: 'STAT', n: 5, reason: 'tasks', startedAt: Date.now() - 1000, endedAt: Date.now() };
+  const seat = (role, side) => [{ id: user.id, name: user.name, role, side, winsWith: side, seat: 1 }];
+  await db.saveGame({ ...base, gid: 'sg-win', winner: 'good', mvpPid: null, pids: [user.id], players: seat('sorcerer_good', 'good') });
+  await db.saveGame({ ...base, gid: 'se-win', winner: 'evil', mvpPid: null, pids: [user.id], players: seat('sorcerer_evil', 'evil') });
+  await db.saveGame({ ...base, gid: 'sg-loss', winner: 'evil', mvpPid: null, pids: [user.id], players: seat('sorcerer_good', 'good') });
+  await db.saveGame({ ...base, gid: 'sg-abort', winner: 'none', mvpPid: null, pids: [user.id], players: seat('sorcerer_good', 'good') });
+  const st = await db.getStats(user.id);
+  assert(st.played === 3 && st.won === 2, 'completed 術士 games count and an aborted game does not (' + st.played + '/' + st.won + ')');
+  assert(st.roles.sorcerer_good.played === 2 && st.roles.sorcerer_good.won === 1, '好人術士 keeps its own games and wins');
+  assert(st.roles.sorcerer_evil.played === 1 && st.roles.sorcerer_evil.won === 1, '壞人術士 keeps its own games and wins');
+  assert(!st.roles.sorcerer && !st.roles.servant, 'counts are not copied onto another role or a combined bucket');
+  delete process.env.DATA_DIR;
+
   fs.rmSync(DATA, { recursive: true, force: true });
   fs.mkdirSync(DATA, { recursive: true });
   const srv = spawn(process.execPath, ['server.js'], {

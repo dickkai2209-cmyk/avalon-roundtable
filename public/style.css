@@ -1532,6 +1532,7 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .disc-row{display:block;width:100%;text-align:left;background:#fff;border:1px solid #e3e6ef;border-radius:14px;padding:10px 12px;margin:8px 0;color:#1d2333;cursor:pointer}
 .disc-row[aria-pressed="true"]{border-color:#1f9d5c;background:#f3fbf6}
 .disc-row b{display:block;font-size:14px}
+.disc-row span{display:block;margin-top:2px;line-height:1.45;font-size:12px;text-wrap:pretty}
 .near-status{margin-top:10px;font-size:13px;color:#5d6472;text-align:center}
 .near-status.bad{color:#a11d32}
 .near-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}

@@ -410,7 +410,28 @@ function walk(v, where) {
           if (bad.length >= 4) break;
         }
       }
-      return { bad, overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 };
+      const sample = rows.filter((_, i) => i < 15 || i === rows.length - 1);
+      const edge = (sel, side) => sample.map(li => {
+        const el = li.querySelector(sel);
+        return el ? el.getBoundingClientRect()[side] : null;
+      }).filter(v => v != null);
+      const spread = (sel, side) => {
+        const xs = edge(sel, side);
+        if (xs.length < 2) return 99;
+        return Math.round((Math.max(...xs) - Math.min(...xs)) * 10) / 10;
+      };
+      const align = {
+        rank: spread('.lb-rank', 'right'),
+        av: spread('.av', 'left'),
+        avW: spread('.av', 'width'),
+        mvp: spread('.lb-mvp', 'right'),
+        mvpN: spread('.lb-mvp-n', 'right'),
+        pct: spread('.lb-rec b', 'right'),
+        won: spread('.lb-won', 'right'),
+        played: spread('.lb-played', 'right'),
+        wl: spread('.lb-wl', 'right'),
+      };
+      return { bad, align, aligned: Object.values(align).every(v => v <= 1.25), overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 };
     })()`;
     const pinFitExpr = `(() => {
       const pin = document.querySelector('.lb-me');
@@ -478,13 +499,13 @@ function walk(v, where) {
     await setPhone(375, 812);
     const fit375 = await cdp.eval(fitExpr);
     const pin375 = await cdp.eval(pinFitExpr);
-    assert(!fit375.overflow && fit375.bad.length === 0, '375 board keeps MVP left of the percent without covering the face ' + JSON.stringify(fit375));
+    assert(!fit375.overflow && fit375.bad.length === 0 && fit375.aligned, '375 board keeps MVP left of the percent without covering the face ' + JSON.stringify(fit375));
     assert(pin375.inside && !pin375.overflow && pin375.clearRank && pin375.clearName && pin375.rateInside && pin375.labelAbove && pin375.under && pin375.mvpLarger, '375 pin card keeps the rank, face, name, MVP count, and win rate apart ' + JSON.stringify(pin375));
     await shot('pin-me-unranked-375');
     await setPhone(390, 844);
     const fit390 = await cdp.eval(fitExpr);
     const pin390 = await cdp.eval(pinFitExpr);
-    assert(!fit390.overflow && fit390.bad.length === 0, '390 board keeps MVP left of the percent without covering the face ' + JSON.stringify(fit390));
+    assert(!fit390.overflow && fit390.bad.length === 0 && fit390.aligned, '390 board keeps MVP left of the percent without covering the face ' + JSON.stringify(fit390));
     assert(pin390.inside && !pin390.overflow && pin390.clearRank && pin390.clearName && pin390.rateInside && pin390.labelAbove && pin390.under && pin390.mvpLarger, '390 pin card keeps the rank, face, name, MVP count, and win rate apart ' + JSON.stringify(pin390));
     await shot('pin-me-unranked-390');
 
@@ -515,7 +536,7 @@ function walk(v, where) {
     const rankedFit375 = await cdp.eval(pinFitExpr);
     const rankedList375 = await cdp.eval(fitExpr);
     assert(rankedFit375.inside && !rankedFit375.overflow && rankedFit375.clearRank && rankedFit375.clearName && rankedFit375.rateInside && rankedFit375.labelAbove && rankedFit375.under && rankedFit375.mvpLarger, '375 ranked pin stays inside the card ' + JSON.stringify(rankedFit375));
-    assert(!rankedList375.overflow && rankedList375.bad.length === 0, '375 list still fits under the pin ' + JSON.stringify(rankedList375));
+    assert(!rankedList375.overflow && rankedList375.bad.length === 0 && rankedList375.aligned, '375 list still fits under the pin ' + JSON.stringify(rankedList375));
     await shot('pin-me-ranked-375');
     await setPhone(390, 844);
     const rankedFit390 = await cdp.eval(pinFitExpr);

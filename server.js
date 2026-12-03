@@ -142,7 +142,13 @@ function pickNextHost(room, oldPid) {
   const online = onlinePids(room); const cands = [];
   for (let k = 1; k <= n; k++) { const p = room.seats[(from + k) % n]; if (p && p.pid !== oldPid) cands.push(p); }
   const pick = cands.find(p => online.has(p.pid)) || cands[0];
-  if (pick) { room.hostPid = pick.pid; pick.ready = false; room.lastEvent = { seq: ++room.eventSeq, type: 'host', id: pick.id, name: pick.name }; return true; }
+  if (pick) {
+    room.hostPid = pick.pid; pick.ready = false;
+    const pin = discovery.get(room.code);
+    if (pin) pin.hostPid = pick.pid;
+    room.lastEvent = { seq: ++room.eventSeq, type: 'host', id: pick.id, name: pick.name };
+    return true;
+  }
   return false;
 }
 function standUp(room, pid) {
@@ -529,12 +535,14 @@ async function act(room, pid, type, data) {
     }
     case 'discover': {
       if (!isHost) return '只有房主可以公開房間';
+      // Turning the listing off is allowed during a game. Turning it on still
+      // waits for the lobby, and never depends on the microphone.
+      if (!data.on) { clearDiscover(room); return null; }
       if (g && g.phase !== 'end') return '遊戲進行中不能公開搜尋';
-      if (!data.on) { discovery.delete(room.code); return null; }
       if (g) return '請先回到等待大廳再開啟搜尋';
       const c = coarseCoord(data.lat, data.lng);
       if (!c) return '位置不正確';
-      discovery.set(room.code, { lat: c.lat, lng: c.lng, at: Date.now(), hostPid: pid });
+      publishDiscover(room, pid, c);
       return null;
     }
   }
@@ -723,6 +731,7 @@ function viewFor(room, pid) {
   const readyN = seated(room).filter(p => p.ready || p.pid === room.hostPid).length;
   const v = {
     code: room.code, hostId: pubId(room.hostPid), meId: held ? held.id : pubId(pid), isHost: room.hostPid === pid,
+    discovering: room.hostPid === pid && discovery.has(room.code),
     settings: room.settings, lastEvent: room.lastEvent ? (({ swordPrivate, ...rest }) => rest)(room.lastEvent) : null,
     capacity: room.capacity, seated: seated(room).length, readyCount: readyN,
     mySeat: meSeated ? findSeat(room, pid) + 1 : null, myVetoCards: vetoCache.has(pid) ? vetoCache.get(pid) : null,
@@ -847,6 +856,7 @@ async function restoreRooms() {
       const room = reviveRoom(raw);
       if (!room || rooms.has(room.code)) continue;
       rooms.set(room.code, room);
+      adoptDiscover(room);
       for (const pid of room.members) pidRoom.set(pid, room.code);
     }
     if (rooms.size) console.log('restored rooms:', rooms.size);
@@ -1413,9 +1423,33 @@ function floorActive(room) {
 }
 function hostInRoom(room) { for (const s of io.sockets.sockets.values()) if (s.data.room === room.code && s.data.pid === room.hostPid) return true; return false; }
 function coarseCoord(lat, lng) {
-  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-  return { lat: Math.round(lat * 1000) / 1000, lng: Math.round(lng * 1000) / 1000 };
+  const la = typeof lat === 'string' && lat.trim() ? Number(lat) : lat;
+  const ln = typeof lng === 'string' && lng.trim() ? Number(lng) : lng;
+  if (typeof la !== 'number' || typeof ln !== 'number' || !Number.isFinite(la) || !Number.isFinite(ln)) return null;
+  if (la < -90 || la > 90 || ln < -180 || ln > 180) return null;
+  return { lat: Math.round(la * 1000) / 1000, lng: Math.round(ln * 1000) / 1000 };
+}
+function publishDiscover(room, pid, coord) {
+  const pin = { lat: coord.lat, lng: coord.lng, at: Date.now(), hostPid: pid };
+  room.discover = pin;
+  discovery.set(room.code, pin);
+}
+function clearDiscover(room) {
+  if (!room) return;
+  discovery.delete(room.code);
+  if (room.discover) delete room.discover;
+}
+function adoptDiscover(room) {
+  const d = room && room.discover;
+  if (!d || typeof d !== 'object') return;
+  const c = coarseCoord(d.lat, d.lng);
+  const hostPid = typeof d.hostPid === 'string' && d.hostPid ? d.hostPid : room.hostPid;
+  if (!c || !hostPid) { delete room.discover; return; }
+  // A process restart is not an opt-out. Start a fresh TTL from boot; the
+  // coarse point stays server-side and is never copied into a player view.
+  const pin = { lat: c.lat, lng: c.lng, at: Date.now(), hostPid };
+  room.discover = pin;
+  discovery.set(room.code, pin);
 }
 function haversineKm(a, b) {
   const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLng = (b.lng - a.lng) * Math.PI / 180;
@@ -1438,18 +1472,34 @@ function hostPublic(room) {
   return { hostName, hostAvatar, hostBg, hostPhoto };
 }
 function touchDiscovery(room) {
-  if (!room || !room.game || room.game.phase === 'end') return;
+  if (!room) return;
   const pin = discovery.get(room.code);
-  if (pin) pin.at = Date.now();
+  if (!pin) return;
+  // The public recap stays unlisted. A connected host keeps the opt-in warm
+  // through the sweep below; lobby activity keeps a waiting room listed too.
+  if (room.game && room.game.phase === 'end') return;
+  pin.at = Date.now();
+}
+function expireDiscover(room, pin, now) {
+  if (hostInRoom(room)) { pin.at = now; return false; }
+  if (now - pin.at <= DISCOVER_TTL_MS) return false;
+  clearDiscover(room);
+  if (rooms.has(room.code)) broadcast(room);
+  return true;
 }
 function searchNearby(origin) {
   const now = Date.now(), out = [];
-  for (const [code, pin] of discovery) {
-    if (!pin || now - pin.at > DISCOVER_TTL_MS) { discovery.delete(code); continue; }
+  for (const [code, pin] of [...discovery]) {
     const room = rooms.get(code);
-    if (!room || !hostInRoom(room)) { discovery.delete(code); continue; }
-    // The public recap is not a waiting room. Keep the pin so the lobby
-    // listing returns when the host starts the next round.
+    if (!room || !pin || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lng)) {
+      discovery.delete(code);
+      if (room && room.discover) delete room.discover;
+      continue;
+    }
+    // A dropped host socket is not an opt-out. Mobile networks reconnect
+    // constantly; deleting here made an enabled room vanish from search
+    // while the host's toggle still said it was open.
+    if (expireDiscover(room, pin, now)) continue;
     if (room.game && room.game.phase === 'end') continue;
     if (pin.hostPid !== room.hostPid) pin.hostPid = room.hostPid;
     const km = haversineKm(origin, pin);
@@ -1509,7 +1559,9 @@ io.on('connection', (socket) => {
       if (lobby && (!room.game || room.game.phase === 'end')) applyProfile(lobby, socket.data);
       if (isSeatedPid(room, pid)) { if (room.watchers) delete room.watchers[pid]; }
       else rememberWatcher(room, socket);
-      socket.join(code); socket.data.room = code; markOnline(room, pid); broadcast(room);
+      socket.join(code); socket.data.room = code; markOnline(room, pid);
+      if (room.hostPid === pid) { const pin = discovery.get(code); if (pin) pin.at = Date.now(); }
+      broadcast(room);
       const seatedNow = isSeatedPid(room, pid);
       return cb({ room: code, user: db.pubUser(u), spectating: !seatedNow, seated: seatedNow });
     }
@@ -1683,7 +1735,8 @@ io.on('connection', (socket) => {
     if (!room) return;
     voiceDrop(room, socket.data.pid, socket.id);
     markMaybeOffline(room, socket.data.pid);
-    if (room.hostPid === socket.data.pid) discovery.delete(room.code);
+    // Keep a nearby listing across a socket drop. The host did not turn it
+    // off, and another tab or an in-flight reconnect may still be in the room.
     setTimeout(() => rooms.has(room.code) && broadcast(room), 100);
     if (room.hostPid === socket.data.pid) {
       clearTimeout(hostAway.get(room.code));
@@ -1701,6 +1754,14 @@ setInterval(() => {
   const cutoff = Date.now() - 12 * 3600 * 1000;
   for (const [code, r] of rooms) if (r.touched < cutoff) { for (const p of seated(r)) pidRoom.delete(p.pid); dropRoom(code); }
 }, 30 * 60 * 1000).unref();
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, pin] of [...discovery]) {
+    const room = rooms.get(code);
+    if (!room || !pin) { discovery.delete(code); continue; }
+    expireDiscover(room, pin, now);
+  }
+}, 20000).unref();
 
 async function flushRooms() {
   await Promise.all([...rooms.values()].map(r => db.saveRoom(r.code, roomSnapshot(r)).catch(() => {})));

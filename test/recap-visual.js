@@ -165,7 +165,9 @@ function record(extra) {
           rows: document.querySelectorAll('.vrec-row').length
         };
       })()`);
-      assert(box.faces.length === 3 && box.faces.every(f => f.aw >= 60 && f.ah >= 60 && f.iw >= 60 && f.ih >= 60 && f.nw > 20 && !f.clipped), tag + ' lady faces are large and unclipped ' + JSON.stringify(box.faces));
+      assert(box.faces.length === 3 && box.faces.every(f => f.aw >= 32 && f.aw <= 40 && f.ah >= 32 && f.ah <= 40 && f.iw >= 32 && f.iw <= 40 && f.ih >= 32 && f.ih <= 40 && f.nw > 20 && !f.clipped), tag + ' lady faces are compact chips and unclipped ' + JSON.stringify(box.faces));
+      const widths = box.faces.map(f => Math.round(f.aw));
+      assert(Math.max(...widths) - Math.min(...widths) <= 1, tag + ' lady chips match each other ' + widths.join(','));
       assert(new Set(box.faces.map(f => f.src)).size === 3, tag + ' the three holders use different avatars');
       assert(!box.passScroll, tag + ' a three-holder chain fits without shrinking into a scroller');
       assert(box.cells === 10 && box.overflow === 0 && box.cell0.w >= 18 && box.cell0.h >= 24, tag + ' ten seat numbers stay inside their cells ' + JSON.stringify(box.cell0));
@@ -236,7 +238,7 @@ function record(extra) {
       const text = document.querySelector('.lady-recap').innerText.replace(/\\s+/g,' ');
       return { n: faces.length, min: Math.min(...faces.map(f => f.w)), partial: faces.filter(f => f.partial).length, scroll: pass.scrollWidth > pass.clientWidth + 1, text };
     })()`);
-    assert(zeroBox.n === 4 && zeroBox.min >= 60 && zeroBox.scroll && zeroBox.partial === 0, 'four holders keep full-size faces and scroll without slicing a face ' + JSON.stringify(zeroBox));
+    assert(zeroBox.n === 4 && zeroBox.min >= 32 && zeroBox.min <= 40 && zeroBox.scroll && zeroBox.partial === 0, 'four holders keep chip-size faces and scroll without slicing a face ' + JSON.stringify(zeroBox));
     assert(!zeroBox.text.includes('沒用的') && zeroBox.text.includes('當過湖仙的不能再被查驗：2、10、5、8號') && !/[好壞]/.test(zeroBox.text), 'unused 0 hides the unused line');
     await setSize(375, 812);
     await frame('.lady-recap');
@@ -244,6 +246,101 @@ function record(extra) {
     await setSize(390, 844);
     await frame('.lady-recap');
     await shot('lady-recap-unused0-390.png');
+
+    const hlRec = record();
+    hlRec.highlights = ['刺客一擊即中，梅林 Ryan 倒下', '同一輪連續被否決 3 次'];
+    hlRec.players = hlRec.players.map(p => p.seat === 10 ? { ...p, pendant: 'fairylake' } : p);
+    await setSize(375, 812);
+    await evalj(`document.querySelector('#app').innerHTML = window.__av.reviewHtml(${JSON.stringify(hlRec)}) + window.__av.highlightsHtml(${JSON.stringify(hlRec)});`);
+    await evalj(`Promise.all([...document.querySelectorAll('.lady-node .av img, .hl-faces .av img')].map(img => img.complete && img.naturalWidth ? 1 : new Promise(res => { img.onload = img.onerror = () => res(1); })))`);
+    await sleep(120);
+    await frame('.lady-recap');
+    const chip = await evalj(`(() => {
+      const faces = [...document.querySelectorAll('.lady-node')].map(n => {
+        const av = n.querySelector('.av');
+        const wrap = n.querySelector('.av-wrap');
+        const ar = av.getBoundingClientRect();
+        const wr = wrap.getBoundingClientRect();
+        const no = n.querySelector('.lady-no').getBoundingClientRect();
+        const cap = n.querySelector('.lady-cap').getBoundingClientRect();
+        const hit = (x, y) => {
+          const el = document.elementFromPoint(x, y);
+          return el ? String(el.className || el.tagName) : '';
+        };
+        const outside = [
+          hit(wr.left - 8, wr.top + wr.height / 2),
+          hit(wr.right + 8, wr.top + wr.height / 2),
+          hit(wr.left + wr.width / 2, wr.top - 8),
+        ];
+        const overlaps = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+        return {
+          seat: n.querySelector('.lady-no').textContent,
+          w: ar.width, ww: wr.width,
+          labelHitsFace: overlaps(no, ar) || overlaps(cap, ar),
+          bleed: outside.some(c => /pov|pd-pal|\\bav\\b/.test(c)),
+          outside,
+        };
+      });
+      const segHits = [...document.querySelectorAll('.lady-seg span')].filter(s => {
+        const sr = s.getBoundingClientRect();
+        return [...document.querySelectorAll('.lady-node .av')].some(av => {
+          const fr = av.getBoundingClientRect();
+          return sr.left < fr.right - 1 && sr.right > fr.left + 1 && sr.top < fr.bottom - 1 && sr.bottom > fr.top + 1;
+        });
+      }).length;
+      const row = document.querySelector('.vrec-row');
+      const cells = [...row.querySelectorAll('.vrec-cell')];
+      const edges = ['1', '2', '10'].map(t => {
+        const c = cells.find(x => x.querySelector('b').textContent === t);
+        const cr = c.getBoundingClientRect();
+        const pr = c.parentElement.getBoundingClientRect();
+        return { t, ok: cr.width > 8 && cr.left >= pr.left - 1 && cr.right <= pr.right + 1 && cr.top >= 0 };
+      });
+      return { faces, segHits, edges, text: document.querySelector('.lady-recap').innerText.replace(/\\s+/g, ' ') };
+    })()`);
+    assert(chip.faces.length === 3 && chip.faces.every(f => f.w >= 32 && f.w <= 40 && f.ww <= 40 && !f.labelHitsFace && !f.bleed), 'a framed holder stays a chip and does not bleed onto the timeline ' + JSON.stringify(chip.faces));
+    assert(Math.max(...chip.faces.map(f => f.w)) - Math.min(...chip.faces.map(f => f.w)) <= 1, 'holder and inspected chips match');
+    assert(chip.segHits === 0 && chip.text.includes('開局持有') && chip.text.includes('當過湖仙的不能再被查驗：2、10、5號'), 'captions and the lady footnote stay readable');
+    assert(chip.edges.every(e => e.ok), 'seats 1, 2 and 10 stay inside the vote row ' + JSON.stringify(chip.edges));
+    await frame('.hl-card');
+    const hl = await evalj(`(() => {
+      const lines = [...document.querySelectorAll('.hl li')].map(li => {
+        const imgs = [...li.querySelectorAll('.hl-faces .av img')];
+        const tops = imgs.map(img => img.getBoundingClientRect().top);
+        const bleed = imgs.some((img, i) => {
+          const r = img.getBoundingClientRect();
+          const probe = [[r.left + r.width / 2, r.top - 8]];
+          if (i === imgs.length - 1) probe.push([r.right + 8, r.top + r.height / 2]);
+          return probe.some(([x, y]) => {
+            const el = document.elementFromPoint(x, y);
+            return !!(el && el.closest && el.closest('.pov, .pd-pal'));
+          });
+        });
+        const lr = li.getBoundingClientRect();
+        return {
+          t: li.querySelector('.hl-txt').textContent,
+          n: imgs.length,
+          src: imgs.map(img => img.getAttribute('src')),
+          nw: imgs.map(img => img.naturalWidth),
+          w: imgs.map(img => img.getBoundingClientRect().width),
+          sameRow: tops.length < 2 || Math.max(...tops) - Math.min(...tops) <= 2,
+          overflow: li.scrollWidth > li.clientWidth + 1,
+          bleed,
+          inView: lr.top >= 0 && lr.bottom <= window.innerHeight + 1,
+        };
+      });
+      const doc = document.documentElement;
+      return { lines, sw: doc.scrollWidth, cw: doc.clientWidth };
+    })()`);
+    assert(hl.lines[0].t === '刺客一擊即中，梅林 Ryan 倒下' && hl.lines[0].n === 2, 'the assassin line keeps its wording and shows two players ' + JSON.stringify(hl.lines[0]));
+    assert(hl.lines[0].src.every(s => s.indexOf('/img/av/') >= 0) && new Set(hl.lines[0].src).size === 2, 'highlight faces are the seated avatars ' + hl.lines[0].src.join(','));
+    assert(hl.lines[0].nw.every(n => n > 20) && hl.lines[0].w.every(w => w >= 22 && w <= 30) && hl.lines[0].sameRow && !hl.lines[0].overflow && !hl.lines[0].bleed, 'highlight avatars sit in one row on a 375 phone ' + JSON.stringify(hl.lines[0]));
+    assert(hl.lines[1].t === '同一輪連續被否決 3 次' && hl.lines[1].n === 0, 'a highlight with no player stays text-only');
+    assert(hl.sw <= hl.cw + 1, 'highlight page does not overflow ' + hl.sw + '/' + hl.cw);
+    await setSize(390, 844);
+    await frame('.hl-card');
+    const hl390 = await evalj(`document.querySelector('.hl li').scrollWidth <= document.querySelector('.hl li').clientWidth + 1`);
+    assert(hl390, 'highlight row still fits at 390');
     console.log('RECAP VISUAL PASSED');
   } finally {
     try { ws.close(); } catch {}

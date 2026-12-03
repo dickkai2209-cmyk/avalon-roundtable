@@ -2,7 +2,7 @@
 // Camp colors are a finished-game fact. Mid-game history must not grow them.
 const fs = require('fs');
 const path = require('path');
-const { build, ladyRecapHtml, voteRecapHtml } = require('../review');
+const { build, ladyRecapHtml, voteRecapHtml, highlightPlayers } = require('../review');
 
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const face = (p) => `<img class="lady-face" data-id="${p.id}" alt="">`;
@@ -178,6 +178,27 @@ assert(hist.includes('同意') && hist.includes('反對'), 'live history keeps p
 const chainFn = app.slice(app.indexOf('function ladyChainHtml'), app.indexOf('function reviewOf'));
 assert(chainFn.includes('reveal && l.side'), 'mid-game public lady row still gates alignment on reveal');
 assert(app.includes('ladyRecapHtml') && app.includes('voteRecapHtml') && !app.includes('查驗同傳遞'), 'the recap uses the chain and grid');
+let asked = 0;
+ladyRecapHtml(shot.card, screenshot.players, (p, size) => { asked = size; return face(p); });
+assert(asked === 36, 'the lady recap asks for a 36px chip, not a 64px portrait');
+const hlSeats = [
+  { id: 'as', name: 'Howard', seat: 1, role: 'assassin', avatar: 'panda' },
+  { id: 'sv', name: '3', seat: 2, role: 'servant', avatar: 'duck' },
+  { id: 'lg', name: 'Serena', seat: 3, role: 'lancelot_good', avatar: 'cat' },
+  { id: 'pe', name: 'iFo', seat: 4, role: 'percival', avatar: 'hedgehog' },
+  { id: 'mg', name: 'Wson', seat: 5, role: 'morgana', avatar: 'otter' },
+  { id: 'mo', name: '梅林', seat: 6, role: 'mordred', avatar: 'fox' },
+  { id: 'le', name: 'kk', seat: 8, role: 'lancelot_evil', avatar: 'shiba' },
+  { id: 'me', name: 'Akito', seat: 10, role: 'merlin', avatar: 'bunny' },
+];
+const ids = (text) => highlightPlayers(text, hlSeats).map(p => p.id).join(',');
+assert(ids('刺客一擊即中，梅林 Akito 倒下') === 'as,me', 'an assassin hit shows the assassin and Merlin, in that order');
+assert(ids('梅林 Akito 完美隱藏到最後') === 'me', 'a missed stab shows Merlin only');
+assert(ids('莫德雷德 梅林 成功混入任務隊伍') === 'mo', 'a nickname that is a role word stays the one player');
+assert(ids('蘭斯洛特的忠誠發生了變化') === 'lg,le', 'a loyalty flip shows both Lancelots in seat order');
+assert(ids('派西維爾 iFo 識破莫甘娜 Wson') === 'pe,mg', 'a line that names two players shows both');
+assert(ids('同一輪連續被否決 3 次') === '' && ids('三連勝！好人任務零失誤') === '' && ids('三連敗！壞人全面滲透') === '', 'lines with no player stay text-only');
+assert(app.includes('highlightsHtml') && app.includes('highlightPlayers') && app.includes('hl-faces'), '精彩時刻 renders the seated players beside the existing sentence');
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 assert(html.includes('style.css?v=88') && html.includes('app.js?v=87') && html.includes('review.js?v=2') && html.includes('voice.js?v=5'), 'style cache is 88, app cache is 87, and the other asset caches stay put');
 assert(!html.includes('style.css?v=87') && !html.includes('app.js?v=86'), 'previous style cache 87 and app cache 86 are not reused');

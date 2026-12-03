@@ -3451,42 +3451,157 @@ async function saveCard(r, show) {
       const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); };
   });
 }
+function canShareFiles(file) {
+  try { return !!(file && navigator.canShare && navigator.canShare({ files: [file] })); }
+  catch (e) { return false; }
+}
+async function sharePngFile(file) {
+  // Empty title keeps iOS on the Stories / Threads targets. A title or URL
+  // makes the same sheet offer Reels, or drop the picture.
+  const payloads = [{ files: [file], title: '' }, { files: [file] }];
+  for (let i = 0; i < payloads.length; i++) {
+    try { await navigator.share(payloads[i]); return 'shared'; }
+    catch (e) {
+      if (e && e.name === 'AbortError') return 'cancel';
+      if (i === payloads.length - 1) return 'fail';
+    }
+  }
+  return 'fail';
+}
+async function copyPng(blob) {
+  try {
+    if (!blob || !navigator.clipboard || typeof ClipboardItem === 'undefined' || !navigator.clipboard.write) return false;
+    const png = blob.type === 'image/png' ? blob : new Blob([await blob.arrayBuffer()], { type: 'image/png' });
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    return true;
+  } catch (e) { return false; }
+}
+// Instagram's official Stories API (custom URL plus pasteboard, and Android
+// ADD_TO_STORY) only accepts the image from a native app, and it requires a
+// Facebook App ID this site does not have. A page cannot set that payload.
+// Those entry points show an error and do not attach the picture, so they
+// are not called. The picture is handed over with the Web Share API. The
+// schemes below only open the app when that handoff is unavailable.
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const IS_PHONE = IS_IOS || IS_ANDROID;
+function storyAppUrl(target, text, link) {
+  const caption = encodeURIComponent([text, link].filter(Boolean).join(' '));
+  if (target === 'threads') {
+    if (IS_ANDROID) return `intent://create?text=${caption}#Intent;scheme=barcelona;package=com.instagram.barcelona;end`;
+    if (IS_IOS) return `barcelona://create?text=${caption}`;
+    return `https://www.threads.net/intent/post?text=${caption}`;
+  }
+  if (IS_ANDROID) return 'intent://story-camera#Intent;scheme=instagram;package=com.instagram.android;end';
+  return 'instagram://story-camera';
+}
+function jumpToApp(url) {
+  if (typeof window.__avJump === 'function') return Promise.resolve(window.__avJump(url));
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onHide);
+      resolve(!!ok);
+    };
+    const onVis = () => { if (document.visibilityState === 'hidden') finish(true); };
+    const onHide = () => finish(true);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onHide);
+    try { window.location.href = url; }
+    catch (e) { finish(false); return; }
+    setTimeout(() => finish(document.visibilityState === 'hidden'), 1400);
+  });
+}
+function shareMissText(target, kind, copied, saveLabel) {
+  const app = target === 'threads' ? 'Threads' : 'Instagram';
+  const place = target === 'threads' ? '新串文' : '限時動態';
+  const save = saveLabel || '儲存圖片';
+  if (kind === 'desktop') {
+    if (target === 'threads') return `電腦版未能把圖片附上 Threads。已打開新串文文字，圖片請按「${save}」再上傳。`;
+    return `電腦版開唔到 Instagram。請用手機開限時動態，或按「${save}」。`;
+  }
+  if (kind === 'opened') {
+    if (copied) return `已打開 ${app}。這個瀏覽器未能直接貼上圖片，已複製到剪貼簿，請在${place}長按貼上。`;
+    return `已打開 ${app}，但這個瀏覽器未能附上圖片。請按「${save}」，再到${place}挑選。`;
+  }
+  return `開唔到 ${app}。請確認已安裝，或用「分享…」／「${save}」。`;
+}
+function showShareMiss(msg) {
+  toast(msg);
+  const note = $('#sh-note');
+  if (note) note.textContent = msg;
+}
+async function shareImageTo(target, opt) {
+  const o = opt || {};
+  const file = o.file || null;
+  const blob = o.blob || null;
+  const text = o.text || '';
+  const link = o.link || '';
+  const saveLabel = o.saveLabel || '';
+  if (IS_PHONE && canShareFiles(file)) {
+    const result = await sharePngFile(file);
+    if (result === 'shared' || result === 'cancel') return result;
+  }
+  if (!IS_PHONE) {
+    if (target === 'threads') {
+      const w = window.open(storyAppUrl('threads', text, link), '_blank', 'noopener');
+      if (!w) {
+        showShareMiss(`電腦版開唔到 Threads。請按「${saveLabel || '儲存圖片'}」，再用電腦或手機上傳。`);
+        return 'desktop';
+      }
+    }
+    showShareMiss(shareMissText(target, 'desktop', false, saveLabel));
+    return 'desktop';
+  }
+  const copiedP = copyPng(blob);
+  const opened = await jumpToApp(storyAppUrl(target, text, link));
+  const copied = await copiedP;
+  showShareMiss(shareMissText(target, opened ? 'opened' : 'blocked', copied, saveLabel));
+  return opened ? 'opened' : 'blocked';
+}
 function shareSheet(r) {
   if (!r) return;
   const url = replayUrl(r); const text = `HK阿瓦隆｜${r.winner === 'none' ? '提前結束' : r.winner === 'good' ? '藍方勝利' : '紅方勝利'}！${r.n} 人局戰報`;
   const e = encodeURIComponent;
-  const links = [
+  const before = [
     ['WhatsApp', '#25D366', `https://wa.me/?text=${e(text + ' ' + url)}`],
     ['Facebook', '#1877F2', `https://www.facebook.com/sharer/sharer.php?u=${e(url)}`],
-    ['Threads', '#111', `https://www.threads.net/intent/post?text=${e(text + ' ' + url)}`],
+  ];
+  const after = [
     ['Telegram', '#229ED9', `https://t.me/share/url?url=${e(url)}&text=${e(text)}`],
     ['LINE', '#06C755', `https://social-plugins.line.me/lineit/share?url=${e(url)}&text=${e(text)}`],
     ['X', '#000', `https://x.com/intent/post?text=${e(text)}&url=${e(url)}`],
   ];
+  const cell = ([n, c, href]) => `<a class="sh-i" href="${href}" target="_blank" rel="noopener"><span style="background:${c}">${n[0]}</span>${n}</a>`;
   openModal(`<h2>分享戰果</h2>
-    <div class="share-grid">${links.map(([n, c, href]) => `<a class="sh-i" href="${href}" target="_blank" rel="noopener"><span style="background:${c}">${n[0]}</span>${n}</a>`).join('')}
-      <button class="sh-i" id="ig"><span style="background:linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)">IG</span>Instagram</button>
-      <button class="sh-i" id="cp"><span style="background:#56607f">🔗</span>複製連結</button>
-      <button class="sh-i" id="sys"><span style="background:#b8892f">⋯</span>更多</button>
-      <button class="sh-i" id="pp"><span style="background:#2b3a6e">🖼️</span>生成海報</button></div>
+    <div class="share-grid">${before.map(cell).join('')}
+      <button type="button" class="sh-i" id="th"><span style="background:#111">@</span>Threads</button>
+      ${after.map(cell).join('')}
+      <button type="button" class="sh-i" id="ig"><span style="background:linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)">IG</span>Instagram</button>
+      <button type="button" class="sh-i" id="cp"><span style="background:#56607f">🔗</span>複製連結</button>
+      <button type="button" class="sh-i" id="sys"><span style="background:#b8892f">⋯</span>更多</button>
+      <button type="button" class="sh-i" id="pp"><span style="background:#2b3a6e">🖼️</span>生成海報</button></div>
+    <p class="tiny muted center" id="sh-note" style="margin-top:8px"></p>
     <div class="tiny muted center" style="margin-top:8px">${esc(url)}</div><button class="btn ghost" id="cc">關閉</button>`, el => {
+    const handoff = async (target) => {
+      const b = await cardBlob(r);
+      const f = new File([b], 'hk-avalon.png', { type: 'image/png' });
+      return shareImageTo(target, { file: f, blob: b, text, link: url, saveLabel: '生成海報' });
+    };
     $('#cc', el).onclick = closeModal;
     $('#cp', el).onclick = async () => { try { await navigator.clipboard.writeText(url); toast('已複製連結'); } catch { prompt('複製連結', url); } };
     $('#pp', el).onclick = () => saveCard(r, true);
-    $('#ig', el).onclick = async () => {
-      const b = await cardBlob(r); const f = new File([b], 'hk-avalon.png', { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: 'HK阿瓦隆', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-      if (IS_IOS) { closeModal(); return saveCard(r, true); }
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'hk-avalon.png'; document.body.appendChild(a); a.click(); a.remove();
-      toast('海報已儲存，請打開 Instagram 發佈（限時動態或貼文）');
-    };
+    $('#ig', el).onclick = () => handoff('ig');
+    $('#th', el).onclick = () => handoff('threads');
     $('#sys', el).onclick = async () => {
       try {
         const b = await cardBlob(r); const f = new File([b], 'hk-avalon.png', { type: 'image/png' });
-        if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'HK阿瓦隆', text, url });
+        if (canShareFiles(f)) await navigator.share({ files: [f], title: 'HK阿瓦隆', text, url });
         else if (navigator.share) await navigator.share({ title: 'HK阿瓦隆', text, url });
         else { await navigator.clipboard.writeText(url); toast('此瀏覽器不支援系統分享，已複製連結'); }
-      } catch (e) { if (e.name !== 'AbortError') toast('分享未完成'); }
+      } catch (err) { if (err.name !== 'AbortError') toast('分享未完成'); }
     };
   });
 }
@@ -3558,24 +3673,21 @@ async function storySheet(r) {
   const file = new File([blob], 'hk-avalon-story.png', { type: 'image/png' });
   const link = r ? replayUrl(r) : (PUBLIC_ORIGIN || location.origin);
   const text = r ? `HK阿瓦隆｜${r.winner === 'none' ? '提前結束' : r.winner === 'good' ? '藍方勝利' : '紅方勝利'}！${r.n} 人局戰報` : `我喺HK阿瓦隆玩咗 ${myStats.played || 0} 場，勝率 ${pct(myStats.won, myStats.played)}%！`;
-  const canFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
   openModal(`<h2>分享到 IG / Threads</h2><img src="${url}" alt="" style="display:block;width:62%;margin:0 auto;border-radius:14px;box-shadow:0 6px 20px rgba(30,40,80,.15)">
     <div class="share-grid" style="margin-top:12px">
       <button type="button" class="sh-i" id="s_ig"><span style="background:linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)">IG</span>Instagram 限時動態</button>
       <button type="button" class="sh-i" id="s_th"><span style="background:#111">@</span>Threads</button>
       <button type="button" class="sh-i" id="s_sys"><span style="background:#b8892f">⋯</span>分享…</button>
       <button type="button" class="sh-i" id="s_dl"><span style="background:#2b3a6e">💾</span>儲存圖片</button></div>
+    <p class="tiny muted center" id="sh-note" style="margin:8px 8px 0">撳「Instagram 限時動態」或「Threads」會打開對應 App，並附上呢張圖。如果系統彈出清單，請揀該 App。</p>
     <button type="button" class="btn ghost" id="cc">關閉</button>`, el => {
-    const save = () => { if (IS_IOS && canFiles) return navigator.share({ files: [file] }).catch(() => {}); if (IS_IOS) return toast('長按上面張圖 →「加入相片」'); const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); toast('圖片已儲存'); };
+    const save = () => { if (IS_IOS && canShareFiles(file)) return navigator.share({ files: [file] }).catch(() => {}); if (IS_IOS) return toast('長按上面張圖 →「加入相片」'); const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); toast('圖片已儲存'); };
+    const pack = { file, blob, text, link };
     $('#cc', el).onclick = closeModal;
     $('#s_dl', el).onclick = save;
-    $('#s_sys', el).onclick = async () => { if (canFiles) { try { await navigator.share({ files: [file], title: 'HK阿瓦隆', text: text + ' ' + link }); } catch (e) {} } else if (navigator.share) navigator.share({ title: 'HK阿瓦隆', text, url: link }).catch(() => {}); else save(); };
-    $('#s_ig', el).onclick = async () => { // share sheet with the PNG → user picks Instagram (Story); else save + open the IG story camera
-      if (canFiles) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-      save(); toast('圖片已儲存，喺 Instagram 限時動態揀返呢張相'); setTimeout(() => { location.href = 'instagram-stories://share'; }, 600); };
-    $('#s_th', el).onclick = async () => {
-      if (canFiles) { try { await navigator.share({ files: [file], text: text + ' ' + link }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-      window.open(`https://www.threads.net/intent/post?text=${encodeURIComponent(text + ' ' + link)}`, '_blank', 'noopener'); };
+    $('#s_sys', el).onclick = async () => { if (canShareFiles(file)) { try { await navigator.share({ files: [file], title: 'HK阿瓦隆', text: text + ' ' + link }); } catch (e) {} } else if (navigator.share) navigator.share({ title: 'HK阿瓦隆', text, url: link }).catch(() => {}); else save(); };
+    $('#s_ig', el).onclick = () => shareImageTo('ig', pack);
+    $('#s_th', el).onclick = () => shareImageTo('threads', pack);
   });
 }
 async function posterDialog() { return saveCard(window.__lastRecord, true); }
@@ -4244,5 +4356,5 @@ document.addEventListener('click', async (e) => {
   }
 });
 render();
-window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
+window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, shareSheet, shareImageTo, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
 })();

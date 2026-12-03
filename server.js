@@ -11,6 +11,7 @@ const { build: buildReview } = require('./review');
 const {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME,
   defaultSettings, presetRoles, currentSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
+  normalizeQuestPlay, resolveQuest, assassinActor, isSorcerer,
   SPEAK_MS, speakOrder,
 } = require('./rules');
 
@@ -159,13 +160,22 @@ function setCapacity(room, n) {
   room.seats = next;
   room.capacity = n;
   // standing extra seats already dropped
-  room.settings = { ...room.settings, ...defaultSettings(n), excalibur: !!room.settings.excalibur, veto: !!room.settings.veto, mic: !!room.settings.mic, lancelot: n >= 11 ? (room.settings.lancelot !== false) : !!room.settings.lancelot };
+  const board = room.settings && room.settings.board === 'sorcerer' ? 'sorcerer' : 'standard';
+  room.settings = { ...room.settings, ...defaultSettings(n), excalibur: !!room.settings.excalibur, veto: !!room.settings.veto, mic: !!room.settings.mic, lancelot: n >= 11 ? (room.settings.lancelot !== false) : !!room.settings.lancelot, board };
   room.seats.forEach(p => { if (p) p.ready = false; });
 }
 
 function buildRoles(n, s) {
-  const { good, evil, overflow } = presetRoles(n, s);
-  if (overflow) return { error: `${n} 人局角色數量超出陣營人數，請調整進階設定` };
+  const { good, evil, overflow, sorcererFit } = presetRoles(n, s);
+  if (overflow) {
+    if (sorcererFit === 'unseated' || sorcererFit === 'blocked') return { error: `${n} 人局裝不下術士一對。請調整進階角色；唔會悄悄拿掉術士。` };
+    return { error: `${n} 人局角色數量超出陣營人數，請調整進階設定` };
+  }
+  const forced = process.env.FORCE_DEAL;
+  if (forced) {
+    const roles = String(forced).split(',').map(x => x.trim()).filter(Boolean);
+    if (roles.length === n && roles.every(r => ROLE_SIDE[r])) return { roles };
+  }
   return { roles: shuffle(good.concat(evil)) };
 }
 
@@ -250,7 +260,8 @@ function scoreGame(g) {
     if (qs) items.push([`完成任務 ×${qs}`, qs * 3]);
     if (won && g.n > 5) items.push([`${g.n} 人局加成`, g.n - 5]);
     if (g.assassinTarget) {
-      if (s.role === 'assassin' && g.seats.find(x => x.id === g.assassinTarget)?.role === 'merlin') items.push(['一擊刺中梅林', 5]);
+      const actor = assassinActor(g.seats);
+      if (actor && s.id === actor.id && g.seats.find(x => x.id === g.assassinTarget)?.role === 'merlin') items.push(['一擊刺中梅林', 5]);
       if (s.role === 'merlin' && g.seats.find(x => x.id === g.assassinTarget)?.role !== 'merlin') items.push(['梅林成功隱藏', 5]);
     }
     scores[s.id] = { total: items.reduce((a, x) => a + x[1], 0), items };
@@ -351,6 +362,7 @@ async function act(room, pid, type, data) {
         if (!room.settings.mic) silenceRoom(room);
       }
       if (onlyMic) return null;
+      if ('board' in data) room.settings.board = data.board === 'sorcerer' ? 'sorcerer' : 'standard';
       for (const k of ['lady', 'excalibur', 'lancelot', 'veto', 'advanced', 'percival', 'morgana', 'mordred', 'oberon'])
         if (k in data) room.settings[k] = !!data[k];
       if (['percival', 'morgana', 'mordred', 'oberon'].some(k => k in data)) room.settings.advanced = true;
@@ -648,9 +660,9 @@ async function act(room, pid, type, data) {
       if (g.phase !== 'quest') return '現在不是任務階段';
       if (!g.team.includes(seat.id)) return '你不在任務隊伍中';
       if (seat.id in g.questVotes) return '你已經出過任務卡';
-      let success = !!data.success;
-      if (!canPlayFail(seat.role, g.lanceSwitched)) success = true;
-      g.questVotes[seat.id] = success;
+      const play = normalizeQuestPlay(seat.role, g.lanceSwitched, data);
+      if (play.error) return play.error;
+      g.questVotes[seat.id] = play.card === 'magic' ? 'magic' : play.card === 'success';
       if (Object.keys(g.questVotes).length === g.team.length) {
         if (g.sword) { g.phase = 'swordflip'; }
         else await finishQuest(room);
@@ -664,10 +676,11 @@ async function act(room, pid, type, data) {
       const t = g.seats.find(s => s.id === data.id);
       if (!t || !g.team.includes(t.id) || t.id === seat.id) return '必須選擇隊伍中的另一位隊員';
       const original = g.questVotes[t.id];
-      g.questVotes[t.id] = !original;
+      const shown = original === 'magic' ? 'magic' : !!original;
+      g.questVotes[t.id] = original === 'magic' ? false : !original;
       g.swordFlipped = t.id;
       await finishQuest(room);
-      if (room.lastEvent) room.lastEvent.swordPrivate = { holder: seat.id, target: t.id, original };
+      if (room.lastEvent) room.lastEvent.swordPrivate = { holder: seat.id, target: t.id, original: shown };
       return null;
     }
     case 'lady': {
@@ -684,20 +697,21 @@ async function act(room, pid, type, data) {
     }
     case 'earlyassassin': {
       if (!g || ['end', 'assassin'].includes(g.phase)) return '現在不能提前刺殺';
-      if (seat.role !== 'assassin') return '只有刺客可以提前刺殺';
+      if (!assassinActor(g.seats) || assassinActor(g.seats).id !== seat.id) return '只有負責刺殺的人可以提前刺殺';
       g.phase = 'assassin'; g.earlyAssassin = true; g.team = []; g.votes = {}; g.questVotes = {}; g.sword = null;
       room.lastEvent = { seq: ++room.eventSeq, type: 'earlyassassin', name: seat.name };
       return null;
     }
     case 'assassinate': {
       if (g.phase !== 'assassin') return '現在不是刺殺階段';
-      if (seat.role !== 'assassin') return '只有刺客可以刺殺';
+      if (!assassinActor(g.seats) || assassinActor(g.seats).id !== seat.id) return '只有負責刺殺的人可以刺殺';
       const t = g.seats.find(s => s.id === data.id);
       if (!t || t.pid === pid) return '無效目標';
       g.assassinTarget = t.id;
       const pre = g.earlyAssassin ? '提前刺殺：' : '';
-      if (t.role === 'merlin') await endGame(room, 'evil', `${pre}刺客刺中梅林（${t.name}），壞人${g.earlyAssassin ? '' : '逆轉'}勝利`);
-      else await endGame(room, 'good', `${pre}刺客刺錯了（${t.name} 不是梅林），好人勝利`);
+      const knife = seat.role === 'morgana' ? '莫甘娜' : '刺客';
+      if (t.role === 'merlin') await endGame(room, 'evil', `${pre}${knife}刺中梅林（${t.name}），壞人${g.earlyAssassin ? '' : '逆轉'}勝利`);
+      else await endGame(room, 'good', `${pre}${knife}刺錯了（${t.name} 不是梅林），好人勝利`);
       return null;
     }
   }
@@ -706,10 +720,12 @@ async function act(room, pid, type, data) {
 
 async function finishQuest(room) {
   const g = room.game;
-  const fails = Object.values(g.questVotes).filter(v => !v).length;
-  const ok = fails < (needTwoFails(g.n, g.round) ? 2 : 1);
-  g.quests[g.round] = { success: ok, fails, team: g.team.slice(), sword: g.sword, flipped: g.swordFlipped };
-  const qev = { type: 'quest', round: g.round, success: ok, fails, size: g.team.length, flipped: g.swordFlipped };
+  const resolved = resolveQuest(Object.values(g.questVotes), g.n, g.round);
+  const rec = { success: resolved.success, fails: resolved.fails, team: g.team.slice(), sword: g.sword, flipped: g.swordFlipped };
+  if (resolved.magic) { rec.magic = resolved.magic; rec.baseSuccess = resolved.baseSuccess; rec.magicFlip = resolved.magicFlip; }
+  g.quests[g.round] = rec;
+  const qev = { type: 'quest', round: g.round, success: resolved.success, fails: resolved.fails, size: g.team.length, flipped: g.swordFlipped };
+  if (resolved.magic) { qev.magic = resolved.magic; qev.baseSuccess = resolved.baseSuccess; qev.magicFlip = resolved.magicFlip; }
   room.lastEvent = { seq: ++room.eventSeq, ...qev };
   g.questVotes = {}; g.votes = {}; g.team = []; g.sword = null; g.swordFlipped = null;
   await afterQuest(room, qev);
@@ -741,6 +757,7 @@ function viewFor(room, pid) {
     const isPlayer = !!seat;
     // Spectators never receive hidden role info; mid-game evil reveal is players only; full roles at game end (public replay)
     const revealEvil = g.phase === 'assassin' && isPlayer;
+    const actor = assassinActor(g.seats);
     v.game = {
       gid: g.gid, n: g.n, phase: g.phase, earlyAssassin: !!g.earlyAssassin, round: g.round, leaderId: g.seats[g.leader].id, rejects: g.rejects,
       teamSizes: TEAM_SIZES[g.n], twoFailRound: g.n >= 7 ? 3 : -1, settings: g.settings,
@@ -755,10 +772,10 @@ function viewFor(room, pid) {
         role: ended ? s.role : undefined,
         side: ended ? currentSide(s.role, g.lanceSwitched) : undefined,
         evil: (revealEvil && currentSide(s.role, g.lanceSwitched) === 'evil' && s.role !== 'oberon') ? true : undefined,
-        assassin: revealEvil && s.role === 'assassin' ? true : undefined,
+        assassin: revealEvil && actor && s.id === actor.id ? true : undefined,
       })),
       team: g.team, voted: Object.keys(g.votes), questDone: Object.keys(g.questVotes).length,
-      quests: g.quests.map(q => q ? { success: q.success, fails: q.fails, team: q.team, sword: q.sword } : null),
+      quests: g.quests.map(q => q ? { success: q.success, fails: q.fails, team: q.team, sword: q.sword, ...(q.magic ? { magic: q.magic, baseSuccess: q.baseSuccess, magicFlip: !!q.magicFlip } : {}) } : null),
       rounds: g.rounds, winner: g.winner, reason: g.reason, assassinTarget: g.assassinTarget,
       ladyId: g.lady >= 0 ? g.seats[g.lady].id : null, ladyUsed: g.ladyUsed, ladyStartId: g.ladyStartId || null,
       // Mid-game the public chain is only who passed 湖中仙女 to whom. The alignment
@@ -782,7 +799,9 @@ function viewFor(room, pid) {
         role: seat.role, side: currentSide(seat.role, g.lanceSwitched), roleName: ROLE_NAME[seat.role],
         knows: knowledge(g.seats, seat, g.lanceSwitched),
         voted: seat.id in g.votes, myVote: g.votes[seat.id], questSubmitted: seat.id in g.questVotes,
-        canFail: canPlayFail(seat.role, g.lanceSwitched),
+        canFail: isSorcerer(seat.role) ? false : canPlayFail(seat.role, g.lanceSwitched),
+        canMagic: isSorcerer(seat.role),
+        canAssassinate: !!(actor && actor.id === seat.id),
         hasVeto: !!(g.settings.veto && !g.vetoUsed.includes(seat.id) && (g.vetoInv ? g.vetoInv[seat.id] > 0 : true)),
         vetoCards: g.vetoInv ? g.vetoInv[seat.id] : vetoCache.get(pid),
         swordPrivate: room.lastEvent && room.lastEvent.swordPrivate && room.lastEvent.swordPrivate.holder === seat.id ? room.lastEvent.swordPrivate : undefined,

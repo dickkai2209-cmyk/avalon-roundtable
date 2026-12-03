@@ -17,6 +17,8 @@ const ROLE = {
   minion:   { n: '莫德雷德的爪牙', en: 'MINION OF MORDRED', side: 'evil', d: '你知道你的壞人同伴。互相掩護，讓 3 個任務失敗。' },
   lancelot_good: { n: '蘭斯洛特（正）', en: 'LANCELOT (LOYAL)', side: 'good', d: '你知道邪惡蘭斯洛特是誰。你即使是好人也可以出失敗卡。忠誠牌可能讓你們互換陣營。' },
   lancelot_evil: { n: '蘭斯洛特（邪）', en: 'LANCELOT (EVIL)', side: 'evil', d: '你知道正義蘭斯洛特是誰。忠誠牌可能讓你們互換陣營。' },
+  sorcerer_good: { n: '術士', en: 'SORCERER', side: 'good', d: '你沒有額外資訊。任務只可以出成功或魔法，不能出失敗。' },
+  sorcerer_evil: { n: '術士', en: 'SORCERER', side: 'evil', d: '你認得到其他壞人，但睇唔到奧伯倫。任務只可以出成功或魔法，不能出失敗。' },
 };
 // [key, name, unlock type, need]
 const CARDBACKS = [['cardback', '經典', 'free', 0], ['cardback_xmas', '聖誕', 'free', 0], ['cardback_sakura', '櫻花', 'games', 2], ['cardback_halloween', '萬聖節', 'games', 3], ['cardback_lny', '農曆新年', 'games', 6],
@@ -148,7 +150,7 @@ const TEAM_SIZES = { 5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4],
 const LOGO = `<img class="logo merlin" src="/img/logo-merlin.webp" alt="" width="88" height="88" decoding="async">`;
 const AMIGOS = `<img class="amigos-mark" src="/img/amigos.webp" alt="Amigos' Party" width="22" height="18" decoding="async">`;
 const ROLE_ART = {};
-const RN = { merlin:'梅林', percival:'派西維爾', servant:'忠臣', lancelot_good:'蘭斯洛特（正）', assassin:'刺客', morgana:'莫甘娜', mordred:'莫德雷德', oberon:'奧伯倫', minion:'爪牙', lancelot_evil:'蘭斯洛特（邪）' };
+const RN = { merlin:'梅林', percival:'派西維爾', servant:'忠臣', lancelot_good:'蘭斯洛特（正）', sorcerer_good:'術士', assassin:'刺客', morgana:'莫甘娜', mordred:'莫德雷德', oberon:'奧伯倫', minion:'爪牙', lancelot_evil:'蘭斯洛特（邪）', sorcerer_evil:'術士' };
 
 // ================= identity =================
 const LS = window.localStorage;
@@ -560,7 +562,7 @@ function confirmStillValid(c) {
   const target = g.seats.find(s => s && s.id === c.id);
   if (!target || target.id === S.meId) return false;
   if (c.kind === 'lady') return g.phase === 'lady' && g.ladyId === S.meId && !(g.ladyUsed || []).includes(target.id);
-  return g.phase === 'assassin' && me.role === 'assassin' && !target.evil;
+  return g.phase === 'assassin' && !!me.canAssassinate && !target.evil;
 }
 function openActConfirm(kind) {
   const g = S && S.game;
@@ -1497,7 +1499,9 @@ function presetCard(pr) {
   const gc = g.filter(x=>x==='忠臣').length, ec = e.filter(x=>x==='爪牙').length;
   const gl = g.filter(x=>x!=='忠臣'); if (gc) gl.push(`忠臣×${gc}`);
   const el = e.filter(x=>x!=='爪牙'); if (ec) el.push(`爪牙×${ec}`);
-  return `<div class="preset"><div class="blue"><b>藍方 ${pr.good.length}</b>${gl.map(v => `<span class="pill">${v}</span>`).join('')}</div><div class="red"><b>紅方 ${pr.evil.length}</b>${el.map(v => `<span class="pill">${v}</span>`).join('')}</div></div>`;
+  const knife = pr.morganaAssassin ? '<div class="tiny">莫甘娜負責刺殺</div>' : '';
+  const blocked = pr.sorcererFit && pr.sorcererFit !== 'ok' ? '<div class="preset-warn">呢個組合裝唔下術士一對，開局會被拒絕，唔會悄悄拿掉術士。</div>' : '';
+  return `<div class="preset"><div class="blue"><b>藍方 ${pr.good.length}</b>${gl.map(v => `<span class="pill">${v}</span>`).join('')}</div><div class="red"><b>紅方 ${pr.evil.length}</b>${el.map(v => `<span class="pill">${v}</span>`).join('')}${knife}</div></div>${blocked}`;
 }
 function skinArt(role, skin = 'classic') {
   if (role === 'servant' && skin === 'classic_male') return 'servant_male';
@@ -1580,7 +1584,8 @@ function roundTable(seats, o = {}) {
 function trackHtml(g) {
   return `<div class="track">${g.teamSizes.map((sz, i) => {
     const q = g.quests[i]; const cur = i === g.round && !['end', 'assassin'].includes(g.phase) && !q;
-    return `<div class="q ${q ? (q.success ? 'ok' : 'bad') : (cur ? 'cur' : '')}">${q ? (q.success ? '✓' : '✕') : sz}${i === g.twoFailRound ? '<span class="two">2敗</span>' : ''}<small>${q ? `${q.fails} 張失敗` : `第${i + 1}輪`}</small></div>`;
+    const detail = q ? (q.magic ? `${q.fails}敗·魔${q.magic}${q.magicFlip ? '翻' : ''}` : `${q.fails} 張失敗`) : `第${i + 1}輪`;
+    return `<div class="q ${q ? (q.success ? 'ok' : 'bad') : (cur ? 'cur' : '')}">${q ? (q.success ? '✓' : '✕') : sz}${i === g.twoFailRound ? '<span class="two">2敗</span>' : ''}<small>${detail}</small></div>`;
   }).join('')}</div>
   <div class="rej">否決 ${[1, 2, 3, 4, 5].map(i => `<i class="${i <= g.rejects ? 'on' : ''}">${i}</i>`).join('')}<span>5 次即壞人勝</span></div>`;
 }
@@ -1607,7 +1612,9 @@ function teamHistoryHtml(g) {
     const two = ri === g.twoFailRound;
     const known = props.find(p => p.approved) || props[0];
     const size = sizes[ri] || (known && known.team ? known.team.length : '');
-    const head = q ? (q.success ? '<em class="ok">成功</em>' : `<em class="bad">失敗 · ${q.fails || 0}張失敗</em>`) : '';
+    const head = !q ? '' : q.magic
+      ? (q.success ? `<em class="ok">成功 · 魔法${q.magic}${q.magicFlip ? '，已對調' : ''}</em>` : `<em class="bad">失敗 · ${q.fails || 0}張失敗 · 魔法${q.magic}${q.magicFlip ? '，已對調' : ''}</em>`)
+      : (q.success ? '<em class="ok">成功</em>' : `<em class="bad">失敗 · ${q.fails || 0}張失敗</em>`);
     const rows = props.map((p, k) => {
       const cells = seats.map((s, i) => {
         const num = s.seat || (i + 1);
@@ -1703,7 +1710,7 @@ function handleEvent(st) {
   else if (ev.type === 'quest') {
     queueModal(() => showQuest(ev));
     const sp = st.game && st.game.me && st.game.me.swordPrivate;
-    if (sp) queueModal(() => openModal(`<h2>王者之劍（僅你可見）</h2><p class="center">${esc(P(sp.target).name)} 原本出的是 <b>${sp.original?'成功':'失敗'}</b>，已被你翻轉。</p><button class="btn" id="ok">知道了</button>`, el => $('#ok',el).onclick=closeModal));
+    if (sp) queueModal(() => openModal(`<h2>王者之劍（僅你可見）</h2><p class="center">${esc(P(sp.target).name)} 原本出的是 <b>${sp.original === 'magic' ? '魔法' : sp.original ? '成功' : '失敗'}</b>${sp.original === 'magic' ? '，已被你翻成失敗，不再計入魔法。' : '，已被你翻轉。'}</p><button class="btn" id="ok">知道了</button>`, el => $('#ok',el).onclick=closeModal));
     if (ev.lance) queueModal(() => showLance(ev.lance));
   }
   else if (ev.type === 'lady') queueModal(() => showLady(ev));
@@ -1731,6 +1738,8 @@ const ROLE_INFO = {
   oberon: '梅林可以看到你是壞人；你同隊友互相唔知。',
   minion: '你知道壞人隊友（奧伯倫除外）。梅林看得到你。',
   lancelot_evil: '你知道另一位蘭斯洛特是誰。忠誠牌可能讓你們互換陣營。',
+  sorcerer_good: '你沒有額外資訊，同忠臣一樣。任務只可以出成功或魔法，不能出失敗。魔法張數是單數時，會把該輪結果對調。',
+  sorcerer_evil: '你知道其他壞人（奧伯倫除外）。梅林看不到你。任務只可以出成功或魔法，不能出失敗。魔法張數是單數時，會把該輪結果對調。',
 };
 function showRole(first) {
   const g = S && S.game; const me = g && g.me; if (!me) return;
@@ -1748,12 +1757,12 @@ function showRole(first) {
       <div class="face front"><div class="rcard ${side} ${shinyOn() ? 'holo' : ''}"><div class="strip"></div><div class="rart" style="background-image:url(${img(art)})"></div>
         <div class="rname">${r.n || me.roleName}</div><span class="teampill ${side}">${side === 'good' ? '藍方' : '紅方'}</span></div></div></div></div></div>
     <div id="kn" class="hidden">
-      <div class="rinfo">${ROLE_INFO[me.role] || r.d || ''}${g.lanceSwitched !== undefined && me.side !== r.side ? '<br><b>注意：蘭斯洛特已互換陣營</b>' : ''}</div>
+      <div class="rinfo">${ROLE_INFO[me.role] || r.d || ''}${g.lanceSwitched !== undefined && me.side !== r.side ? '<br><b>注意：蘭斯洛特已互換陣營</b>' : ''}${me.canAssassinate && me.role === 'morgana' ? '<br><b>這一局由你負責刺殺梅林。</b>' : ''}</div>
       ${mates ? `<div class="matepanel"><div class="mp-h">${side === 'evil' ? '可看到的隊友' : '可看到的人物'}</div>${mates}</div>` : ''}
       ${ladyMine ? `<div class="matepanel"><div class="mp-h">🌊 湖中仙女查驗結果</div>${ladyMine}</div>` : ''}
     </div>
     <div class="cover" id="cov">翻開前請確認旁邊沒有人偷看</div>
-    ${!first && me.role === 'assassin' && !['end', 'assassin'].includes(g.phase) ? '<button class="btn evil big" id="early">🗡️ 提前刺殺</button>' : ''}
+    ${!first && me.canAssassinate && !['end', 'assassin'].includes(g.phase) ? '<button class="btn evil big" id="early">🗡️ 提前刺殺</button>' : ''}
     <button class="btn big" id="ok">我記住了</button></div>`, (el) => {
     const eb = $('#early', el); if (eb) eb.onclick = () => { if (!confirm('確定提前刺殺？\n紅方會即時亮明身份（奧伯倫除外），你要喺圓桌上揀一位玩家刺殺：刺中梅林紅方即勝，刺錯藍方即勝。')) return; closeModal(); act('earlyassassin'); };
     const f = $('#flip', el); const rv = $('.reveal', el);
@@ -1805,6 +1814,36 @@ function qBurst(host, ok) { // gold sparkles (success) / red embers (fail); tran
   const b = document.createElement('div'); b.className = 'qburst ' + (ok ? 'ok' : 'ng'); b.innerHTML = h; host.appendChild(b); setTimeout(() => b.remove(), 1400);
 }
 function showQuest(ev) {
+  const magic = ev.magic || 0;
+  if (magic) {
+    const fails = ev.fails || 0;
+    const successN = Math.max(0, (ev.size || 0) - fails - magic);
+    const cards = [];
+    for (let i = 0; i < successN; i++) cards.push('ok');
+    for (let i = 0; i < fails; i++) cards.push('ng');
+    for (let i = 0; i < magic; i++) cards.push('mg');
+    for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+    const baseOk = ev.baseSuccess !== undefined ? !!ev.baseSuccess : !ev.magicFlip;
+    const face = (c) => c === 'mg'
+      ? `<div class="f fr mg"><img src="/img/q_magic.svg?v=1" alt="魔法"></div>`
+      : `<div class="f fr ${c}"><img src="/img/${c === 'ok' ? 'q_success' : 'q_fail'}_t.webp?v=2" alt="${c === 'ok' ? '成功' : '失敗'}"></div>`;
+    const odd = magic % 2 === 1;
+    openModal(`<div class="qreveal"><div class="qr-h">第 ${ev.round + 1} 個任務 · 結果揭曉</div><div class="qr-sub">牌已打亂，睇唔到係邊個出</div>
+      <div class="qr-cards">${cards.map(c => `<div class="qc"><div class="qci"><div class="f b"><span>?</span></div>${face(c)}</div></div>`).join('')}</div>
+      <div class="qr-res ${ev.success ? 'ok' : 'ng'}" id="tl"><div class="t">${ev.success ? '任務成功' : '任務失敗'}</div><div class="s">${successN} 張成功、${fails} 張失敗、${magic} 張魔法</div><div class="s">照任務計法原本${baseOk ? '成功' : '失敗'}。魔法 ${magic} 張係${odd ? '單數，結果對調' : '雙數，結果不變'}。</div></div>
+      <button class="btn big" id="ok">繼續</button></div>`, async (el) => {
+      $('#ok', el).onclick = closeModal;
+      const cs = $$('.qc', el); await sleep(700);
+      for (let i = 0; i < cs.length; i++) {
+        const last = i === cs.length - 1;
+        if (last && cs.length > 1) { cs[i].classList.add('tense'); await sleep(1100); cs[i].classList.remove('tense'); }
+        cs[i].classList.add('on'); qBurst(cs[i], cards[i] === 'ok'); if (window.AvalonAudio) AvalonAudio.cue('tick'); if (navigator.vibrate && cards[i] === 'ng') navigator.vibrate(60);
+        await sleep(last ? 500 : 800);
+      }
+      const t = $('#tl', el); t && t.classList.add('on');
+    });
+    return;
+  }
   const cards = Array(ev.size).fill(true); for (let i = 0; i < ev.fails; i++) cards[i] = false;
   for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
   const sub = ev.fails === 0 ? '全部係成功牌' : `${ev.fails} 張失敗牌${ev.success ? '（本輪需要 2 張失敗先算失敗）' : ''}`;
@@ -1846,13 +1885,17 @@ function winTitle(winner) {
   if (winner === 'evil') return '紅方勝利';
   return '提前結束';
 }
+function knifeName(seats) {
+  return (seats || []).some(s => s && s.role === 'assassin') ? '刺客' : '莫甘娜';
+}
 function outcomeText(r) {
   const seats = r.players || r.seats || [];
   if (r.winner === 'none') return '不計勝負、不計分';
   const merlin = seats.find(s => s && s.role === 'merlin');
   const at = r.assassinTarget && seats.find(s => s && s.id === r.assassinTarget);
-  if (at && at.role === 'merlin') return `刺客刺中梅林（${at.seat || ''}號 ${at.name || ''}）`;
-  if (at && merlin) return `刺客刺中的是 ${at.seat || ''}號${(ROLE[at.role] || {}).n || ''}，梅林（${merlin.seat || ''}號）安然無恙`;
+  const knife = knifeName(seats);
+  if (at && at.role === 'merlin') return `${knife}刺中梅林（${at.seat || ''}號 ${at.name || ''}）`;
+  if (at && merlin) return `${knife}刺中的是 ${at.seat || ''}號${(ROLE[at.role] || {}).n || ''}，梅林（${merlin.seat || ''}號）安然無恙`;
   return factionText(r.reason || '');
 }
 function endMeta(r) {
@@ -2267,13 +2310,19 @@ function expStatus(s) {
   return [['蘭斯洛特', s.lancelot], ['湖中仙女', s.lady], ['王者之劍', s.excalibur], ['回避卡', s.veto], ['麥克風模式', s && s.mic]]
     .map(([n, on]) => `<span class="xp ${on ? 'on' : ''}">${n}<i>${on ? '已開啟' : '未開啟'}</i></span>`).join('');
 }
+function boardKey(s) { return s && s.board === 'sorcerer' ? 'sorcerer' : 'standard'; }
+function boardLabel(s) { return boardKey(s) === 'sorcerer' ? '術士' : '標準版'; }
 function cfgSheetHtml() {
   if (!S) return '';
   const n = S.capacity, s = S.settings, host = S.isHost; const dis = host ? '' : 'disabled';
   const tg = (k, title, desc, icon) => `<div class="toggle">${icon || ''}<div class="grow"><b>${title}</b><div class="muted small">${desc}</div></div><button class="sw ${s[k] ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis}></button></div>`;
+  const board = boardKey(s);
   return `<h2>${n} 人局設定</h2>${host ? '' : '<div class="center small muted">由房主設定，所有人即時同步</div>'}
     <div class="small muted" style="margin-top:6px">玩家人數</div>
     <div class="nums">${[5,6,7,8,9,10,11,12].map(k => `<button data-a="cap" data-n="${k}" class="${k === n ? 'sel' : ''}" ${dis}>${k}</button>`).join('')}</div>
+    <div class="small muted" style="margin-top:8px">板子</div>
+    <div class="seg" role="radiogroup" aria-label="板子">${[['standard','標準版'],['sorcerer','術士']].map(([k, nm]) => `<button type="button" data-a="board" data-b="${k}" class="${board === k ? 'sel' : ''}" aria-pressed="${board === k ? 'true' : 'false'}" ${dis}>${nm}</button>`).join('')}</div>
+    <p class="tiny muted">標準版沿用而家嘅角色表。術士板由 5 人起，一對術士換走一位忠臣同一位爪牙。湖中仙女、王者之劍、蘭斯洛特仍然可以一齊開。</p>
     ${presetCard(S.preset)}
     <div class="tiny muted" style="margin-top:6px">任務人數：${(S.teamSizes || []).join(' / ')}${n >= 7 ? '（第 4 輪需 2 張失敗）' : ''}　減少人數時，多出座位上的玩家會自動離座</div>
     ${tg('lady', '湖中仙女', '第 2–4 個任務後查驗一人陣營（8 人以上預設開啟）', `<img src="${thumb('lady')}" alt="">`)}
@@ -2300,12 +2349,12 @@ function lobbyHtml() {
       center: `<div class="seatcount"><b>${x}<small>/${n}</small></b><span>已就座</span></div>` })}
     </div>
   <div class="card cfgcard" data-a="cfg">
-    <div class="row between"><h3 style="margin:0">${n} 人局</h3><span class="small gold">${host ? '調整 ›' : '查看 ›'}</span></div>
+    <div class="row between"><h3 style="margin:0">${n} 人局 · ${boardLabel(s)}</h3><span class="small gold">${host ? '調整 ›' : '查看 ›'}</span></div>
     ${presetCard(S.preset)}
     <div class="xps">${expStatus(s)}</div>
   </div>
   <div class="bottombar">${avoidBtn()}
-    ${host ? `<button class="btn" data-a="start" ${x === n ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
+    ${host ? `<button class="btn" data-a="start" ${x === n && !(s.board === 'sorcerer' && S.preset && S.preset.sorcererFit && S.preset.sorcererFit !== 'ok') ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
   </div>`;
 }
@@ -2316,8 +2365,13 @@ function voteAskHtml(g) {
     <p class="actpop-note">全員投完後同時公開</p>
     <div class="btns"><button class="btn good" data-a="vote" data-v="1">✓ 贊成</button><button class="btn evil" data-a="vote" data-v="0">✕ 反對</button></div>`;
 }
-function questPickHtml(canFail) {
+function questPickHtml(canFail, magicRole) {
   const ok = `<button type="button" class="qcard ok" data-a="quest" data-v="1" aria-label="任務成功"><img src="/img/q_success.webp?v=2" alt="任務成功" width="240" height="320" decoding="async"></button>`;
+  if (magicRole) {
+    const spell = `<button type="button" class="qcard magic" data-a="quest" data-v="magic" aria-label="魔法"><img src="/img/q_magic.svg?v=1" alt="魔法" width="240" height="320" decoding="async"></button>`;
+    const who = magicRole === 'sorcerer_evil' ? '壞人陣營術士' : '好人陣營術士';
+    return `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick">${ok}${spell}</div><div class="small muted center qpick-note">${who}只可以出「成功」或「魔法」</div>`;
+  }
   const fail = canFail
     ? `<button type="button" class="qcard ng" data-a="quest" data-v="0" aria-label="任務失敗"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button>`
     : `<button type="button" class="qcard ng locked" data-a="quest" data-v="0" aria-disabled="true" aria-label="任務失敗，不可選擇"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"><span class="qlock" aria-hidden="true"><b>不可按</b></span></button>`;
@@ -2329,7 +2383,7 @@ function questAskHtml(g, me) {
   return `<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 任務</div>
     <h2 id="actpop-title">秘密選擇你的任務卡</h2>
     ${two}
-    ${questPickHtml(!!me.canFail)}`;
+    ${questPickHtml(!!me.canFail, me.canMagic ? me.role : '')}`;
 }
 function ladyResumeHtml(p) {
   return `<div class="lady-resume" role="region" aria-label="湖中仙女查驗">
@@ -2384,7 +2438,7 @@ function gameHtml() {
       : `<div class="phase">🌊 湖中仙女</div><div class="small muted">${chip(g.ladyId)} 正在選擇查驗對象</div>`;
     if (picked) actionPop = ladyResumeHtml(picked);
   } else if (g.phase === 'assassin') {
-    const amA = me && me.role === 'assassin'; const as = g.seats.find(s => s.assassin);
+    const amA = me && me.canAssassinate; const as = g.seats.find(s => s.assassin);
     center = g.earlyAssassin ? `<b>刺殺階段</b>紅方已亮明身份` : `<b>刺殺時刻</b>好人已完成 3 個任務`;
     panel = (g.earlyAssassin ? `<div class="phase evilbar">🗡️ 刺殺階段 — 紅方已亮明身份，刺客選擇目標中</div><div class="small muted">刺客 ${as ? chip(as.id) : ''} 發動提前刺殺：刺中梅林紅方即勝，刺錯藍方即勝（奧伯倫仍然隱藏）</div>` : `<div class="phase">🗡️ 刺客的最後一擊</div><div class="small muted">壞人可以公開討論，由刺客 ${as ? chip(as.id) : ''} 指認梅林</div>`) +
       (amA ? `<div class="small muted" style="margin-top:6px">點選目標：${selCount ? esc(P([...selected][0]).name) : '未選'}</div><button class="btn evil" data-a="assassinate" ${selCount === 1 ? '' : 'disabled'}>確認刺殺</button>` : '');
@@ -2395,7 +2449,7 @@ function gameHtml() {
     panel = '';
   }
   const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (S.floor && S.floor.status === 'select'));
-  const selectable = (s) => teamOpen || (g.phase === 'assassin' && me && me.role === 'assassin' && s.id !== meId && !s.evil) || (g.phase === 'lady' && isLady && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
+  const selectable = (s) => teamOpen || (g.phase === 'assassin' && me && me.canAssassinate && s.id !== meId && !s.evil) || (g.phase === 'lady' && isLady && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
   const ended = g.phase === 'end';
   const liveMark = (s) => {
     if (ended) return '';
@@ -2647,7 +2701,7 @@ function openSkinPreview(role, skinId) {
 
 // ================= rules =================
 let rulesTab = 'overview', wkRole = 'merlin', wkReveal = false, demoStep = 0;
-const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展']];
+const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展'], ['sorcerer', '術士']];
 const DEMO_SEATS = [['亞瑟', '🦁', '#ffe08a'], ['桂妮薇', '🦢', '#f7c1c8'], ['高文', '🐻', '#bfe3c9'], ['凱', '🦊', '#ffcfa6'], ['貝德維爾', '🦉', '#bcd6ff'], ['崔斯坦', '🐺', '#d9c6ff'], ['加拉哈德', '🐰', '#c8eef0'], ['伊索德', '🐱', '#f3d9a4']]
   .map(([name, avatar, bg], i) => ({ id: 'd' + i, name, avatar, bg }));
 const WK_ROLES = ['merlin', 'percival', 'servant', 'servant', 'assassin', 'morgana', 'mordred', 'oberon'];
@@ -2662,7 +2716,7 @@ function rulesSection(tab) {
     case 'overview': return P_(`<h4>🏰 遊戲目標</h4><p>圓桌旁坐著<b>亞瑟的忠臣（好人）</b>與<b>莫德雷德的爪牙（壞人）</b>。好人要完成 3 個任務；壞人要令 3 個任務失敗，或在最後刺殺梅林。</p>
       <h4>👥 人數配置</h4><table><tr><th>人數</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th></tr><tr><td>好人</td><td>3</td><td>4</td><td>4</td><td>5</td><td>6</td><td>6</td><td>7</td><td>7</td></tr><tr><td>壞人</td><td>2</td><td>2</td><td>3</td><td>3</td><td>3</td><td>4</td><td>4</td><td>5</td></tr></table>
       <h4>📱 使用方法</h4><p>一人建立房間，其他人掃二維碼或輸入 4 位房間號入座。每人手機只顯示自己的身份。重新整理或斷線會自動回到原座位（同一部手機同一瀏覽器）。</p>`);
-    case 'sides': return `<div class="rolegrid">${ROLE_ORDER.map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>`;
+    case 'sides': return `<div class="rolegrid">${ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']).map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>`;
     case 'knows': {
       const viewer = WK_ROLES.indexOf(wkRole); const vr = wkRole;
       const seenAs = (v, r) => { if (v === 'merlin' && ROLE[r].side === 'evil' && r !== 'mordred') return ['壞人', 'e']; if (v === 'percival' && (r === 'merlin' || r === 'morgana')) return ['梅林?', 'p']; if (ROLE[v].side === 'evil' && v !== 'oberon' && ROLE[r].side === 'evil' && r !== 'oberon' && r !== v) return ['隊友', 'e']; return null; };
@@ -2702,6 +2756,17 @@ function rulesSection(tab) {
       <h4>⚔️ 王者之劍 Excalibur <span class="badge grey">已實作</span></h4><p>隊長組隊時把王者之劍交給一位隊員（不可給自己）。任務卡交出後，持劍者可以選擇翻轉另一位隊員的任務卡（成功↔失敗），並私下看到原本的卡。為任務結果增加變數。</p>
       <h4>🗡️ 蘭斯洛特 Lancelot <span class="badge grey">已實作</span></h4><p>好人與壞人各有一位蘭斯洛特，開局時互相認識。第 2–4 個任務後公開抽一張忠誠牌（五張牌中有兩張「互換」），可能讓兩人陣營對調。正義蘭斯洛特即使是好人也可以出失敗卡。湖中仙女看到的是當下陣營。11 人以上預設開啟。</p>
       <p class="small">本版本已實作王者之劍、蘭斯洛特與 11–12 人局，可在開局前於房間設定開啟。</p>`);
+    case 'sorcerer': return P_(`<h4>🔮 術士板 <span class="badge ok">本 App 已支援</span></h4>
+      <p>開房時可以揀「標準版」或「術士」。標準版嘅角色表同任務計法維持不變。術士板由 5 人局起，每次都係一對加入：一位好人陣營嘅術士，一位壞人陣營嘅術士。</p>
+      <p>好人術士換走一位忠臣。壞人術士換走一位爪牙。如果嗰個人數原本冇爪牙，壞人術士就改為換走刺客，刺殺由莫甘娜負責。湖中仙女、王者之劍同蘭斯洛特仍然可以一齊開。進階角色如果裝唔下一對術士，開局會被拒絕並講明原因，唔會悄悄拿掉術士。</p>
+      <h4>術士可以做咩</h4>
+      <p><b>好人術士</b>冇額外資訊，要靠發言同投票。任務只可以交「成功」或「魔法」，交唔到「失敗」。</p>
+      <p><b>壞人術士</b>認得到其他壞人，但睇唔到奧伯倫。任務同樣只可以交「成功」或「魔法」；想搞局就交魔法，交唔到「失敗」。</p>
+      <h4>魔法牌</h4>
+      <p>隊員交完卡之後，先照平常計任務結果：數失敗張數，再睇呢一輪係咪要兩張失敗先算輸（7 人或以上嘅第 4 輪）。計完先睇魔法牌。張數係單數，結果對調；雙數（包括一張都冇）就維持原樣。</p>
+      <p>計數例子：4 張成功、1 張失敗、1 張魔法。如果呢輪要兩張失敗先算輸，失敗未夠數，原本係成功；魔法係單數，結果翻成失敗。</p>
+      <p>公開時只會見到成功、失敗、魔法各有幾多張，唔會公開係邊個交咗魔法或者失敗。</p>
+      <p class="small">王者之劍仍然可以翻另一位隊員嘅卡。如果翻到魔法牌，嗰張會變成失敗，並唔再計入魔法張數。只有持劍者知道原本係魔法。</p>`);
   }
   return '';
 }
@@ -3177,7 +3242,8 @@ async function makePoster(r, personal = true) {
   x.textAlign = 'left'; x.fillStyle = accent; x.font = 'bold 54px sans-serif'; x.fillText(early ? '提前結束' : good ? '藍方勝利' : '紅方勝利', pad + 176, 150);
   x.font = '20px sans-serif'; x.fillStyle = C.sub;
   const merlin = ps.find(p => p.role === 'merlin'); const at = r.assassinTarget && ps.find(p => p.id === r.assassinTarget);
-  const sub = early ? '房主提前結束本局 · 不計勝負' : at ? (at.role === 'merlin' ? `刺客刺中梅林（${at.seat}號 ${at.name}）` : `刺客刺中的是 ${at.seat}號${roleN(at.role)}，梅林（${merlin ? merlin.seat : '?'}號）安然無恙`) : factionText(r.reason);
+  const knife = knifeName(ps);
+  const sub = early ? '房主提前結束本局 · 不計勝負' : at ? (at.role === 'merlin' ? `${knife}刺中梅林（${at.seat}號 ${at.name}）` : `${knife}刺中的是 ${at.seat}號${roleN(at.role)}，梅林（${merlin ? merlin.seat : '?'}號）安然無恙`) : factionText(r.reason);
   const wrap = (txt, X, Y, maxW, lh) => { let line = ''; for (const ch of Array.from(String(txt || ''))) { if (x.measureText(line + ch).width > maxW) { x.fillText(line, X, Y); line = ch; Y += lh; } else line += ch; } x.fillText(line, X, Y); return Y; };
   wrap(sub, pad + 176, 190, W - pad * 2 - 200, 26);
   x.font = '18px sans-serif'; x.fillStyle = C.mute; x.fillText(`${n} 人局 · ${fmtTime(r.endedAt || Date.now())}${r.room ? ' · 房間 ' + r.room : ''}`, pad + 176, 262);
@@ -3929,6 +3995,7 @@ document.addEventListener('click', async (e) => {
     case 'login': return authDialog('login');
     case 'logout': return doLogout();
     case 'cap': return act('capacity', { n: Number(el.dataset.n) });
+    case 'board': return act('settings', { board: el.dataset.b === 'sorcerer' ? 'sorcerer' : 'standard' });
     case 'sit': {
       const seat = Number(el.dataset.seat); const gen = ++sitGen; sitPend = seat;
       el.classList.add('pend');
@@ -4019,13 +4086,18 @@ document.addEventListener('click', async (e) => {
     case 'vote': hideVoteRemind(); return act('vote', { approve: el.dataset.v === '1' });
     case 'quest': {
       hideVoteRemind();
+      const meNow = S.game && S.game.me;
+      if (el.dataset.v === 'magic') {
+        if (!meNow || !meNow.canMagic) { toast('只有術士可以出魔法牌', 'bad'); return; }
+        return act('quest', { card: 'magic' });
+      }
       const success = el.dataset.v === '1';
-      const canFail = !!(S.game && S.game.me && S.game.me.canFail);
+      const canFail = !!(meNow && meNow.canFail);
       if (!success && (el.getAttribute('aria-disabled') === 'true' || !canFail)) {
         toast('你只能出「成功」', 'bad');
         return;
       }
-      return act('quest', { success });
+      return act('quest', { success, card: success ? 'success' : 'fail' });
     }
     case 'votego': return focusVoteControls();
     case 'voteremind-x': return hideVoteRemind();

@@ -24,15 +24,18 @@ assert(canPlayFail('lancelot_good', true) === true, 'good Lancelot switched onto
 
 const appSrc = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const serverSrc = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+const rulesSrc = fs.readFileSync(path.join(root, 'rules.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pick = appSrc.slice(appSrc.indexOf('function questPickHtml'), appSrc.indexOf('function gameHtml'));
 const questCase = serverSrc.slice(serverSrc.indexOf("case 'quest':"), serverSrc.indexOf("case 'swordflip':"));
+const norm = rulesSrc.slice(rulesSrc.indexOf('function normalizeQuestPlay'), rulesSrc.indexOf('function resolveQuest'));
 assert(html.includes('style.css?v=88') && html.includes('app.js?v=87'), 'style cache is 88 and app cache is 87');
 assert(pick.includes('q_success.webp') && pick.includes('q_fail.webp'), 'the picker renders both mission cards');
 assert(pick.includes('locked') && pick.includes('不可按') && pick.includes('aria-disabled="true"'), 'a player who cannot fail still sees Failure, marked not selectable');
 assert(!/\sdisabled[\s=>]/.test(pick), 'Failure is not dropped behind a native disabled control');
 assert(appSrc.includes("toast('你只能出「成功」', 'bad')"), 'tapping Failure shows an in-app message');
-assert(questCase.includes("return '你只能出「成功」'") && !/success\s*=\s*true/.test(questCase), 'the server rejects a Failure it cannot accept');
+assert(norm.includes("error: '你只能出「成功」'") && !/success\s*=\s*true/.test(norm), 'a Failure the player cannot play is rejected, not rewritten to Success');
+assert(questCase.includes('normalizeQuestPlay') && questCase.includes('if (play.error) return play.error') && !/success\s*=\s*true/.test(questCase), 'the server returns that rejection and does not count the card');
 
 function get(url) {
   return new Promise((resolve, reject) => http.get(url, res => { let d = ''; res.on('data', c => d += c); res.on('end', () => resolve(d)); }).on('error', reject));

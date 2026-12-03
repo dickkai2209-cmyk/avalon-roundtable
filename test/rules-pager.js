@@ -202,7 +202,7 @@ class CDP {
       const sum = Number(info.rows[1][i]) + Number(info.rows[2][i]);
       assert(sum === Number(info.rows[0][i]), '375 ' + info.rows[0][i] + ' players add up (' + sum + ')');
     }
-    assert(info.pages === 8, 'eight rule pages');
+    assert(info.pages === 9, 'nine rule pages');
     assert(info.pageH.every(h => Math.abs(h - info.ph) <= 2), 'each page is one pager viewport ' + info.pageH.join(',') + ' vs ' + info.ph);
     assert(info.table.l >= info.shell.l - 1 && info.table.r <= info.shell.r + 1, '375 table stays inside the rules shell');
     assert(info.table.r - info.table.l > 200 && info.rows[0].includes('12'), '375 table shows the 12 column');

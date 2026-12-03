@@ -2002,7 +2002,7 @@ function render() {
       const lab = watch.querySelector('.watch-label');
       if (lab && lab.dataset.n !== String(n)) {
         lab.dataset.n = String(n);
-        lab.innerHTML = `觀看 <b>${n}</b> 人`;
+        lab.textContent = String(n);
       }
       watch.dataset.n = String(n);
       watch.setAttribute('aria-label', `觀看人數 ${n} 人`);

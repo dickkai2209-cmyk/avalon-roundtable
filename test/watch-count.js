@@ -117,7 +117,11 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
   async function shot(name) {
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(OUT, name), Buffer.from(data, 'base64'));
-    console.log('shot', name);
+    const box = await evalj(`(() => { const h = document.querySelector('.topbar').getBoundingClientRect(); return { w: innerWidth, h: Math.ceil(h.bottom) }; })()`);
+    const clip = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: box.w, height: box.h, scale: 2 } });
+    const crop = name.replace(/\.png$/, '-header.png');
+    fs.writeFileSync(path.join(OUT, crop), Buffer.from(clip.data, 'base64'));
+    console.log('shot', name, crop);
   }
   async function asUser(person) {
     const profile = JSON.stringify({ name: person.name, avatar: person.avatar, bg: person.bg || '#ffffff', fx: 'none', pendant: person.pendant || 'none' });
@@ -169,6 +173,8 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
       });
       const animals = [...document.querySelectorAll('.rt .av img')].map(i => (i.getAttribute('src') || '').replace(/\\?.*$/, ''));
       const cs = watch ? getComputedStyle(watch) : null;
+      const pill = watch ? watch.querySelector('.watch-pill') : null;
+      const pcs = pill ? getComputedStyle(pill) : null;
       return {
         text: watch ? watch.textContent.replace(/\\s+/g, ' ').trim() : '',
         n: watch ? watch.dataset.n : '',
@@ -177,19 +183,15 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
         display: cs ? cs.display : '',
         bg: cs ? cs.backgroundImage : '',
         bgColor: cs ? cs.backgroundColor : '',
+        pillBg: pcs ? pcs.backgroundColor : '',
+        pillColor: pcs ? pcs.color : '',
+        pillRadius: pcs ? pcs.borderRadius : '',
+        headerText: (document.querySelector('.topbar').innerText || '').replace(/\\s+/g, ' ').trim(),
         watchClip: watch ? watch.scrollWidth - watch.clientWidth : 99,
         codeClip: (() => { const el = document.querySelector('.top-code'); return el ? el.scrollWidth - el.clientWidth : 99; })(),
         releaseClip: (() => { const el = document.querySelector('[data-a="releaselist"]'); return el ? el.scrollWidth - el.clientWidth : 0; })(),
         releaseText: ((document.querySelector('[data-a="releaselist"]') || {}).textContent || '').trim(),
-        group: (() => {
-          if (!watch) return null;
-          const eye = watch.querySelector('.watch-eye');
-          const lab = watch.querySelector('.watch-label');
-          if (!eye || !lab) return null;
-          const a = eye.getBoundingClientRect();
-          const b = lab.getBoundingClientRect();
-          return { l: Math.min(a.left, b.left), r: Math.max(a.right, b.right), t: Math.min(a.top, b.top), b: Math.max(a.bottom, b.bottom) };
-        })(),
+        group: box(pill),
         iw: innerWidth, ih: innerHeight, safe,
         header: box(header), watch: box(watch), main: box(main),
         overflow: document.documentElement.scrollWidth > innerWidth + 1,
@@ -223,10 +225,14 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
   function assertClear(tag, view, opts) {
     assert(view.iw === opts.w, tag + ' width ' + view.iw);
     assert(!view.hidden && view.display === 'flex', tag + ' count is showing');
-    assert(view.text === '觀看 ' + opts.n + ' 人', tag + ' reads 觀看 ' + opts.n + ' 人 (' + view.text + ')');
+    assert(view.text === String(opts.n), tag + ' shows only the number (' + view.text + ')');
+    assert(!/觀看|人/.test(view.headerText), tag + ' header does not show 觀看 or 人 (' + view.headerText + ')');
     assert(view.n === String(opts.n) && view.label === '觀看人數 ' + opts.n + ' 人', tag + ' count is ' + opts.n);
-    assert(view.text !== '觀看 10 人', tag + ' is not the seated count');
+    assert(view.text !== '10', tag + ' is not the seated count');
     assert(view.bg === 'none' && /rgba\(0,\s*0,\s*0,\s*0\)|transparent/.test(view.bgColor), tag + ' count has no colored band (' + view.bg + ' / ' + view.bgColor + ')');
+    assert(/29,\s*35,\s*51/.test(view.pillBg), tag + ' pill is the dark capsule (' + view.pillBg + ')');
+    assert(/255,\s*255,\s*255/.test(view.pillColor), tag + ' pill text is white (' + view.pillColor + ')');
+    assert(parseFloat(view.pillRadius) >= 10 && view.group.h >= 18 && view.group.h <= 26 && view.group.w <= 64, tag + ' pill stays a compact capsule (' + view.group.w.toFixed(0) + 'x' + view.group.h.toFixed(0) + ')');
     assert(view.header.b - view.safe < 58, tag + ' header stays a single row (' + (view.header.b - view.safe).toFixed(1) + ')');
     assert(!view.overflow, tag + ' does not overflow');
     assert(view.safe + 0.5 >= SAFE[opts.w].top, tag + ' safe area is applied (' + view.safe + ')');
@@ -304,7 +310,7 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
   assert(onlineWatchers(bots[0].st) === 2, 'server reports 2 connected viewers');
   assert(specs[0].st.spectating && !specs[0].st.game.me && specs[0].st.game.seats.every(s => s.role == null && s.side == null), 'a viewer receives no hidden role');
   const shown = await evalj(`new Promise(r => { const t0=Date.now(); const t=setInterval(() => { const w=document.querySelector('#topWatch'); if (w && w.dataset.n === '2') { clearInterval(t); r(w.textContent.replace(/\\s+/g,' ').trim()); } else if (Date.now()-t0>4000) { clearInterval(t); r(''); } }, 40); })`);
-  assert(shown === '觀看 2 人', 'the open table updates to 2 viewers without reload (' + shown + ')');
+  assert(shown === '2', 'the open table updates to 2 viewers without reload (' + shown + ')');
   await evalj(`['2','10','5'].forEach(n => document.querySelector('.rt .st[data-seat="'+n+'"]').click())`);
   const flagged = await evalj(`new Promise(r => { const t0=Date.now(); const t=setInterval(() => { if (document.querySelectorAll('.pick-flag').length >= 3) { clearInterval(t); r(1);} else if (Date.now()-t0>2000) { clearInterval(t); r(0);} }, 30); })`);
   assert(flagged, 'team flags are on the selected seats');
@@ -337,7 +343,7 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
 
   specs[1].s.close();
   const dropped = await evalj(`new Promise(r => { const t0=Date.now(); const t=setInterval(() => { const w=document.querySelector('#topWatch'); if (w && w.dataset.n === '1') { clearInterval(t); r(w.textContent.replace(/\\s+/g,' ').trim()); } else if (Date.now()-t0>4000) { clearInterval(t); r(''); } }, 40); })`);
-  assert(dropped === '觀看 1 人', 'leaving drops the count live (' + dropped + ')');
+  assert(dropped === '1', 'leaving drops the count live (' + dropped + ')');
   for (let i = 0; i < 40 && onlineWatchers(bots[0].st) !== 1; i++) await sleep(50);
   assert(onlineWatchers(bots[0].st) === 1, 'server agrees one viewer remains');
 

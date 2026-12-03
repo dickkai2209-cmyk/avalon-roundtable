@@ -990,6 +990,48 @@ img,canvas,svg,video{max-width:100%}
 .topbar.in-room .top-right{flex:0 0 auto;gap:4px;z-index:2}
 .topbar.in-room .title{position:static;left:auto;top:auto;height:auto;transform:none;justify-content:flex-start;flex:0 1 auto}
 .topbar.in-room .icon-btn{padding:6px 2px;font-size:28px}
+/* Live viewer count sits on its own parchment row so 邀請 / ⋯ / 房號 stay put.
+   52px controls + 24px strip + 1px border = the in-game scrollport offset. */
+.topbar.in-room.has-watch{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  grid-template-rows:52px 24px;
+  height:auto;
+  align-items:center;
+  column-gap:0;
+  row-gap:0;
+  padding-left:0;
+  padding-right:0;
+  border-bottom-color:#c9a865;
+}
+.topbar.in-room.has-watch .top-left{padding-left:4px}
+.topbar.in-room.has-watch .top-right{padding-right:4px}
+.watch-count{
+  display:none;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  margin:0;
+  padding:0 8px;
+  background:linear-gradient(180deg,#f6ead0,#ead8ad);
+  color:#3b2a14;
+  border-top:1px solid #c9a865;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+  font-size:13px;
+  font-weight:800;
+  letter-spacing:.04em;
+  line-height:1;
+  white-space:nowrap;
+}
+.topbar.in-room.has-watch .watch-count{
+  display:flex;
+  grid-column:1 / -1;
+  grid-row:2;
+  align-self:stretch;
+  justify-self:stretch;
+}
+.watch-count .watch-eye{flex:none;color:#8a5f12;display:block}
+.watch-count b{color:#8a5f12;font-weight:800;font-variant-numeric:tabular-nums}
 .top-release{
   flex:none;height:32px;margin:0;padding:0 9px;border-radius:999px;
   font-size:13px;font-weight:800;line-height:1;letter-spacing:0;white-space:nowrap;
@@ -1115,10 +1157,12 @@ body:has(.bottombar) main{padding-bottom:calc(108px + env(safe-area-inset-bottom
    The in-game ring is the full card width again — the open spacing from
    before the 416px cap. A tall 10-player table scrolls inside main, and the
    padding below lets faces and names clear the chips. */
+body{--game-bar:53px}
+body:has(.topbar.has-watch){--game-bar:77px}
 body:has(.myrole-fab),body:has(.veto-fab){overflow:hidden;height:100%}
 body:has(.myrole-fab) main,body:has(.veto-fab) main{
   position:fixed;z-index:1;
-  top:calc(53px + env(safe-area-inset-top));
+  top:calc(var(--game-bar, 53px) + env(safe-area-inset-top));
   left:0;right:0;
   bottom:env(safe-area-inset-bottom);
   overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;

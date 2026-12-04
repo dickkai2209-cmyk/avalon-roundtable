@@ -3496,19 +3496,6 @@ function canShareFiles(file) {
   try { return !!(file && navigator.canShare && navigator.canShare({ files: [file] })); }
   catch (e) { return false; }
 }
-async function sharePngFile(file) {
-  // Empty title keeps iOS on the Stories / Threads targets. A title or URL
-  // makes the same sheet offer Reels, or drop the picture.
-  const payloads = [{ files: [file], title: '' }, { files: [file] }];
-  for (let i = 0; i < payloads.length; i++) {
-    try { await navigator.share(payloads[i]); return 'shared'; }
-    catch (e) {
-      if (e && e.name === 'AbortError') return 'cancel';
-      if (i === payloads.length - 1) return 'fail';
-    }
-  }
-  return 'fail';
-}
 async function copyPng(blob) {
   try {
     if (!blob || !navigator.clipboard || typeof ClipboardItem === 'undefined' || !navigator.clipboard.write) return false;
@@ -3517,12 +3504,13 @@ async function copyPng(blob) {
     return true;
   } catch (e) { return false; }
 }
-// Instagram's official Stories API (custom URL plus pasteboard, and Android
-// ADD_TO_STORY) only accepts the image from a native app, and it requires a
-// Facebook App ID this site does not have. A page cannot set that payload.
-// Those entry points show an error and do not attach the picture, so they
-// are not called. The picture is handed over with the Web Share API. The
-// schemes below only open the app when that handoff is unavailable.
+// Instagram's official Stories API (custom URL plus pasteboard UTIs, and
+// Android com.instagram.share.ADD_TO_STORY) only accepts the image from a
+// native app, and it requires a Facebook App ID this site does not have.
+// A webpage cannot set that payload. Those entry points error and do not
+// attach the picture, so they are not called. On a phone the picture is
+// copied to the clipboard, then the schemes below open the app directly.
+// navigator.share stays on 「分享…」 and 「儲存圖片」 only.
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const IS_PHONE = IS_IOS || IS_ANDROID;
 function storyAppUrl(target, text, link) {
@@ -3564,8 +3552,8 @@ function shareMissText(target, kind, copied, saveLabel) {
     return `電腦版開唔到 Instagram。請用手機開限時動態，或按「${save}」。`;
   }
   if (kind === 'opened') {
-    if (copied) return `已打開 ${app}。這個瀏覽器未能直接貼上圖片，已複製到剪貼簿，請在${place}長按貼上。`;
-    return `已打開 ${app}，但這個瀏覽器未能附上圖片。請按「${save}」，再到${place}挑選。`;
+    if (copied) return `已打開 ${app}。如果${place}未有呢張圖，請長按貼上。`;
+    return `已打開 ${app}，但未能複製圖片。請按「${save}」，再到 App 內挑選相片。`;
   }
   return `開唔到 ${app}。請確認已安裝，或用「分享…」／「${save}」。`;
 }
@@ -3576,15 +3564,10 @@ function showShareMiss(msg) {
 }
 async function shareImageTo(target, opt) {
   const o = opt || {};
-  const file = o.file || null;
   const blob = o.blob || null;
   const text = o.text || '';
   const link = o.link || '';
   const saveLabel = o.saveLabel || '';
-  if (IS_PHONE && canShareFiles(file)) {
-    const result = await sharePngFile(file);
-    if (result === 'shared' || result === 'cancel') return result;
-  }
   if (!IS_PHONE) {
     if (target === 'threads') {
       const w = window.open(storyAppUrl('threads', text, link), '_blank', 'noopener');
@@ -3596,9 +3579,10 @@ async function shareImageTo(target, opt) {
     showShareMiss(shareMissText(target, 'desktop', false, saveLabel));
     return 'desktop';
   }
-  const copiedP = copyPng(blob);
+  // Await the copy inside this tap, then open the app. Do not start the
+  // jump while the clipboard write is still running.
+  const copied = await copyPng(blob);
   const opened = await jumpToApp(storyAppUrl(target, text, link));
-  const copied = await copiedP;
   showShareMiss(shareMissText(target, opened ? 'opened' : 'blocked', copied, saveLabel));
   return opened ? 'opened' : 'blocked';
 }
@@ -3802,7 +3786,7 @@ async function storySheet(r) {
       <button type="button" class="sh-i" id="s_th"><span style="background:#111">@</span>Threads</button>
       <button type="button" class="sh-i" id="s_sys"><span style="background:#b8892f">⋯</span>分享…</button>
       <button type="button" class="sh-i" id="s_dl"><span style="background:#2b3a6e">💾</span>儲存圖片</button></div>
-    <p class="tiny muted center" id="sh-note" style="margin:8px 8px 0">撳「Instagram 限時動態」或「Threads」會打開對應 App，並附上呢張圖。如果系統彈出清單，請揀該 App。</p>
+    <p class="tiny muted center" id="sh-note" style="margin:8px 8px 0">撳「Instagram 限時動態」或「Threads」會直接打開對應 App。如果限時動態或新串文未有呢張圖，請長按貼上。</p>
     <button type="button" class="btn ghost" id="cc">關閉</button>`, el => {
     const save = () => { if (IS_IOS && canShareFiles(file)) return navigator.share({ files: [file] }).catch(() => {}); if (IS_IOS) return toast('長按上面張圖 →「加入相片」'); const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); toast('圖片已儲存'); };
     const pack = { file, blob, text, link };

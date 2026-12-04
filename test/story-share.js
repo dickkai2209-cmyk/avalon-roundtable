@@ -1,4 +1,4 @@
-// Instagram Stories and Threads hand the generated picture to the app.
+// Instagram Stories and Threads copy the picture, then open the app.
 // 儲存圖片 still saves. 分享… stays the system share sheet.
 const { spawn } = require('child_process');
 const http = require('http');
@@ -17,8 +17,8 @@ const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=95') && html.includes('app.js?v=91') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 95, app is 91, review stays 4, voice stays 5');
-assert(!html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('style.css?v=92') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'previous style 94 and app 90 are not reused');
+assert(html.includes('style.css?v=95') && html.includes('app.js?v=92') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 95, app is 92, review stays 4, voice stays 5');
+assert(!html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('style.css?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'previous style 94 and app 91 are not reused');
 assert(app.includes("case 'story': return storySheet(window.__lastRecord)"), 'post-game recap opens the story sheet');
 assert(app.includes("case 'storystats': return storySheet(null)"), 'profile stats open the same story sheet');
 assert(app.includes("case 'sharecard': return shareSheet(window.__lastRecord)"), 'end-summary share opens the result sheet');
@@ -27,7 +27,13 @@ assert(app.includes('data-a="story"') && app.includes('data-a="storystats"'), 'b
 
 const handoff = app.slice(app.indexOf('async function shareImageTo'), app.indexOf('function shareSheet'));
 assert(!handoff.includes('.download') && !handoff.includes('createElement(\'a\')'), 'the app handoff does not download');
-assert(handoff.includes('sharePngFile') && handoff.includes('jumpToApp'), 'phone handoff shares the file, then opens the app');
+assert(!handoff.includes('sharePngFile') && !handoff.includes('navigator.share') && !handoff.includes('canShareFiles'), 'Instagram and Threads do not open the system share sheet');
+const copyAt = handoff.indexOf('await copyPng');
+const jumpAt = handoff.indexOf('await jumpToApp');
+assert(copyAt >= 0 && jumpAt > copyAt, 'the phone handoff awaits the clipboard copy, then opens the app');
+const miss = app.slice(app.indexOf('function shareMissText'), app.indexOf('function showShareMiss'));
+assert(miss.includes('如果${place}未有呢張圖，請長按貼上') && miss.includes('再到 App 內挑選相片') && miss.includes('請確認已安裝'), 'miss text covers paste, save, and a missing app');
+assert(!miss.includes('系統') && !miss.includes('清單') && !miss.includes('請揀'), 'miss text does not mention a system list');
 const urlFn = app.slice(app.indexOf('function storyAppUrl'), app.indexOf('function jumpToApp'));
 assert(urlFn.includes('instagram://story-camera') && urlFn.includes('package=com.instagram.android'), 'Instagram opens the story camera');
 assert(urlFn.includes('barcelona://create') && urlFn.includes('package=com.instagram.barcelona') && urlFn.includes('https://www.threads.net/intent/post'), 'Threads opens a new post');
@@ -39,6 +45,8 @@ assert(storyFn.includes("$('#s_ig', el).onclick = () => shareImageTo('ig'"), 'In
 assert(storyFn.includes("$('#s_th', el).onclick = () => shareImageTo('threads'"), 'Threads uses the app handoff');
 assert(storyFn.includes("$('#s_dl', el).onclick = save") && storyFn.includes('a.download = file.name'), '儲存圖片 still saves');
 assert(storyFn.includes('分享…') && storyFn.includes('navigator.share'), '分享… stays a system share');
+assert(storyFn.includes('會直接打開對應 App') && storyFn.includes('請長按貼上'), 'sheet explains the direct app handoff');
+assert(!storyFn.includes('系統彈出') && !storyFn.includes('請揀該 App') && !storyFn.includes('系統清單'), 'sheet does not ask people to pick from a system list');
 assert(storyFn.includes('Instagram 限時動態') && storyFn.includes('儲存圖片'), 'sheet labels stay');
 const sheetFn = app.slice(app.indexOf('function shareSheet'), app.indexOf('async function makeStory'));
 assert(sheetFn.includes("shareImageTo(target") && sheetFn.includes("handoff('ig')") && sheetFn.includes("handoff('threads')"), 'result-sheet Instagram and Threads use the same handoff');
@@ -121,7 +129,10 @@ const REC = JSON.stringify({
     window.__downloads = [];
     window.__opens = [];
     window.__copied = 0;
+    window.__order = [];
     window.__shareMode = 'ok';
+    window.__jumpOk = true;
+    window.__copyFail = false;
     navigator.share = async (data) => {
       const mode = window.__shareMode || 'ok';
       if (mode === 'abort') { const e = new Error('abort'); e.name = 'AbortError'; throw e; }
@@ -129,11 +140,17 @@ const REC = JSON.stringify({
       const files = data && data.files ? [...data.files] : [];
       window.__shares.push({ n: files.length, title: data.title, text: data.text, url: data.url, types: files.map(f => f.type), names: files.map(f => f.name), keys: Object.keys(data) });
     };
-    navigator.canShare = (data) => { if (window.__shareMode === 'nofile' || window.__shareMode === 'opened') return false; return !!(data && data.files && data.files.length); };
-    window.__avJump = (url) => { window.__jumps.push(url); return window.__shareMode === 'opened'; };
+    navigator.canShare = (data) => { if (window.__shareMode === 'nofile') return false; return !!(data && data.files && data.files.length); };
+    window.__avJump = (url) => { window.__order.push('jump'); window.__jumps.push(url); return window.__jumpOk !== false; };
     window.open = (url) => { window.__opens.push(String(url)); return { closed: false }; };
     if (!navigator.clipboard) navigator.clipboard = {};
-    navigator.clipboard.write = async () => { window.__copied += 1; return; };
+    navigator.clipboard.write = async () => {
+      window.__order.push('copy-start');
+      await new Promise(r => setTimeout(r, 40));
+      if (window.__copyFail) throw new Error('clipboard');
+      window.__order.push('copy-end');
+      window.__copied += 1;
+    };
     if (!window.__clickPatched) {
       window.__clickPatched = true;
       const orig = HTMLAnchorElement.prototype.click;
@@ -149,14 +166,13 @@ const REC = JSON.stringify({
     assert(ok, 'story sheet opened');
   };
   const press = (sel) => cdp.eval(`(async () => {
-    window.__shares = []; window.__jumps = []; window.__downloads = []; window.__opens = []; window.__copied = 0;
+    window.__shares = []; window.__jumps = []; window.__downloads = []; window.__opens = []; window.__copied = 0; window.__order = [];
     const el = document.querySelector(${JSON.stringify(sel)});
     const ret = await el.onclick();
     const note = document.querySelector('#sh-note');
     const toast = document.querySelector('#toast');
-    return { ret, shares: window.__shares, jumps: window.__jumps, downloads: window.__downloads, opens: window.__opens, copied: window.__copied, note: note ? note.textContent : '', toast: toast.textContent, hidden: toast.classList.contains('hidden') };
+    return { ret, shares: window.__shares, jumps: window.__jumps, downloads: window.__downloads, opens: window.__opens, copied: window.__copied, order: window.__order, note: note ? note.textContent : '', toast: toast.textContent, hidden: toast.classList.contains('hidden') };
   })()`, 25000);
-  const fileShare = (row, name) => row && row.n === 1 && row.types[0] === 'image/png' && row.names[0] === name && row.title === '' && row.text == null && row.url == null && row.keys.indexOf('text') < 0 && row.keys.indexOf('url') < 0;
 
   try {
     await boot(IOS, 375, 812);
@@ -172,7 +188,8 @@ const REC = JSON.stringify({
       return { ig: t('#s_ig'), th: t('#s_th'), sys: t('#s_sys'), dl: t('#s_dl'), note, w: img.naturalWidth, h: img.naturalHeight };
     })()`);
     assert(labels.ig.includes('Instagram 限時動態') && labels.th.includes('Threads') && labels.sys.includes('分享') && labels.dl.includes('儲存圖片'), 'sheet buttons are Instagram, Threads, share, and save');
-    assert(labels.note.includes('打開對應 App') && labels.note.includes('附上呢張圖'), 'sheet explains the app handoff');
+    assert(labels.note.includes('直接打開對應 App') && labels.note.includes('長按貼上'), 'sheet explains the direct app handoff');
+    assert(!labels.note.includes('系統') && !labels.note.includes('清單') && !labels.note.includes('請揀'), 'sheet does not ask people to pick from a system list');
     assert(labels.w === 1080 && labels.h === 1920, 'story image is a 9:16 picture');
     const shot375 = await cdp.shot('share-sheet-375');
     await setSize(390, 844);
@@ -191,42 +208,46 @@ const REC = JSON.stringify({
 
     await install();
     let row = await press('#s_ig');
-    assert(row.ret === 'shared' && row.shares.length === 1 && fileShare(row.shares[0], 'hk-avalon-story.png') && !row.jumps.length && !row.downloads.length, 'iOS Instagram hands the PNG to the share target and does not download');
+    assert(row.ret === 'opened' && !row.shares.length && row.copied === 1 && row.order.join(',') === 'copy-start,copy-end,jump' && row.jumps.length === 1 && row.jumps[0] === 'instagram://story-camera' && !row.downloads.length && !row.opens.length, 'iOS Instagram copies the picture, then opens the story camera, and does not use the system share sheet');
+    assert(row.note.includes('已打開 Instagram') && row.note.includes('限時動態') && row.note.includes('長按貼上') && !row.note.includes('系統') && !row.note.includes('清單'), 'a successful Instagram open tells people to long-press paste');
     row = await press('#s_th');
-    assert(row.ret === 'shared' && row.shares.length === 1 && fileShare(row.shares[0], 'hk-avalon-story.png') && !row.jumps.length && !row.downloads.length && !row.opens.length, 'iOS Threads hands the PNG over and does not open a text-only post');
+    assert(row.ret === 'opened' && !row.shares.length && row.copied === 1 && row.order.join(',') === 'copy-start,copy-end,jump' && row.jumps.length === 1 && row.jumps[0].startsWith('barcelona://create?text=') && !row.downloads.length && !row.opens.length, 'iOS Threads copies the picture, then opens a new post, and does not use the system share sheet');
+    assert(row.note.includes('已打開 Threads') && row.note.includes('新串文') && row.note.includes('長按貼上'), 'a successful Threads open tells people to long-press paste');
     row = await press('#s_sys');
-    assert(row.shares.length === 1 && row.shares[0].n === 1 && row.shares[0].title === 'HK阿瓦隆' && !row.downloads.length && !row.jumps.length, '分享… stays a system share of the picture');
+    assert(row.shares.length === 1 && row.shares[0].n === 1 && row.shares[0].types[0] === 'image/png' && row.shares[0].names[0] === 'hk-avalon-story.png' && row.shares[0].title === 'HK阿瓦隆' && !row.downloads.length && !row.jumps.length && !row.copied, '分享… stays a system share of the picture');
     row = await press('#s_dl');
-    assert(row.shares.length === 1 && row.shares[0].n === 1 && !row.downloads.length && !row.jumps.length && row.shares[0].title == null, 'iOS 儲存圖片 still offers the picture to save');
+    assert(row.shares.length === 1 && row.shares[0].n === 1 && row.shares[0].names[0] === 'hk-avalon-story.png' && !row.downloads.length && !row.jumps.length && row.shares[0].title == null, 'iOS 儲存圖片 still offers the picture to save');
 
-    await cdp.eval(`window.__shareMode = 'abort'`);
+    await cdp.eval(`window.__copyFail = true`);
     row = await press('#s_ig');
-    assert(row.ret === 'cancel' && !row.jumps.length && !row.downloads.length && row.note.includes('打開對應 App'), 'cancelling the sheet does not download or jump');
-
-    await cdp.eval(`window.__shareMode = 'block'`);
-    row = await press('#s_ig');
-    assert(row.ret === 'blocked' && row.jumps.length === 1 && row.jumps[0] === 'instagram://story-camera' && !row.downloads.length && row.note.includes('開唔到 Instagram'), 'a blocked share opens the story camera and explains it in Chinese');
+    assert(row.ret === 'opened' && !row.shares.length && row.copied === 0 && row.order.join(',') === 'copy-start,jump' && row.jumps[0] === 'instagram://story-camera' && row.note.includes('已打開 Instagram') && row.note.includes('儲存圖片') && row.note.includes('挑選相片') && !row.note.includes('長按貼上'), 'a failed copy still opens Instagram and points at 儲存圖片');
+    await cdp.eval(`window.__copyFail = false; window.__jumpOk = false`);
     row = await press('#s_th');
-    assert(row.ret === 'blocked' && row.jumps[0].startsWith('barcelona://create?text=') && !row.downloads.length && row.note.includes('開唔到 Threads'), 'a blocked Threads share opens a new post without downloading');
-
-    await cdp.eval(`window.__shareMode = 'opened'`);
-    row = await press('#s_ig');
-    assert(row.ret === 'opened' && row.copied === 1 && row.note.includes('已打開 Instagram') && row.note.includes('剪貼簿') && !row.downloads.length, 'when file share is unavailable the picture is copied and the app is opened');
+    assert(row.ret === 'blocked' && !row.shares.length && row.copied === 1 && row.order[0] === 'copy-start' && row.order[row.order.length - 1] === 'jump' && row.jumps[0].startsWith('barcelona://create?text=') && row.note.includes('開唔到 Threads') && row.note.includes('請確認已安裝') && row.note.includes('分享…') && row.note.includes('儲存圖片') && !row.downloads.length, 'a Threads app that does not open asks to confirm it is installed');
+    await cdp.eval(`window.__jumpOk = true`);
 
     const both = await cdp.eval(`(async () => {
-      window.__shareMode = 'ok';
-      window.__shares = []; window.__downloads = []; window.__jumps = [];
+      window.__jumpOk = true;
+      window.__copyFail = false;
+      window.__shares = []; window.__downloads = []; window.__jumps = []; window.__opens = []; window.__copied = 0; window.__order = [];
       window.__av.shareSheet(${REC});
       await new Promise(r => { const t = setInterval(() => { if (document.querySelector('#ig') && document.querySelector('#th')) { clearInterval(t); r(); } }, 40); });
       const igRet = await document.querySelector('#ig').onclick();
-      const ig = { ret: igRet, shares: window.__shares.slice(), jumps: window.__jumps.slice(), downloads: window.__downloads.slice() };
-      window.__shares = []; window.__jumps = []; window.__downloads = [];
+      const ig = { ret: igRet, shares: window.__shares.slice(), jumps: window.__jumps.slice(), downloads: window.__downloads.slice(), copied: window.__copied, order: window.__order.slice(), note: document.querySelector('#sh-note').textContent };
+      window.__shares = []; window.__jumps = []; window.__downloads = []; window.__opens = []; window.__copied = 0; window.__order = [];
       const thRet = await document.querySelector('#th').onclick();
-      return { ig, th: { ret: thRet, shares: window.__shares, jumps: window.__jumps, downloads: window.__downloads }, tag: document.querySelector('#th').tagName, link: !!document.querySelector('a[href*="threads.net"]') };
+      const th = { ret: thRet, shares: window.__shares.slice(), jumps: window.__jumps.slice(), downloads: window.__downloads.slice(), copied: window.__copied, order: window.__order.slice(), note: document.querySelector('#sh-note').textContent };
+      window.__copyFail = true;
+      window.__shares = []; window.__jumps = []; window.__copied = 0; window.__order = [];
+      const failRet = await document.querySelector('#ig').onclick();
+      const fail = { ret: failRet, shares: window.__shares.slice(), jumps: window.__jumps.slice(), copied: window.__copied, note: document.querySelector('#sh-note').textContent };
+      window.__copyFail = false;
+      return { ig, th, fail, tag: document.querySelector('#th').tagName, link: !!document.querySelector('a[href*="threads.net"]') };
     })()`, 40000);
     assert(both.tag === 'BUTTON' && !both.link, 'result-sheet Threads is a button, not a text intent link');
-    assert(both.ig.ret === 'shared' && fileShare(both.ig.shares[0], 'hk-avalon.png') && !both.ig.downloads.length, 'result-sheet Instagram attaches the poster');
-    assert(both.th.ret === 'shared' && fileShare(both.th.shares[0], 'hk-avalon.png') && !both.th.downloads.length, 'result-sheet Threads attaches the poster');
+    assert(both.ig.ret === 'opened' && !both.ig.shares.length && both.ig.copied === 1 && both.ig.order.join(',') === 'copy-start,copy-end,jump' && both.ig.jumps[0] === 'instagram://story-camera' && !both.ig.downloads.length && both.ig.note.includes('已打開 Instagram') && both.ig.note.includes('長按貼上'), 'result-sheet Instagram copies then opens the story camera');
+    assert(both.th.ret === 'opened' && !both.th.shares.length && both.th.copied === 1 && both.th.order.join(',') === 'copy-start,copy-end,jump' && both.th.jumps[0].startsWith('barcelona://create?text=') && !both.th.downloads.length && both.th.note.includes('已打開 Threads'), 'result-sheet Threads copies then opens a new post');
+    assert(both.fail.ret === 'opened' && !both.fail.shares.length && both.fail.copied === 0 && both.fail.jumps[0] === 'instagram://story-camera' && both.fail.note.includes('生成海報') && both.fail.note.includes('挑選相片'), 'result-sheet copy failure points at 生成海報');
 
     await boot(ANDROID, 390, 844);
     await install();
@@ -234,12 +255,9 @@ const REC = JSON.stringify({
     const android = await cdp.eval(`({ android: /Android/i.test(navigator.userAgent), ios: /iP(hone|ad|od)/.test(navigator.userAgent) })`);
     assert(android.android && !android.ios, 'Android user agent');
     row = await press('#s_ig');
-    assert(row.ret === 'shared' && fileShare(row.shares[0], 'hk-avalon-story.png') && !row.jumps.length && !row.downloads.length, 'Android Instagram shares the PNG when the browser can');
-    await cdp.eval(`window.__shareMode = 'nofile'`);
-    row = await press('#s_ig');
-    assert(row.ret === 'blocked' && row.jumps[0] === 'intent://story-camera#Intent;scheme=instagram;package=com.instagram.android;end' && !row.downloads.length && row.note.includes('開唔到 Instagram'), 'Android without file share opens Instagram and does not download');
+    assert(row.ret === 'opened' && !row.shares.length && row.copied === 1 && row.order.join(',') === 'copy-start,copy-end,jump' && row.jumps[0] === 'intent://story-camera#Intent;scheme=instagram;package=com.instagram.android;end' && !row.downloads.length && row.note.includes('已打開 Instagram'), 'Android Instagram copies the picture and opens the story camera without the system share sheet');
     row = await press('#s_th');
-    assert(row.jumps[0].startsWith('intent://create?text=') && row.jumps[0].includes('scheme=barcelona') && row.jumps[0].includes('package=com.instagram.barcelona') && !row.downloads.length, 'Android Threads opens the Threads composer');
+    assert(row.ret === 'opened' && !row.shares.length && row.copied === 1 && row.jumps[0].startsWith('intent://create?text=') && row.jumps[0].includes('scheme=barcelona') && row.jumps[0].includes('package=com.instagram.barcelona') && !row.downloads.length && row.note.includes('已打開 Threads'), 'Android Threads opens the Threads composer');
     row = await press('#s_dl');
     assert(row.downloads.length === 1 && row.downloads[0] === 'hk-avalon-story.png' && !row.jumps.length && row.toast.includes('圖片已儲存'), 'Android 儲存圖片 still downloads');
 
@@ -256,6 +274,7 @@ const REC = JSON.stringify({
     const art = '/opt/cursor/artifacts';
     fs.mkdirSync(art, { recursive: true });
     fs.copyFileSync(shot375, path.join(art, 'share-sheet-375.png'));
+    fs.copyFileSync(shot375, path.join(art, 'ig-threads-sheet-375.png'));
     fs.copyFileSync(shot390, path.join(art, 'share-sheet-390.png'));
     console.log('STORY SHARE TESTS PASSED');
   } finally { stop(); }

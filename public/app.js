@@ -883,9 +883,9 @@ function av(p, size = 36, palSide = '', hitLook = false) {
   return `<span class="av-wrap${pdFxCls(k)}"${look}>${pendantBack(p)}<span class="av s${size}" style="width:${size}px;height:${size}px;background:${bg}"><img src="${src}" alt="" width="${size}" height="${size}" decoding="async"></span>${pendantHtml(p)}${pdPalHtml(k, palSide, hitLook)}</span>`;
 }
 const chip = (id, list) => { const p = P(id, list); return `<span class="chip">${av(p, 22)}${esc(p.name)}</span>`; };
-function voteTeamHtml(ids) {
+function voteTeamHtml(ids, list) {
   return `<div class="vote-team">${(ids || []).map(id => {
-    const p = P(id);
+    const p = P(id, list);
     const no = p.seat || '?';
     return `<span class="chip">${av(p, 22)}<b class="seatno">${esc(String(no))}號</b>${esc(p.name)}</span>`;
   }).join('')}</div>`;
@@ -1599,7 +1599,7 @@ function knowRing(items, o) {
     else if (it.kind === 'e') { circ = '<div class="kc e">💀</div>'; lbl = `<span class="kl e">${esc(it.label)}</span>`; }
     else if (it.kind === 'p') { circ = '<div class="kc p">✨</div>'; lbl = `<span class="kl p">${esc(it.label)}</span>`; }
     else { circ = '<div class="kc u">?</div>'; lbl = '<span class="kl u">?</span>'; }
-    return `<div class="ks ${cls}" style="left:${x}%;top:${y}%">${circ}${lbl}${it.name && !it.me ? `<span class="kn">${esc(it.name)}</span>` : ''}</div>`;
+    return `<div class="ks ${cls}"${it.mark ? ` ${it.mark}` : ''} style="left:${x}%;top:${y}%">${circ}${lbl}${it.name && !it.me ? `<span class="kn">${esc(it.name)}</span>` : ''}</div>`;
   }).join('');
   return `<div class="kring"><div class="kcen"><span class="tiny">你係</span><b class="${o.side}">${esc(o.role)}</b><span class="tiny">睇到 ${o.n} 人</span></div>${seats}</div>`;
 }
@@ -2487,10 +2487,10 @@ function lobbyHtml() {
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
   </div>${micSayHtml()}`;
 }
-function voteAskHtml(g) {
+function voteAskHtml(g, list) {
   return `<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 組隊投票</div>
     <h2 id="actpop-title">是否同意此隊伍出任務？</h2>
-    ${voteTeamHtml(g.team)}
+    ${voteTeamHtml(g.team, list)}
     <p class="actpop-note">全員投完後同時公開</p>
     <div class="btns"><button class="btn good" data-a="vote" data-v="1">✓ 贊成</button><button class="btn evil" data-a="vote" data-v="0">✕ 反對</button></div>`;
 }
@@ -2853,10 +2853,134 @@ function openSkinPreview(role, skinId) {
 
 // ================= rules =================
 let rulesTab = 'overview', wkRole = 'merlin', wkReveal = false, demoStep = 0;
+let rulesLady = 'ask', rulesSword = 'give', rulesLance = -1, rulesSorc = 'pick', rulesUf = 'choose';
 const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展'], ['sorcerer', '術士'], ['unfaithful', '不忠僕從']];
 const DEMO_SEATS = [['亞瑟', '🦁', '#ffe08a'], ['桂妮薇', '🦢', '#f7c1c8'], ['高文', '🐻', '#bfe3c9'], ['凱', '🦊', '#ffcfa6'], ['貝德維爾', '🦉', '#bcd6ff'], ['崔斯坦', '🐺', '#d9c6ff'], ['加拉哈德', '🐰', '#c8eef0'], ['伊索德', '🐱', '#f3d9a4']]
   .map(([name, avatar, bg], i) => ({ id: 'd' + i, name, avatar, bg }));
 const WK_ROLES = ['merlin', 'percival', 'servant', 'servant', 'assassin', 'morgana', 'mordred', 'oberon'];
+const LANCE_DECK = ['stay', 'switch', 'stay', 'switch', 'stay'];
+const NIGHT9 = [['merlin', '亞瑟'], ['percival', '桂妮薇'], ['servant', '高文'], ['servant', '凱'], ['servant', '貝德維爾'], ['unfaithful', '崔斯坦'], ['mordred', '加拉哈德'], ['morgana', '伊索德'], ['assassin', '加雷斯']];
+function demoRoster(n) {
+  return DEMO_SEATS.slice(0, n || DEMO_SEATS.length).map((p, i) => ({ ...p, seat: i + 1 }));
+}
+function rulesDemo(id, title, body, note) {
+  return `<section class="rules-demo" data-demo="${id}" aria-label="示範：${esc(title)}"><div class="rules-demo-kicker"><i class="actpop-mark" aria-hidden="true"></i>示範 · ${esc(title)}</div>${body}${note ? `<p class="rules-demo-note">${note}</p>` : ''}</section>`;
+}
+function rulesSeg(rd, cur, opts) {
+  return `<div class="rules-seg" role="group">${opts.map(([v, n]) => `<button type="button" data-a="ruledemo" data-rd="${rd}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur) ? 'true' : 'false'}">${n}</button>`).join('')}</div>`;
+}
+function rulesFaces(roles) {
+  return `<div class="rules-faces${roles.length === 1 ? ' one' : ''}">${roles.map(role => `<div class="flip on" data-role="${role}"><div class="in"><div class="face back"></div><div class="face front">${roleFace(role)}</div></div></div>`).join('')}</div>`;
+}
+function rulesIdCard(role) {
+  const r = ROLE[role] || {};
+  const side = r.side || 'good';
+  const name = pairName(role) || r.n || '';
+  return `<div class="rules-id" data-idcard="${role}"><div class="rcard ${side}"><div class="strip"></div><div class="rart" style="background-image:url(${img(skinArt(role))})"></div><div class="rname">${esc(name)}</div><span class="teampill ${side}">${side === 'good' ? '藍方' : '紅方'}</span></div></div>`;
+}
+function rulesQuestPopup(canFail, magicRole, twoFail) {
+  const g = { round: 0, twoFailRound: twoFail ? 0 : -1 };
+  const me = { canFail: !!canFail, canMagic: !!magicRole, role: magicRole || 'servant' };
+  const inner = questAskHtml(g, me).replace(/\sid="actpop-title"/g, '').replace(/data-a="quest"/g, 'data-a="ruledemo" data-rd="qpick"');
+  return `<div class="actpop-card actpop-quest" role="group" aria-label="示範任務卡">${inner}<p class="rules-demo-note" data-qpick-status>撳一張卡做示範。</p></div>`;
+}
+function rulesVotePopup(round, team, roster) {
+  const inner = voteAskHtml({ round, team }, roster).replace(/\sid="actpop-title"/g, '').replace(/data-a="vote"/g, 'data-a="ruledemo" data-rd="noop"');
+  return `<div class="actpop-card vote-panel" role="group" aria-label="示範組隊投票">${inner}</div>`;
+}
+function rulesLadyCard(side) {
+  const good = side === 'good';
+  return `<div class="flip on rules-lady" data-lady-view="inspector" data-lady-side="${side}"><div class="in"><div class="face back"></div><div class="face front"><div class="rc ${side} lady-reveal"><div class="art" style="background-image:url(${img('lady')})"></div><div class="cap"><div class="rn">${good ? '好人陣營' : '壞人陣營'}</div></div></div></div></div></div><p class="actpop-note">只有你看到這個結果，你可以選擇說真話或說謊。</p>`;
+}
+function rulesLadyDemo() {
+  const target = { ...DEMO_SEATS[3], seat: 4 };
+  const holder = DEMO_SEATS[1];
+  let stage = '';
+  if (rulesLady === 'good' || rulesLady === 'evil') stage = rulesLadyCard(rulesLady);
+  else if (rulesLady === 'room') stage = `<div class="lady-chain" data-lady-view="room"><span class="gold">🌊 湖中仙女：</span>${esc(holder.name)} → ${esc(target.name)}</div><p class="actpop-note">其他人只知道係邊個查邊個。</p>`;
+  else stage = `<div class="actpop-card"><div class="actconf lake" data-actconf="lady" data-lady-view="inspector"><div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>湖中仙女</div><h2>查驗這位騎士？</h2><div class="actconf-who">${av(target, 56)}<div class="actconf-meta"><b>${esc(target.name)}</b><span>4號</span></div></div><p class="actconf-note">只有你會看到陣營。取消不會查驗。</p><div class="actconf-btns"><button type="button" class="btn ghost" data-a="ruledemo" data-rd="lady" data-v="ask">取消</button><button type="button" class="btn" data-a="ruledemo" data-rd="lady" data-v="good">確認查驗</button></div></div></div>`;
+  return rulesDemo('lady', '湖中仙女', stage + rulesSeg('lady', rulesLady, [['ask', '查驗確認'], ['good', '查到好人'], ['evil', '查到壞人'], ['room', '其他人畫面']]), '結果只留在查驗者自己的畫面。');
+}
+function rulesSwordDemo() {
+  const roster = demoRoster(5);
+  let stage = '';
+  if (rulesSword === 'give') {
+    stage = `<div class="actpop-card" role="group"><div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>組隊 · 王者之劍</div><h2>把劍交給一位隊員</h2>${voteTeamHtml(['d0', 'd2', 'd3'], roster)}<p class="actpop-note">隊長不可交給自己。</p><div class="btns"><button type="button" class="btn" data-a="ruledemo" data-rd="sword" data-v="flip">交給凱</button></div></div>`;
+  } else if (rulesSword === 'flip') {
+    stage = `<div class="actpop-card" role="group"><div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>王者之劍</div><h2>你持有王者之劍</h2><p class="actpop-note">可翻轉另一位隊員的任務卡，或不使用。</p><div class="btns"><button type="button" class="btn" data-a="ruledemo" data-rd="sword" data-v="magic">翻轉此卡</button><button type="button" class="btn ghost" data-a="ruledemo" data-rd="sword" data-v="give">不使用</button></div></div>`;
+  } else {
+    const magic = rulesSword === 'magic';
+    stage = `<div class="actpop-card" data-sword-view="holder" data-sword-original="${magic ? 'magic' : 'success'}"><h2>王者之劍（僅你可見）</h2><p class="center">${esc(DEMO_SEATS[3].name)} 原本出的是 <b>${magic ? '魔法' : '成功'}</b>${magic ? '，已被你翻成失敗，不再計入魔法。' : '，已被你翻轉。'}</p></div><div class="qreveal" data-sword-view="room"><div class="qr-h">任務結果揭曉</div><div class="qr-sub">牌已打亂，睇唔到係邊個出</div><div class="qr-res on ng"><div class="t">任務失敗</div><div class="s">${magic ? '2 張成功、1 張失敗、0 張魔法' : '2 張成功、1 張失敗'}</div></div></div>`;
+  }
+  return rulesDemo('sword', '王者之劍', stage + rulesSeg('sword', rulesSword, [['give', '交劍'], ['flip', '持劍'], ['magic', '翻魔法'], ['success', '翻成功']]), '原本的卡只有持劍者看到。公開結果唔會寫係邊個。');
+}
+function rulesLanceDemo() {
+  const cards = `<div class="rules-lance" data-lance-deck="1">${LANCE_DECK.map((k, i) => `<button type="button" data-a="ruledemo" data-rd="lance" data-v="${i}" data-lance="${k}" class="${rulesLance === i ? 'on' : ''}" aria-pressed="${rulesLance === i ? 'true' : 'false'}">${k === 'switch' ? '互換' : '不變'}</button>`).join('')}</div>`;
+  const drawn = rulesLance >= 0 ? LANCE_DECK[rulesLance] : '';
+  const result = drawn ? `<div class="rules-lance-res" data-lance-public="1" data-lance-card="${drawn}"><div class="big">${drawn === 'switch' ? '🔄' : '🛡️'}</div><h2 class="${drawn === 'switch' ? 'result-evil' : 'result-good'}">${drawn === 'switch' ? '陣營互換！' : '本輪不變'}</h2><p class="center small">兩位蘭斯洛特${drawn === 'switch' ? '此刻已互換陣營' : '維持原先陣營'}。這個資訊對所有人公開。</p></div>` : '';
+  return rulesDemo('lance', '蘭斯洛特', rulesFaces(['lancelot_good', 'lancelot_evil']) + cards + result, '五張忠誠牌，其中兩張係互換。抽到嘅結果對所有人公開。');
+}
+function rulesMagicBoard(kind) {
+  const spec = kind === 'guard'
+    ? { successN: 4, fails: 1, magic: 1, two: true }
+    : kind === 'zero'
+      ? { successN: 2, fails: 1, magic: 0, two: false }
+      : { successN: 2, fails: 0, magic: 1, two: false };
+  const baseSuccess = spec.two ? spec.fails < 2 : spec.fails < 1;
+  const odd = spec.magic % 2 === 1;
+  const success = odd ? !baseSuccess : baseSuccess;
+  const cards = [];
+  for (let i = 0; i < spec.successN; i++) cards.push('ok');
+  for (let i = 0; i < spec.fails; i++) cards.push('ng');
+  for (let i = 0; i < spec.magic; i++) cards.push('mg');
+  const face = (c) => c === 'mg'
+    ? `<div class="f fr mg"><img src="/img/q_magic.svg?v=1" alt="魔法"></div>`
+    : `<div class="f fr ${c}"><img src="/img/${c === 'ok' ? 'q_success' : 'q_fail'}_t.webp?v=2" alt="${c === 'ok' ? '成功' : '失敗'}"></div>`;
+  const zeroNote = spec.magic === 0 ? '（包括零張）' : '';
+  return `<div class="qreveal" data-magic-board="1" data-magic="${spec.magic}" data-fails="${spec.fails}" data-two="${spec.two ? 1 : 0}" data-base="${baseSuccess ? 'ok' : 'ng'}" data-odd="${odd ? 1 : 0}" data-result="${success ? 'ok' : 'ng'}"><div class="qr-h">任務結果揭曉</div><div class="qr-sub">牌已打亂，睇唔到係邊個出</div><div class="qr-cards">${cards.map(c => `<div class="qc on"><div class="qci"><div class="f b"><span>?</span></div>${face(c)}</div></div>`).join('')}</div><div class="qr-res on ${success ? 'ok' : 'ng'}"><div class="t">${success ? '任務成功' : '任務失敗'}</div><div class="s">${spec.successN} 張成功、${spec.fails} 張失敗、${spec.magic} 張魔法</div><div class="s">${spec.two ? '呢輪要兩張失敗先算輸。' : ''}照任務計法原本${baseSuccess ? '成功' : '失敗'}。魔法 ${spec.magic} 張係${odd ? '單數，結果對調' : '雙數，結果不變'}${zeroNote}。</div></div></div>`;
+}
+function rulesSorcDemo() {
+  const who = rulesSorc === 'evil' ? 'sorcerer_evil' : 'sorcerer_good';
+  const stage = rulesFaces(['sorcerer_good', 'sorcerer_evil']) + ((rulesSorc === 'pick' || rulesSorc === 'evil')
+    ? `<div data-sorc-quest="1">${rulesQuestPopup(false, who)}</div>`
+    : rulesMagicBoard(rulesSorc));
+  return rulesDemo('sorc', '術士', stage + rulesSeg('sorc', rulesSorc, [['pick', '好人出牌'], ['evil', '壞人出牌'], ['odd', '單數對調'], ['zero', '零張不變'], ['guard', '保護輪']]), '術士沒有失敗卡。公開只見張數，唔會寫係邊個出魔法或失敗。');
+}
+function rulesNightDemo() {
+  const items = NIGHT9.map(([role, name], i) => {
+    const seen = role === 'morgana' || role === 'assassin' || role === 'unfaithful';
+    if (i === 0) return { me: true, art: 'merlin', name: '你', mark: 'data-night="merlin" data-merlin="self"' };
+    return {
+      kind: seen ? 'e' : 'u',
+      label: seen ? '壞人' : '?',
+      real: { art: role, n: (ROLE[role].n || '').replace('亞瑟的', ''), side: ROLE[role].side },
+      name,
+      mark: `data-night="${role}" data-merlin="${seen ? 'evil' : 'hidden'}"`,
+    };
+  });
+  return rulesDemo('uf-night', '梅林開局所見', knowRing(items, { role: '梅林', side: 'good', n: 3, reveal: false }), '以下係梅林自己的畫面。');
+}
+function rulesSlay(target, seatNo, back) {
+  return `<div class="actpop-card"><div class="actconf slay" data-actconf="assassinate"><h2>刺殺這位騎士？</h2><div class="actconf-who">${av(target, 56)}<div class="actconf-meta"><b>${esc(target.name)}</b><span>${seatNo}號</span></div></div><p class="actconf-note">刺中梅林紅方勝，刺錯藍方勝。取消不會刺殺。</p><div class="actconf-btns"><button type="button" class="btn ghost" data-a="ruledemo" data-rd="${back || 'noop'}">取消</button><button type="button" class="btn evil" data-a="ruledemo" data-rd="noop">確認刺殺</button></div></div></div>`;
+}
+function rulesUfHunt() {
+  const merlin = { ...DEMO_SEATS[0], seat: 1 };
+  let stage = '';
+  if (rulesUf === 'hit') stage = `<div data-uf-branch="hit"><h2>指認正確</h2><p class="center">${esc(DEMO_SEATS[5].name)} 是不忠僕從，已經叛變。<br>不參與討論，直接由他開刀。</p>${rulesSlay(merlin, 1, 'uf')}</div>`;
+  else if (rulesUf === 'miss') stage = `<div data-uf-branch="miss"><h2>指認未中</h2><p class="center">不忠僕從沒有叛變。人選不會公開。<br>刺客仍然可以照常刺殺。</p>${rulesSlay(merlin, 1, 'uf')}</div>`;
+  else if (rulesUf === 'skip') stage = `<div data-uf-branch="skip"><h2>跳過指認</h2><p class="center">刺客不指認不忠僕從，直接進行刺殺。</p>${rulesSlay(merlin, 1, 'uf')}</div>`;
+  else {
+    const hit = { ...DEMO_SEATS[5], seat: 6 };
+    const miss = { ...DEMO_SEATS[2], seat: 3 };
+    stage = `<div class="actpop-card" data-uf-branch="choose"><div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>指認僕從</div><h2>可以先指認，也可以跳過</h2><div class="vote-team">${[hit, miss].map(p => `<span class="chip">${av(p, 22)}<b class="seatno">${p.seat}號</b>${esc(p.name)}</span>`).join('')}</div><p class="actpop-note">猜錯不會向全房公開你指了誰。</p><div class="btns rules-stack"><button type="button" class="btn evil" data-a="ruledemo" data-rd="uf" data-v="hit">指認${esc(hit.name)}</button><button type="button" class="btn ghost" data-a="ruledemo" data-rd="uf" data-v="miss">指認${esc(miss.name)}</button><button type="button" class="btn ghost" data-a="ruledemo" data-rd="uf" data-v="skip">跳過指認，直接刺殺</button></div></div>`;
+  }
+  return rulesDemo('uf-hunt', '刺殺', stage + rulesSeg('uf', rulesUf, [['choose', '選擇'], ['hit', '指中'], ['miss', '指錯'], ['skip', '跳過']]), '指中就即刻由僕從開刀。指錯或跳過，仍然照常刺殺梅林，而且唔公開猜咗邊個。');
+}
+function rulesMerlinSlay() {
+  const target = { ...DEMO_SEATS[0], seat: 1 };
+  const body = `<div class="actpop-card"><div class="actconf slay" data-actconf="assassinate"><div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>刺殺時刻</div><h2>刺殺這位騎士？</h2><div class="actconf-who">${av(target, 56)}<div class="actconf-meta"><b>${esc(target.name)}</b><span>1號</span></div></div><p class="actconf-note">刺中梅林紅方勝，刺錯藍方勝。取消不會刺殺。</p><div class="actconf-btns"><button type="button" class="btn ghost" data-a="ruledemo" data-rd="noop">取消</button><button type="button" class="btn evil" data-a="ruledemo" data-rd="noop">確認刺殺</button></div></div></div>`;
+  return rulesDemo('merlin-slay', '刺殺梅林', body, '好人完成三個任務之後，由刺客指認梅林。');
+}
 function rulesHtml() {
   const tabs = TABS.map(([k, n]) => `<button type="button" data-a="rtab" data-v="${k}" class="${k === rulesTab ? 'sel' : ''}" aria-selected="${k === rulesTab ? 'true' : 'false'}">${n}</button>`).join('');
   const pages = TABS.map(([k, n], i) => `<section class="rules-page" data-tab="${k}" data-page="${i + 1}" aria-label="${n}">${rulesSection(k)}</section>`).join('');
@@ -2868,7 +2992,7 @@ function rulesSection(tab) {
     case 'overview': return P_(`<h4>🏰 遊戲目標</h4><p>圓桌旁坐著<b>亞瑟的忠臣（好人）</b>與<b>莫德雷德的爪牙（壞人）</b>。好人要完成 3 個任務；壞人要令 3 個任務失敗，或在最後刺殺梅林。</p>
       <h4>👥 人數配置</h4><table><tr><th>人數</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th></tr><tr><td>好人</td><td>3</td><td>4</td><td>4</td><td>5</td><td>6</td><td>6</td><td>7</td><td>7</td></tr><tr><td>壞人</td><td>2</td><td>2</td><td>3</td><td>3</td><td>3</td><td>4</td><td>4</td><td>5</td></tr></table>
       <h4>📱 使用方法</h4><p>一人建立房間，其他人掃二維碼或輸入 4 位房間號入座。每人手機只顯示自己的身份。重新整理或斷線會自動回到原座位（同一部手機同一瀏覽器）。</p>`);
-    case 'sides': return `<div class="rolegrid">${ROSTER.map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>`;
+    case 'sides': return `<div class="rolegrid">${ROSTER.map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>${rulesDemo('identity', '局內身份卡', rulesIdCard('servant'), '開局翻開嘅身份卡。藍方同紅方用色帶分開。')}`;
     case 'knows': {
       const viewer = WK_ROLES.indexOf(wkRole); const vr = wkRole;
       const seenAs = (v, r) => { if (v === 'merlin' && ROLE[r].side === 'evil' && r !== 'mordred') return ['壞人', 'e']; if (v === 'percival' && (r === 'merlin' || r === 'morgana')) return ['梅林?', 'p']; if (ROLE[v].side === 'evil' && v !== 'oberon' && ROLE[r].side === 'evil' && r !== 'oberon' && r !== v) return ['隊友', 'e']; return null; };
@@ -2887,8 +3011,9 @@ function rulesSection(tab) {
       return `<div class="card demo"><h3>一輪點行 · 動畫示範</h3><div class="track" style="margin-bottom:6px">${[2, 3, 2, 3, 3].map((sz, i) => `<div class="q ${s.quests[i] === 1 ? 'ok' : s.quests[i] === 0 ? 'bad' : (i === s.round ? 'cur' : '')}">${s.quests[i] === 1 ? '✓' : s.quests[i] === 0 ? '✕' : sz}</div>`).join('')}</div>
         <div class="rej" style="margin-top:6px">否決 ${[1, 2, 3, 4, 5].map(i => `<i class="${i <= s.rejects ? 'on' : ''}">${i}</i>`).join('')}</div>
         ${roundTable(DEMO_SEATS.slice(0, 5), { cls: x => s.team.includes(x.id) ? 'team' : '', marks: x => (s.team.includes(x.id) ? MARK_RING : '') + (x.id === s.leader ? `<span class="mfront">${MARK_CROWN}</span>` : ''), center: s.center || '' })}
-        ${s.votes ? `<div class="vcards" id="dv">${DEMO_SEATS.slice(0, 5).map((p, i) => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${s.votes[i] ? 'y' : 'n'}">${s.votes[i] ? '✓' : '✕'}</div></div></div><div class="nm">${p.name}</div></div>`).join('')}</div>` : ''}
-        ${s.qcards ? `<div class="qcards" id="dq">${s.qcards.map(c => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${c ? 'y' : 'n'}">${c ? '🛡️' : '🗡️'}</div></div></div></div>`).join('')}</div>` : ''}
+        ${s.votes ? rulesDemo('round-vote', '組隊投票', rulesVotePopup(s.round, s.team, demoRoster(5)), '全員投完先一齊公開。') + `<div class="vcards" id="dv">${DEMO_SEATS.slice(0, 5).map((p, i) => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${s.votes[i] ? 'y' : 'n'}">${s.votes[i] ? '✓' : '✕'}</div></div></div><div class="nm">${p.name}</div></div>`).join('')}</div>` : ''}
+        ${s.qcards && !(s.quests && s.quests.length) ? rulesDemo('round-quest', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住，不可按。') : ''}
+        ${s.qcards ? `<div class="qcards" id="dq">${s.qcards.map(c => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${c ? 'y' : 'n'}"><img src="/img/${c ? 'q_success' : 'q_fail'}_t.webp?v=2" alt="${c ? '成功' : '失敗'}"></div></div></div></div>`).join('')}</div>` : ''}
         <div class="cap"><b>${s.t}</b><span class="small">${s.d}</span></div>
         <div class="dots">${DEMO.map((_, i) => `<i class="${i === demoStep ? 'on' : ''}"></i>`).join('')}</div>
         <div class="btns"><button class="btn dark" data-a="demo" data-v="-1" ${demoStep ? '' : 'disabled'}>上一步</button><button class="btn" data-a="demo" data-v="1">${demoStep === DEMO.length - 1 ? '重新播放' : '下一步'}</button></div></div>`;
@@ -2896,17 +3021,22 @@ function rulesSection(tab) {
     case 'quest': return P_(`<h4>🛡️ 每輪任務人數</h4><table><tr><th>人數</th><th>第1輪</th><th>第2輪</th><th>第3輪</th><th>第4輪</th><th>第5輪</th></tr>
       ${[5, 6, 7, 8, 9, 10].map(n => `<tr><td><b>${n}人</b></td>${TEAM_SIZES[n].map((x, i) => `<td class="${n >= 7 && i === 3 ? 'two' : ''}">${x}${n >= 7 && i === 3 ? '*' : ''}</td>`).join('')}</tr>`).join('')}</table>
       <p class="small">* 紅色格：7 人或以上的第 4 輪是「保護輪」，需要 <b>2 張失敗</b>才算任務失敗。</p>
-      <h4>🃏 任務卡</h4><p>隊員秘密交出「成功」或「失敗」卡。<b>好人只能出成功</b>，壞人可以選擇。卡片洗勻後公開，只知道失敗張數，不知道是誰出的。</p>`);
+      <h4>🃏 任務卡</h4><p>隊員秘密交出「成功」或「失敗」卡。<b>好人只能出成功</b>，壞人可以選擇。卡片洗勻後公開，只知道失敗張數，不知道是誰出的。</p>
+      ${rulesDemo('quest-good', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住，標明不可按。')}`);
     case 'win': return P_(`<h4>🛡️ 好人勝利</h4><p>完成 3 個任務，<b>而且</b>刺客最後沒有刺中梅林。</p>
       <h4>🗡️ 壞人勝利（任一）</h4><ul><li>3 個任務失敗</li><li>同一輪連續 5 次組隊被否決</li><li>好人完成 3 個任務後，刺客成功刺中梅林</li></ul>
-      <h4>🗳️ 投票規則</h4><p>贊成票<b>超過半數</b>才通過，平票算否決。每次否決，隊長交給下一位，否決計數 +1；任務出發後計數歸零。</p>`);
+      <h4>🗳️ 投票規則</h4><p>贊成票<b>超過半數</b>才通過，平票算否決。每次否決，隊長交給下一位，否決計數 +1；任務出發後計數歸零。</p>
+      ${rulesMerlinSlay()}`);
     case 'tips': return P_(`<h4>🔵 好人思路</h4><ul><li>留意誰總是投票支持有失敗的隊伍。</li><li>任務失敗後，對比隊員名單，縮窄嫌疑範圍。</li><li>第 1 輪資訊少，可以多觀察發言。</li></ul>
       <h4>🧙 梅林</h4><ul><li>不要太早、太明顯地指出壞人，用投票暗示。</li><li>偶爾「猜錯」一兩次，降低被刺風險。</li></ul>
       <h4>⚔️ 派西維爾</h4><ul><li>觀察兩位「梅林?」的投票與發言，找出真梅林並替他擋刀。</li><li>可以假裝自己是梅林，吸引刺客。</li></ul>
       <h4>🔴 壞人思路</h4><ul><li>不要每次都出失敗卡，早期可以「潛伏」建立信任。</li><li>兩個壞人同隊時，協調好誰出失敗。</li><li>莫甘娜要模仿梅林的行為，混淆派西維爾。</li><li>刺客全程觀察：誰最清楚壞人是誰？</li></ul>`);
-    case 'ext': return P_(`<h4>🌊 湖中仙女 Lady of the Lake <span class="badge ok">本 App 已支援</span></h4><p>開局時交給首位隊長右手邊的玩家，即座號少一號嗰位（例如 3 號做首位隊長，仙女交 2 號；1 號做隊長就交最大號）。隊長由系統每輪自動指定：首位隨機抽，之後按座號順時針（1→2→3…）輪替。第 2、3、4 個任務結束後，持有者查驗一位玩家的陣營（只有自己看到），然後把仙女交給被查驗者。曾持有仙女的人不能被查驗。建議 8 人以上使用，可在房間設定開啟。</p>
+    case 'ext': return P_(`      <h4>🌊 湖中仙女 Lady of the Lake <span class="badge ok">本 App 已支援</span></h4><p>開局時交給首位隊長右手邊的玩家，即座號少一號嗰位（例如 3 號做首位隊長，仙女交 2 號；1 號做隊長就交最大號）。隊長由系統每輪自動指定：首位隨機抽，之後按座號順時針（1→2→3…）輪替。第 2、3、4 個任務結束後，持有者查驗一位玩家的陣營（只有自己看到），然後把仙女交給被查驗者。曾持有仙女的人不能被查驗。建議 8 人以上使用，可在房間設定開啟。</p>
+      ${rulesLadyDemo()}
       <h4>⚔️ 王者之劍 Excalibur <span class="badge grey">已實作</span></h4><p>隊長組隊時把王者之劍交給一位隊員（不可給自己）。任務卡交出後，持劍者可以選擇翻轉另一位隊員的任務卡（成功↔失敗），並私下看到原本的卡。為任務結果增加變數。</p>
+      ${rulesSwordDemo()}
       <h4>🗡️ 蘭斯洛特 Lancelot <span class="badge grey">已實作</span></h4><p>好人與壞人各有一位蘭斯洛特，開局時互相認識。第 2–4 個任務後公開抽一張忠誠牌（五張牌中有兩張「互換」），可能讓兩人陣營對調。正義蘭斯洛特即使是好人也可以出失敗卡。湖中仙女看到的是當下陣營。11 人以上預設開啟。</p>
+      ${rulesLanceDemo()}
       <p class="small">本版本已實作王者之劍、蘭斯洛特與 11–12 人局，可在開局前於房間設定開啟。</p>`);
     case 'sorcerer': return P_(`<h4>🔮 術士板 <span class="badge ok">本 App 已支援</span></h4>
       <p>開房時可以揀「標準版」、「術士」或「不忠僕從版」。標準版嘅角色表同任務計法維持不變。術士板由 5 人局起，每次都係一對加入：一位好人陣營嘅術士，一位壞人陣營嘅術士。</p>
@@ -2918,14 +3048,18 @@ function rulesSection(tab) {
       <p>隊員交完卡之後，先照平常計任務結果：數失敗張數，再睇呢一輪係咪要兩張失敗先算輸（7 人或以上嘅第 4 輪）。計完先睇魔法牌。張數係單數，結果對調；雙數（包括一張都冇）就維持原樣。</p>
       <p>計數例子：4 張成功、1 張失敗、1 張魔法。如果呢輪要兩張失敗先算輸，失敗未夠數，原本係成功；魔法係單數，結果翻成失敗。</p>
       <p>公開時只會見到成功、失敗、魔法各有幾多張，唔會公開係邊個交咗魔法或者失敗。</p>
+      ${rulesSorcDemo()}
       <p class="small">王者之劍仍然可以翻另一位隊員嘅卡。如果翻到魔法牌，嗰張會變成失敗，並唔再計入魔法張數。只有持劍者知道原本係魔法。</p>`);
     case 'unfaithful': return P_(`<h4>不忠僕從版</h4><p>房主開房時可以揀這塊板。它只供 <b>9 人</b>或 <b>10 人</b>。5–8 人同 11–12 人未有對應陣容，人數鍵會鎖住。湖中仙女同王者之劍仍然可以一齊開。蘭斯洛特同自行調整角色會關掉，因為名單已經固定。</p>
       <h4>9 人陣容</h4><p>藍方 6：梅林、派西維爾、忠臣 × 3、不忠僕從。<br>紅方 3：莫德雷德、莫甘娜、刺客。沒有奧伯倫。</p>
       <h4>10 人陣容</h4><p>藍方 6：同上。<br>紅方 4：莫德雷德、莫甘娜、刺客、奧伯倫。</p>
       <h4>不忠僕從</h4><p>身份卡同覆盤都標 <b>好人陣營</b>。任務只能出「成功」，失敗票會被拒絕。湖中仙女查他，看到的是好人，不會用查壞人的全紅結果。夜晚他只看得到刺客；他看不到其他壞人，壞人也看不到他。</p>
+      ${rulesDemo('uf-card', '不忠僕從', rulesFaces(['unfaithful']), '身份卡係好人陣營。')}
       <p>梅林會把他顯示為壞人，但仍然看不到莫德雷德。9 人局梅林看到三個「壞人」：莫甘娜、刺客、不忠僕從。10 人局看到四個，再加奧伯倫。開局畫面不會把這件事寫給其他人。</p>
+      ${rulesNightDemo()}
       <p>勝負跟壞人走。壞人贏，不忠僕從算勝；好人贏，他算負。結算、海報同歷史都照這個計，身份卡依然是好人陣營。</p>
-      <h4>刺殺</h4><p>好人完成三個任務後，刺客可以先<b>指認不忠僕從</b>，也可以跳過，直接刺殺梅林。指中的話，僕從叛變，不參與討論，立刻由他開刀。指錯的話，僕從保持好人，刺客仍然可以照常刺殺，而且不會向全房公開猜了誰。</p>`);
+      <h4>刺殺</h4><p>好人完成三個任務後，刺客可以先<b>指認不忠僕從</b>，也可以跳過，直接刺殺梅林。指中的話，僕從叛變，不參與討論，立刻由他開刀。指錯的話，僕從保持好人，刺客仍然可以照常刺殺，而且不會向全房公開猜了誰。</p>
+      ${rulesUfHunt()}`);
   }
   return '';
 }
@@ -4528,6 +4662,30 @@ document.addEventListener('click', async (e) => {
     case 'wk': wkRole = el.dataset.r; return refreshRulePage('knows');
     case 'wkrev': wkReveal = !wkReveal; return refreshRulePage('knows');
     case 'demo': demoStep = demoStep === DEMO.length - 1 && el.dataset.v === '1' ? 0 : Math.max(0, demoStep + Number(el.dataset.v)); refreshRulePage('round'); animateDemo(); return;
+    case 'ruledemo': {
+      const rd = el.dataset.rd || '';
+      const v = el.dataset.v || '';
+      if (rd === 'noop') return;
+      if (rd === 'qpick') {
+        if (el.getAttribute('aria-disabled') === 'true' || el.classList.contains('locked')) {
+          toast('你只能出「成功」');
+          return;
+        }
+        const host = el.closest('[data-demo]');
+        const note = host && host.querySelector('[data-qpick-status]');
+        if (note) note.textContent = v === 'magic' ? '示範已選：魔法' : '示範已選：成功';
+        return;
+      }
+      if (rd === 'lady') rulesLady = v || 'ask';
+      else if (rd === 'sword') rulesSword = v || 'give';
+      else if (rd === 'lance') rulesLance = Number(v);
+      else if (rd === 'sorc') rulesSorc = v || 'pick';
+      else if (rd === 'uf') rulesUf = v || 'choose';
+      else return;
+      const page = el.closest('.rules-page');
+      if (page) refreshRulePage(page.dataset.tab);
+      return;
+    }
     case 'rolepeek': { const k = el.dataset.r; return openModal(`<div class="flip on" style="cursor:default"><div class="in"><div class="face back"></div><div class="face front">${roleFace(k)}</div></div></div><p class="center" style="margin-top:14px">${ROLE[k].d}</p><button class="btn" id="ok">關閉</button>`, (m) => $('#ok', m).onclick = closeModal); }
   }
 });

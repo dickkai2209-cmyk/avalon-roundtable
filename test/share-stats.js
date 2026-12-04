@@ -26,15 +26,18 @@ function loadShareFns() {
   if (start < 0 || end < 0) throw new Error('share stats helpers missing');
   const ROLE = {
     merlin: { side: 'good', n: '梅林' }, percival: { side: 'good', n: '派西維爾' }, servant: { side: 'good', n: '亞瑟的忠臣' },
-    lancelot_good: { side: 'good', n: '蘭斯洛特（正）' }, assassin: { side: 'evil', n: '刺客' }, morgana: { side: 'evil', n: '莫甘娜' },
+    unfaithful: { side: 'good', n: '不忠僕從' }, lancelot_good: { side: 'good', n: '蘭斯洛特（正）' },
+    sorcerer_good: { side: 'good', n: '術士' }, assassin: { side: 'evil', n: '刺客' }, morgana: { side: 'evil', n: '莫甘娜' },
     mordred: { side: 'evil', n: '莫德雷德' }, oberon: { side: 'evil', n: '奧伯倫' }, minion: { side: 'evil', n: '莫德雷德的爪牙' },
-    lancelot_evil: { side: 'evil', n: '蘭斯洛特（邪）' },
+    lancelot_evil: { side: 'evil', n: '蘭斯洛特（邪）' }, sorcerer_evil: { side: 'evil', n: '術士' },
+    knight: { side: 'good', n: '騎士' },
   };
   const RN = {
-    merlin: '梅林', percival: '派西維爾', servant: '忠臣', lancelot_good: '蘭斯洛特（正）', assassin: '刺客',
-    morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '爪牙', lancelot_evil: '蘭斯洛特（邪）',
+    merlin: '梅林', percival: '派西維爾', servant: '忠臣', unfaithful: '不忠僕從', lancelot_good: '蘭斯洛特（正）',
+    sorcerer_good: '術士', assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '爪牙',
+    lancelot_evil: '蘭斯洛特（邪）', sorcerer_evil: '術士',
   };
-  return new Function('ROLE', 'RN', src.slice(start, end) + '\nreturn { campPlayed, topDrawnRole, shareRoleName, SHARE_ROLE_ORDER };')(ROLE, RN);
+  return new Function('ROLE', 'RN', src.slice(start, end) + '\nreturn { campPlayed, topDrawnRole, topWinRateRole, shareRoleName, SHARE_ROLE_ORDER };')(ROLE, RN);
 }
 
 class CDP {
@@ -66,9 +69,11 @@ class CDP {
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
   const dbSrc = fs.readFileSync(path.join(__dirname, '../db.js'), 'utf8');
-  assert(html.includes('style.css?v=95') && html.includes('app.js?v=91'), 'style cache is 95 and app cache is 91');
-  assert(!html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'style 94 and app 90 are not reused');
-  assert(app.includes('好人場數') && app.includes('壞人場數') && app.includes('抽得最多的角色'), 'the share card names both camps and the most-drawn role');
+  assert(html.includes('style.css?v=95') && html.includes('app.js?v=92'), 'style cache is 95 and app cache is 92');
+  assert(!html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'style 94 and app 91 are not reused');
+  assert(app.includes('好人場數') && app.includes('壞人場數') && app.includes('抽得最多的角色') && app.includes('勝率最高的角色'), 'the share card names both camps, the most-drawn role, and the highest win rate');
+  assert(!app.includes('胜率'), 'the win-rate label stays in Traditional Chinese');
+  assert(app.includes('const rateRole = !r ? topWinRateRole'), 'the win-rate column is only painted on the 我的戰績 card');
   assert(!app.includes('坏人') && !app.includes('场数') && !app.includes('怀人'), 'camp labels stay in Traditional Chinese');
   assert(app.includes('總場數') && app.includes("['勝率'") && app.includes("['MVP'"), 'the original three tiles stay');
   assert(app.includes('Amigosparty · Teddy Design Limited') && app.includes('一齊嚟玩阿瓦隆！'), 'credits and the short invite line stay');
@@ -92,6 +97,31 @@ class CDP {
   assert(recent.role === 'morgana', 'the most recent tied role wins when both have end times');
   const lance = fns.campPlayed({ lancelot_good: { played: 2, won: 2 } });
   assert(lance.good === 2 && lance.evil === 0, 'lancelot_good counts as 好人 even if that game ended on the other side');
+  assert(fns.SHARE_ROLE_ORDER.includes('unfaithful') && fns.SHARE_ROLE_ORDER.includes('sorcerer_good') && fns.SHARE_ROLE_ORDER.includes('sorcerer_evil'), 'share order includes 不忠僕從 and both 術士');
+  assert(fns.topWinRateRole(null) === null && fns.topWinRateRole({}) === null, 'no roles means no win-rate role');
+  assert(fns.topWinRateRole({ merlin: { played: 0, won: 0 } }) === null, 'zero games is not a win rate');
+  assert(fns.topWinRateRole({ merlin: { played: 3 } }) === null && fns.topWinRateRole({ merlin: { played: 3, won: null } }) === null, 'a missing win count is not invented');
+  assert(fns.topWinRateRole({ not_a_role: { played: 4, won: 4 }, merlin: { played: 0, won: 1 } }) === null, 'a key with no side is skipped');
+  const twoThirds = fns.topWinRateRole({ sorcerer_evil: { played: 3, won: 2 }, servant: { played: 2, won: 1 } });
+  assert(twoThirds.role === 'sorcerer_evil' && twoThirds.won === 2 && twoThirds.played === 3, '2/3 beats 1/2, and a bad sorcerer is eligible');
+  const fewer = fns.topWinRateRole({ assassin: { played: 3, won: 2, at: 1 }, merlin: { played: 5, won: 3, at: 9 } });
+  assert(fewer.role === 'assassin', 'the higher exact rate wins even with fewer games');
+  const moreGames = fns.topWinRateRole({ percival: { played: 2, won: 1, at: 9 }, morgana: { played: 4, won: 2, at: 1 } });
+  assert(moreGames.role === 'morgana', 'equal rates pick the role with more games before the later time');
+  const laterRate = fns.topWinRateRole({ percival: { played: 2, won: 1, at: 100 }, morgana: { played: 2, won: 1, at: 900 } });
+  assert(laterRate.role === 'morgana', 'equal rate and games pick the later at');
+  const orderRate = fns.topWinRateRole({ assassin: { played: 2, won: 1, at: 500 }, merlin: { played: 2, won: 1, at: 500 } });
+  assert(orderRate.role === 'merlin', 'equal rate, games, and time use SHARE_ROLE_ORDER');
+  const unknownOrder = fns.topWinRateRole({ knight: { played: 2, won: 1, at: 5 }, merlin: { played: 2, won: 1, at: 5 } });
+  assert(unknownOrder.role === 'merlin', 'a key missing from SHARE_ROLE_ORDER loses the last tie-break');
+  const uf = fns.topWinRateRole({ unfaithful: { played: 1, won: 1 }, merlin: { played: 4, won: 2 } });
+  assert(uf.role === 'unfaithful', '不忠僕從 is eligible and 1/1 beats 1/2');
+  const sg = fns.topWinRateRole({ sorcerer_good: { played: 2, won: 2 }, assassin: { played: 5, won: 1 } });
+  assert(sg.role === 'sorcerer_good', 'a good sorcerer is eligible');
+  const lances = fns.topWinRateRole({ lancelot_good: { played: 1, won: 1 }, lancelot_evil: { played: 3, won: 1 } });
+  assert(lances.role === 'lancelot_good', 'both Lancelots are eligible and the higher rate wins');
+  const sameBoth = { merlin: { played: 4, won: 4, at: 3 }, servant: { played: 2, won: 1, at: 2 } };
+  assert(fns.topDrawnRole(sameBoth).role === 'merlin' && fns.topWinRateRole(sameBoth).role === 'merlin', 'one role can be both most-drawn and highest win rate');
 
   process.env.DATA_DIR = DATA;
   process.env.DATABASE_URL = '';
@@ -158,6 +188,9 @@ class CDP {
   assert(camps.good === 10 && camps.evil === 6, 'printed camps are 10 好人 and 6 壞人');
   const top = fns.topDrawnRole(st.roles);
   assert(top.role === 'merlin' && top.played === 5, 'merlin is the most-drawn role');
+  const rate = fns.topWinRateRole(st.roles);
+  assert(rate.role === 'assassin' && rate.won === 2 && rate.played === 3, 'assassin 2/3 is the highest exact win rate, ahead of merlin 3/5');
+  assert(rate.role !== top.role, 'most-drawn and highest win rate are different roles on this card');
 
   delete st.roles.merlin.at;
   const restored = await db.getStats(user.id);
@@ -180,6 +213,16 @@ class CDP {
   const morganaAt = await play(tied, 'morgana', 'evil', false, false);
   const ts = await db.getStats(tied.id);
   assert(fns.topDrawnRole(ts.roles).role === 'morgana' && ts.roles.morgana.at === morganaAt, 'equal counts pick the role dealt in the later game');
+
+  const same = await db.createGuest({ guestKey: 'simsharesame01', name: 'Same' });
+  const sameToken = await db.createSession(same.id);
+  await play(same, 'merlin', 'good', true, false);
+  await play(same, 'merlin', 'good', true, false);
+  await play(same, 'merlin', 'good', true, false);
+  await play(same, 'servant', 'good', true, false);
+  await play(same, 'servant', 'good', false, false);
+  const sameStats = await db.getStats(same.id);
+  assert(fns.topDrawnRole(sameStats.roles).role === 'merlin' && fns.topWinRateRole(sameStats.roles).role === 'merlin', 'stored games can make one role both most-drawn and highest win rate');
 
   db.flush();
 
@@ -258,13 +301,19 @@ class CDP {
         mvp: has(710, 990, 290, 110, [210, 154, 0], 40),
         good: has(90, 1150, 420, 100, [47, 111, 232], 24),
         evil: has(560, 1150, 420, 100, [226, 58, 82], 24),
-        ink: has(280, 1320, 620, 120, [31, 38, 51], 18),
+        leftInk: has(230, 1340, 250, 90, [31, 38, 51], 22),
+        rightInk: has(710, 1340, 250, 90, [31, 38, 51], 22),
+        leftStat: has(230, 1410, 220, 55, [47, 111, 232], 30),
+        rightStat: has(710, 1410, 240, 55, [226, 58, 82], 30),
+        split: pure(1389, 534, 546),
         gap: pure(1560, 80, 1000),
         qr: pure(1626, 160, 270),
       };
     })()`);
     assert(pixels.w === 1080 && pixels.h === 1920, 'canvas size stays 1080×1920');
-    assert(pixels.mvp && pixels.good && pixels.evil && pixels.ink, 'MVP, 好人, 壞人, and the role name are painted (' + JSON.stringify(pixels) + ')');
+    assert(pixels.mvp && pixels.good && pixels.evil && pixels.leftInk && pixels.rightInk, 'MVP, 好人, 壞人, and both role names are painted (' + JSON.stringify(pixels) + ')');
+    assert(pixels.leftStat && pixels.rightStat, 'the left count stays blue and the right win rate stays red (' + JSON.stringify(pixels) + ')');
+    assert(pixels.split < 0.4, 'the two role cards leave a gap instead of one full-width tile (' + pixels.split + ')');
     assert(pixels.gap < 0.35, 'the gap above the footer is not a white tile (' + pixels.gap + ')');
     assert(pixels.qr > 0.7, 'the QR pad is still in the footer (' + pixels.qr + ')');
 
@@ -302,6 +351,38 @@ class CDP {
       await cdp.shot('share-sheet-' + tag);
       await cardStill(w, 'story-card-' + tag);
     }
+    fs.copyFileSync(path.join(ART, 'share-sheet-375.png'), path.join(ART, 'share-winrate-sheet-375.png'));
+    fs.copyFileSync(path.join(ART, 'story-card-375.png'), path.join(ART, 'share-winrate-card-375.png'));
+    fs.copyFileSync('/tmp/story-card-full.png', path.join(ART, 'share-winrate-card-full.png'));
+
+    await setSize(375, 812);
+    await cdp.eval(`localStorage.setItem('cc.token', ${JSON.stringify(sameToken)}); localStorage.setItem('cc.guest', 'simsharesame01'); localStorage.setItem('cc.pid', ${JSON.stringify(same.id)}); localStorage.setItem('cc.profile', JSON.stringify({ name:'Same', avatar:'fox', bg:'#fff7ea', fx:'spot', pendant:'none' }));`);
+    await cdp.send('Page.navigate', { url: APP });
+    await cdp.eval(`new Promise(r => { const t = setInterval(() => { const el = document.querySelector('[data-a="go"][data-v="stats"]'); if (el && document.body.innerText.includes('Same')) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 8000); })`);
+    await cdp.eval(`document.querySelector('[data-a="go"][data-v="stats"]').click()`);
+    await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('[data-a="storystats"]')) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 8000); })`);
+    await cdp.eval(`document.querySelector('[data-a="storystats"]').click()`);
+    await cdp.eval(`new Promise(r => { const t = setInterval(() => { const i = document.querySelector('#sheet img'); if (i && i.complete && i.naturalWidth === 1080 && i.naturalHeight === 1920) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 8000); })`);
+    const samePixels = await cdp.eval(`(async () => {
+      const c = await window.__av.makeStory(null);
+      const x = c.getContext('2d');
+      const has = (x0, y0, w, h, rgb, tol) => {
+        const d = x.getImageData(x0, y0, w, h).data;
+        for (let i = 0; i < d.length; i += 16) {
+          if (Math.abs(d[i] - rgb[0]) <= tol && Math.abs(d[i + 1] - rgb[1]) <= tol && Math.abs(d[i + 2] - rgb[2]) <= tol) return true;
+        }
+        return false;
+      };
+      return {
+        left: has(230, 1340, 250, 90, [31, 38, 51], 22),
+        right: has(710, 1340, 250, 90, [31, 38, 51], 22),
+        leftBlue: has(230, 1410, 220, 55, [47, 111, 232], 30),
+        rightBlue: has(710, 1410, 240, 55, [47, 111, 232], 30),
+      };
+    })()`);
+    assert(samePixels.left && samePixels.right && samePixels.leftBlue && samePixels.rightBlue, 'the same role is painted in both columns (' + JSON.stringify(samePixels) + ')');
+    await cdp.shot('share-winrate-same-sheet-375');
+    await cardStill(375, 'share-winrate-same-375');
     console.log('SHARE STATS TESTS PASSED');
   } finally {
     srv.kill('SIGKILL');

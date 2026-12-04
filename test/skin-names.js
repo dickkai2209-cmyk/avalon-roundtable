@@ -133,7 +133,10 @@ class Page {
         color: ncs.color, size: parseFloat(ncs.fontSize),
         sw: rn.scrollWidth, cw: Math.ceil(frame.width),
         nw: img.naturalWidth, nh: img.naturalHeight, dw: img.clientWidth, dh: img.clientHeight,
-        dpr: window.devicePixelRatio,
+        dpr: window.devicePixelRatio, vw: window.innerWidth, vh: window.innerHeight,
+        subTop: ov.querySelector('.sp-sub').getBoundingClientRect().top,
+        eqTop: btn.getBoundingClientRect().top,
+        xBottom: ov.querySelector('#sp-x').getBoundingClientRect().bottom,
         btn: btn.textContent, dis: btn.disabled,
         side: card.classList.contains('evil') ? 'evil' : (card.classList.contains('good') ? 'good' : ''),
         pad: parseFloat(getComputedStyle(card).paddingTop),
@@ -150,7 +153,8 @@ class Page {
     assert(prev.open && prev.href === before.href && prev.app, 'preview does not refresh or rebuild the picker');
     assert(prev.src.includes('/img/percival_festive.webp') && !prev.src.includes('_t.'), 'preview uses full festive art');
     assert(prev.nw === 480 && prev.nh === 640, 'preview bitmap is the full 480×640 file (' + prev.nw + '×' + prev.nh + ')');
-    assert(prev.dw * prev.dpr <= prev.nw + 1 && prev.dh * prev.dpr <= prev.nh + 1, 'preview is not scaled above the source (' + prev.dw + 'css ×' + prev.dpr + ')');
+    assert(prev.dw >= prev.vw * 0.8 && (prev.frameR - prev.frameL) >= prev.vw * 0.9, 'preview card fills most of the 375px width (art ' + Math.round(prev.dw) + ', frame ' + Math.round(prev.frameR - prev.frameL) + ', view ' + prev.vw + ')');
+    assert(prev.frameT >= 0 && prev.subTop >= prev.frameB - 1 && prev.eqTop >= prev.subTop - 1 && prev.xBottom <= prev.vh + 1, 'caption, 換上, and 關閉 stay on screen below the card');
     assert(prev.fit === 'contain', 'preview art is contained, not cropped');
     assert(prev.nw > 0 && Math.abs(prev.dw / prev.dh - prev.nw / prev.nh) < 0.04, 'displayed art keeps its aspect ratio');
     assert(prev.side === 'good' && prev.pad >= 12 && prev.inset >= 1 && prev.corners === 4 && prev.crest, 'good preview sits in a rimmed card');
@@ -176,10 +180,18 @@ class Page {
     await cdp.shot('skin-preview-merlin-375');
     await size(390, 844);
     await sleep(40);
-    const wide = await cdp.eval(`(() => { const img = document.querySelector('.skinprev img'); const rn = document.querySelector('.skinprev .rn'); const doc = document.documentElement; return { fit: getComputedStyle(img).objectFit, lines: rn.getClientRects().length, sw: rn.scrollWidth, cw: rn.clientWidth, color: getComputedStyle(rn).color, docSW: doc.scrollWidth, docCW: doc.clientWidth, dw: img.clientWidth, dh: img.clientHeight, nw: img.naturalWidth, nh: img.naturalHeight }; })()`);
+    const wide = await cdp.eval(`(() => { const img = document.querySelector('.skinprev img'); const rn = document.querySelector('.skinprev .rn'); const frame = document.querySelector('.sp-frame').getBoundingClientRect(); const sub = document.querySelector('.sp-sub').getBoundingClientRect(); const x = document.querySelector('#sp-x').getBoundingClientRect(); const doc = document.documentElement; return { fit: getComputedStyle(img).objectFit, lines: rn.getClientRects().length, sw: rn.scrollWidth, cw: rn.clientWidth, color: getComputedStyle(rn).color, docSW: doc.scrollWidth, docCW: doc.clientWidth, dw: img.clientWidth, dh: img.clientHeight, nw: img.naturalWidth, nh: img.naturalHeight, vw: innerWidth, vh: innerHeight, fw: frame.width, frameT: frame.top, frameB: frame.bottom, subTop: sub.top, xBottom: x.bottom }; })()`);
     assert(wide.fit === 'contain' && wide.lines === 1 && lum(wide.color) > 0.75 && wide.sw <= wide.cw + 1, '390px large preview name stays one bright line');
     assert(Math.abs(wide.dw / wide.dh - wide.nw / wide.nh) < 0.04 && wide.docSW <= wide.docCW + 1, '390px art is contained without horizontal overflow');
+    assert(wide.dw >= wide.vw * 0.8 && wide.fw >= wide.vw * 0.9, '390px preview card fills most of the width (art ' + Math.round(wide.dw) + ', frame ' + Math.round(wide.fw) + ')');
+    assert(wide.frameT >= 0 && wide.subTop >= wide.frameB - 1 && wide.xBottom <= wide.vh + 1, '390px caption and 關閉 stay on screen');
     await cdp.shot('skin-preview-merlin-390');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+    await sleep(40);
+    const hi = await cdp.eval(`(() => { const img = document.querySelector('.skinprev img'); const frame = document.querySelector('.sp-frame').getBoundingClientRect(); const x = document.querySelector('#sp-x').getBoundingClientRect(); return { dpr: window.devicePixelRatio, dw: img.clientWidth, fw: frame.width, frameT: frame.top, xBottom: x.bottom, vw: innerWidth, vh: innerHeight }; })()`);
+    assert(hi.dpr === 3 && hi.dw >= hi.vw * 0.8 && hi.fw >= hi.vw * 0.9 && hi.dw > 240, '3× screen keeps the large card instead of the 160px cap (art ' + Math.round(hi.dw) + ')');
+    assert(hi.frameT >= 0 && hi.xBottom <= hi.vh + 1, '3× preview keeps 關閉 on screen');
+    await size(390, 844);
     await cdp.eval(`document.querySelector('#sp-eq').click()`);
     await cdp.eval(`new Promise(r => { const t = setInterval(() => { const toast = document.querySelector('#toast'); if (toast && /已換上：梅林 · 日常便服/.test(toast.textContent)) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 4000); })`);
     const equipped = await cdp.eval(`(() => ({ toast: document.querySelector('#toast').textContent, sel: document.querySelector('.skin[data-r="merlin"][data-s="casual"]').classList.contains('sel'), btn: document.querySelector('#sp-eq').textContent, dis: document.querySelector('#sp-eq').disabled, classic: document.querySelector('.skin[data-r="merlin"][data-s="classic"]').classList.contains('sel') }))()`);
@@ -191,7 +203,7 @@ class Page {
     const motion = await cdp.eval(`(() => { const ov = document.querySelector('.skinprev'); const cs = getComputedStyle(ov); return { anim: cs.animationName, text: ov.querySelector('.rn').textContent }; })()`);
     assert(motion.anim === 'none' && motion.text === '梅林', 'reduced motion keeps a still preview with the role name');
 
-    // Every role and skin in this preview: full file, no upscale, card rim, good and evil.
+    // Every role and skin in this preview: full master file, a large card, rim, good and evil.
     await cdp.eval(`document.querySelector('#sp-x').click()`);
     const audit = await cdp.eval(`(async () => {
       const evil = { assassin:1, morgana:1, mordred:1, oberon:1, minion:1, sorcerer_evil:1 };
@@ -213,6 +225,10 @@ class Page {
           role: tile.dataset.r, skin: tile.dataset.s,
           src: img.getAttribute('src'), nw: img.naturalWidth, nh: img.naturalHeight,
           dw: img.clientWidth, dh: img.clientHeight, dpr: window.devicePixelRatio,
+          vw: window.innerWidth, vh: window.innerHeight, fw: fr.width, frameTop: fr.top, frameBottom: fr.bottom,
+          subTop: sub.getBoundingClientRect().top,
+          eqTop: document.querySelector('#sp-eq').getBoundingClientRect().top,
+          xBottom: document.querySelector('#sp-x').getBoundingClientRect().bottom,
           side: frame.classList.contains('evil') ? 'evil' : (frame.classList.contains('good') ? 'good' : ''),
           want: evil[tile.dataset.r] ? 'evil' : 'good',
           pad: parseFloat(getComputedStyle(frame).paddingTop),
@@ -237,13 +253,29 @@ class Page {
       assert(row.src.startsWith('/img/') && /\/[^/]+\.webp(\?v=2)?$/.test(row.src) && !row.src.includes('_t.'), row.role + '/' + row.skin + ' uses the full file (' + row.src + ')');
       assert(master ? row.src.includes('?v=2') : !row.src.includes('?v='), row.role + '/' + row.skin + ' cache query matches the art (' + row.src + ')');
       assert(row.nw === (master ? 864 : 480) && row.nh === (master ? 1152 : 640), row.role + '/' + row.skin + ' bitmap is the stored master (' + row.nw + '×' + row.nh + ')');
-      assert(row.dw * row.dpr <= row.nw + 1 && row.dh * row.dpr <= row.nh + 1, row.role + '/' + row.skin + ' is not upscaled');
+      assert(row.dw >= row.vw * 0.8 && row.fw >= row.vw * 0.9, row.role + '/' + row.skin + ' card fills most of the width (art ' + Math.round(row.dw) + ', frame ' + Math.round(row.fw) + ')');
+      assert(row.frameTop >= 0 && row.subTop >= row.frameBottom - 1 && row.eqTop >= row.subTop - 1 && row.xBottom <= row.vh + 1, row.role + '/' + row.skin + ' keeps the caption and buttons on screen');
       assert(Math.abs(row.dw / row.dh - 480 / 640) < 0.04, row.role + '/' + row.skin + ' keeps card proportions');
       assert(row.side === row.want && row.pad >= 12 && row.corners === 4 && row.inset, row.role + '/' + row.skin + ' sits in a ' + row.want + ' card frame');
       assert(row.lines === 1 && row.enLines === 1 && row.nameIn && row.enIn, row.role + '/' + row.skin + ' name stays inside the card');
       assert(row.x === '關閉' && row.eq && row.sub.includes('·'), row.role + '/' + row.skin + ' keeps the subtitle and 關閉');
     }
     assert(audit.every(x => x.x === '關閉' && x.eq && x.sub.includes('·')), 'preview keeps 換上/關閉 and the skin subtitle');
+
+    // Evil card at both phone widths, same large frame as 梅林.
+    await cdp.eval(`document.querySelector('#toast').classList.add('hidden')`);
+    await size(390, 844);
+    await cdp.eval(`document.querySelector('.skin[data-r="assassin"][data-s="classic"]').click()`);
+    await cdp.eval(`new Promise(r => { const t = setInterval(() => { const img = document.querySelector('.skinprev img'); if (img && img.naturalWidth) { clearInterval(t); r(1); } }, 30); setTimeout(() => r(0), 4000); })`);
+    await cdp.shot('skin-preview-assassin-390');
+    await size(375, 812);
+    await sleep(80);
+    const evil = await cdp.eval(`(() => { const img = document.querySelector('.skinprev img'); const frame = document.querySelector('.sp-frame'); const fr = frame.getBoundingClientRect(); const x = document.querySelector('#sp-x').getBoundingClientRect(); return { side: frame.className, dw: img.clientWidth, fw: fr.width, frameT: fr.top, xBottom: x.bottom, vw: innerWidth, vh: innerHeight, src: img.getAttribute('src') }; })()`);
+    assert(evil.side.includes('evil') && evil.src.includes('/img/assassin.webp') && !evil.src.includes('_t.'), 'assassin preview uses the full master');
+    assert(evil.dw >= evil.vw * 0.8 && evil.fw >= evil.vw * 0.9 && evil.frameT >= 0 && evil.xBottom <= evil.vh + 1, '375px evil card is just as large and keeps 關閉 on screen');
+    await cdp.shot('skin-preview-assassin-375');
+    await cdp.eval(`document.querySelector('#sp-x').click()`);
+    await size(390, 844);
 
     // Every role's full-card caption (rules peek uses the same face) stays one light line.
     await cdp.eval(`document.querySelector('#backBtn').click()`);

@@ -277,8 +277,16 @@ function walk(v, where) {
     assert(emptyBody.players.length === 0 && emptyBody.limit === 100 && !Object.prototype.hasOwnProperty.call(emptyBody, 'me'), 'a server with no completed games returns an empty list and no me');
 
     const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+    const mvpRule = (css.match(/\.lb-mvp\{[^}]*\}/) || [''])[0];
+    const mvpNRule = (css.match(/(?:^|[{}\s])\.lb-mvp-n\{[^}]*\}/) || [''])[0];
     assert(src.includes('function checkAch') && src.includes('10次MVP') && src.includes("laurel"), 'achievement and MVP reward logic stays in the client');
     assert(!src.includes('BOARD_NOTE') && !src.includes('lb-note') && !src.includes('aria-describedby'), 'the rules note is gone from the client');
+    assert(src.includes('function lbMvpChip') && src.includes("if (!(mvp > 0)) return ''") && src.includes('function lbMvpAria'), 'a zero MVP count does not render the chip');
+    assert((src.split('lbMvpChip(').length - 1) === 3 && (src.split('lbMvpAria(').length - 1) === 4, 'the pin and every list row share the zero-MVP omission');
+    assert(mvpRule.includes('gap:3px') && mvpRule.includes('width:max-content') && !/width:\s*78px/.test(mvpRule), 'the chip hugs its content with a 3px gap instead of a fixed 78px');
+    assert(mvpNRule && !/width:/.test(mvpNRule), 'the count is not a fixed 2ch column');
+    assert(css.includes('.lb li[data-rank="1"] .lb-mvp') && css.includes('.lb-mvp::after{animation:none;opacity:0}'), 'rank-1 plate and reduced-motion shimmer stay');
 
     chrome = spawn('google-chrome', ['--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=' + CDP, '--user-data-dir=/tmp/chrome-lb-' + Date.now(), 'about:blank'], { stdio: 'ignore' });
     class Page {
@@ -346,14 +354,14 @@ function walk(v, where) {
         rows: rows.slice(0, 8), n: rows.length,
         note: !!document.querySelector('#lb-note') || !!document.querySelector('.lb-note') || !!document.querySelector('[aria-describedby]'),
         rules: /全球所有玩家|唔係只計呢間房|固定身份編號|四捨五入/.test(document.body.innerText),
-        pin: pin ? { state: pin.dataset.state, text: pin.innerText.replace(/\\s+/g, ' ').trim(), above: !!(list && (pin.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)) } : null,
+        pin: pin ? { state: pin.dataset.state, text: pin.innerText.replace(/\\s+/g, ' ').trim(), label: pin.getAttribute('aria-label') || '', chip: !!pin.querySelector('.lb-mvp'), above: !!(list && (pin.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)) } : null,
         title: document.querySelector('#topTitle').textContent, scroll: app.scrollHeight, body: document.body.innerText.includes('機械sim'),
         heading: !!document.querySelector('#app h3'),
       };
     })()`);
     assert(ui.title === '排行榜' && ui.n === 100 && !ui.heading, 'mobile board lists 100 rows under the top-bar 排行榜 title and drops the card heading');
     assert(!ui.note && !ui.rules, 'the rules note and its description link are gone');
-    assert(ui.pin && ui.pin.above && ui.pin.state === 'unranked' && ui.pin.text.includes('你的排名') && ui.pin.text.includes('未上榜') && ui.pin.text.includes('0%') && ui.pin.text.includes('MVP 0') && !ui.pin.text.includes('MVP 次數') && ui.pin.text.includes('0勝/0場') && !ui.pin.text.includes('示例甲'), '0 games pins 未上榜 with zeroed stats and does not borrow another player');
+    assert(ui.pin && ui.pin.above && ui.pin.state === 'unranked' && ui.pin.text.includes('你的排名') && ui.pin.text.includes('未上榜') && ui.pin.text.includes('0%') && !ui.pin.chip && !ui.pin.text.includes('MVP') && !ui.pin.label.includes('MVP') && ui.pin.text.includes('0勝/0場') && !ui.pin.text.includes('示例甲'), '0 games pins 未上榜 with zeroed stats, hides MVP 0, and does not borrow another player');
     assert(!ui.body, 'fixture names are not rendered');
     const top = ui.rows[0];
     assert(top.text.includes('精確乙') && top.text.includes('33%') && top.text.includes('13勝/40場') && top.text.includes('MVP 13') && top.text.indexOf('MVP 13') < top.text.indexOf('33%'), 'first row is the most MVP, with the win rate still visible');
@@ -446,22 +454,28 @@ function walk(v, where) {
       const av = pin.querySelector('.av').getBoundingClientRect();
       const nm = pin.querySelector('.nm').getBoundingClientRect();
       const mvpEl = pin.querySelector('.lb-mvp');
-      const mvp = mvpEl.getBoundingClientRect();
       const rateEl = pin.querySelector('.lb-me-rate');
       const rate = rateEl.getBoundingClientRect();
       const label = pin.querySelector('.lb-me-k').getBoundingClientRect();
       const subs = [...pin.querySelectorAll('.lb-me-sub')].map(el => el.getBoundingClientRect());
+      const base = {
+        inside, overflow,
+        clearRank: av.left >= rank.right - 1,
+        rateInside: rate.right <= box.right - 4 && rate.width > 0,
+        labelAbove: label.bottom <= Math.min(rank.top, av.top) + 2,
+        under: subs.length === 2 && subs[0].top >= nm.bottom - 1 && subs[1].top >= subs[0].bottom - 1,
+        noChip: !mvpEl,
+        gap: Math.round((av.left - rank.right) * 10) / 10,
+      };
+      if (!mvpEl) return { ...base, clearName: nm.right <= box.right - 4 && nm.width > 0 };
+      const mvp = mvpEl.getBoundingClientRect();
       const mvpPx = parseFloat(getComputedStyle(mvpEl.querySelector('.lb-mvp-n')).fontSize);
       const ratePx = parseFloat(getComputedStyle(rateEl).fontSize);
       return {
-        inside, overflow,
-        clearRank: av.left >= rank.right - 1,
+        ...base,
         clearName: mvp.left >= nm.right - 1,
-        rateInside: mvp.right <= box.right - 4 && rate.right <= box.right - 4 && rate.width > 0,
-        labelAbove: label.bottom <= Math.min(rank.top, av.top) + 2,
-        under: subs.length === 2 && subs[0].top >= nm.bottom - 1 && subs[1].top >= subs[0].bottom - 1,
+        rateInside: base.rateInside && mvp.right <= box.right - 4,
         mvpLarger: mvpPx > ratePx,
-        gap: Math.round((av.left - rank.right) * 10) / 10,
       };
     })()`;
     async function setPhone(w, h) {
@@ -501,13 +515,38 @@ function walk(v, where) {
     const fit375 = await cdp.eval(fitExpr);
     const pin375 = await cdp.eval(pinFitExpr);
     assert(!fit375.overflow && fit375.bad.length === 0 && fit375.aligned, '375 board keeps MVP left of the percent without covering the face ' + JSON.stringify(fit375));
-    assert(pin375.inside && !pin375.overflow && pin375.clearRank && pin375.clearName && pin375.rateInside && pin375.labelAbove && pin375.under && pin375.mvpLarger, '375 pin card keeps the rank, face, name, MVP count, and win rate apart ' + JSON.stringify(pin375));
+    assert(pin375.inside && !pin375.overflow && pin375.clearRank && pin375.clearName && pin375.rateInside && pin375.labelAbove && pin375.under && pin375.noChip, '375 pin with 0 MVP hides the chip and keeps the rank, face, name, and win rate apart ' + JSON.stringify(pin375));
+    const chipExpr = `(() => {
+      const row = name => [...document.querySelectorAll('.lb li')].find(li => (li.querySelector('.nm') || {}).textContent === name);
+      const measure = li => {
+        const mvp = li && li.querySelector('.lb-mvp');
+        if (!mvp) return { has: false };
+        const k = mvp.querySelector('.lb-mvp-k').getBoundingClientRect();
+        const n = mvp.querySelector('.lb-mvp-n').getBoundingClientRect();
+        const box = mvp.getBoundingClientRect();
+        return {
+          has: true,
+          gap: Math.round((n.left - k.right) * 10) / 10,
+          width: Math.round(box.width * 10) / 10,
+          nWidth: Math.round(n.width * 10) / 10,
+          clipped: mvp.scrollWidth > mvp.clientWidth + 1,
+        };
+      };
+      return { one: measure(row('示例丙')), many: measure(row('精確乙')), three: measure(row('示例甲')) };
+    })()`;
+    const chip375 = await cdp.eval(chipExpr);
+    assert(chip375.one.has && chip375.three.has && chip375.many.has, 'rows with MVP 1+ show the chip ' + JSON.stringify(chip375));
+    assert(chip375.one.gap <= 6 && chip375.one.gap >= 0 && chip375.many.gap <= 6 && chip375.three.gap <= 6, 'MVP sits a few pixels from the count ' + JSON.stringify(chip375));
+    assert(chip375.many.width > chip375.one.width + 4 && chip375.many.nWidth > chip375.one.nWidth + 4 && Math.abs(chip375.one.width - 78) > 4, 'the chip hugs its content instead of a fixed 78px and 2ch split ' + JSON.stringify(chip375));
+    assert(!chip375.one.clipped && !chip375.many.clipped && !chip375.three.clipped, 'single-digit and 10+ counts stay inside the chip ' + JSON.stringify(chip375));
     await shot('pin-me-unranked-375');
     await setPhone(390, 844);
     const fit390 = await cdp.eval(fitExpr);
     const pin390 = await cdp.eval(pinFitExpr);
     assert(!fit390.overflow && fit390.bad.length === 0 && fit390.aligned, '390 board keeps MVP left of the percent without covering the face ' + JSON.stringify(fit390));
-    assert(pin390.inside && !pin390.overflow && pin390.clearRank && pin390.clearName && pin390.rateInside && pin390.labelAbove && pin390.under && pin390.mvpLarger, '390 pin card keeps the rank, face, name, MVP count, and win rate apart ' + JSON.stringify(pin390));
+    assert(pin390.inside && !pin390.overflow && pin390.clearRank && pin390.clearName && pin390.rateInside && pin390.labelAbove && pin390.under && pin390.noChip, '390 pin with 0 MVP hides the chip and keeps the rank, face, name, and win rate apart ' + JSON.stringify(pin390));
+    const chip390 = await cdp.eval(chipExpr);
+    assert(chip390.one.has && chip390.many.has && chip390.one.gap <= 6 && chip390.many.gap <= 6 && chip390.many.width > chip390.one.width + 4 && chip390.many.nWidth > chip390.one.nWidth + 4 && !chip390.many.clipped, '390 chip hugs content the same way ' + JSON.stringify(chip390));
     await shot('pin-me-unranked-390');
 
     await openBoard(tokAlpha);
@@ -536,12 +575,12 @@ function walk(v, where) {
     await setPhone(375, 812);
     const rankedFit375 = await cdp.eval(pinFitExpr);
     const rankedList375 = await cdp.eval(fitExpr);
-    assert(rankedFit375.inside && !rankedFit375.overflow && rankedFit375.clearRank && rankedFit375.clearName && rankedFit375.rateInside && rankedFit375.labelAbove && rankedFit375.under && rankedFit375.mvpLarger, '375 ranked pin stays inside the card ' + JSON.stringify(rankedFit375));
+    assert(rankedFit375.inside && !rankedFit375.overflow && rankedFit375.clearRank && rankedFit375.clearName && rankedFit375.rateInside && rankedFit375.labelAbove && rankedFit375.under && rankedFit375.mvpLarger && rankedFit375.noChip === false, '375 ranked pin stays inside the card ' + JSON.stringify(rankedFit375));
     assert(!rankedList375.overflow && rankedList375.bad.length === 0 && rankedList375.aligned, '375 list still fits under the pin ' + JSON.stringify(rankedList375));
     await shot('pin-me-ranked-375');
     await setPhone(390, 844);
     const rankedFit390 = await cdp.eval(pinFitExpr);
-    assert(rankedFit390.inside && !rankedFit390.overflow && rankedFit390.clearRank && rankedFit390.clearName && rankedFit390.rateInside && rankedFit390.labelAbove && rankedFit390.under && rankedFit390.mvpLarger, '390 ranked pin stays inside the card ' + JSON.stringify(rankedFit390));
+    assert(rankedFit390.inside && !rankedFit390.overflow && rankedFit390.clearRank && rankedFit390.clearName && rankedFit390.rateInside && rankedFit390.labelAbove && rankedFit390.under && rankedFit390.mvpLarger && rankedFit390.noChip === false, '390 ranked pin stays inside the card ' + JSON.stringify(rankedFit390));
     await shot('pin-me-ranked-390');
 
     await openBoard(tokOut);
@@ -552,6 +591,104 @@ function walk(v, where) {
       return { state: pin.dataset.state, rank: pin.dataset.rank, name: (pin.querySelector('.nm') || {}).textContent || '', inList: names.includes(${JSON.stringify(outside.name)}), max: Math.max(...ranks), n: ranks.length };
     })()`);
     assert(below.state === 'ranked' && below.rank === '101' && below.name === outside.name && !below.inList && below.max === 100 && below.n === 100, 'a viewer outside the top 100 still sees the true global rank ' + JSON.stringify(below));
+
+    const mixPlayers = [
+      { rank: 12, name: '零冠甲', mvp: 0, won: 8, played: 10, avatar: 'fox', pendant: 'none', bg: '#f3d9a4', pubId: 'mix12', photoUrl: null },
+      { rank: 13, name: '一冠乙', mvp: 1, won: 7, played: 10, avatar: 'panda', pendant: 'none', bg: '#ffe08a', pubId: 'mix13', photoUrl: null },
+      { rank: 14, name: '十冠丙', mvp: 13, won: 13, played: 40, avatar: 'lion', pendant: 'crown', bg: '#f3d9a4', pubId: 'mix14', photoUrl: null },
+      { rank: 15, name: '零冠丁', mvp: 0, won: 4, played: 9, avatar: 'cat', pendant: 'none', bg: '#ffffff', pubId: 'mix15', photoUrl: null },
+      { rank: 16, name: '一冠戊', mvp: 2, won: 6, played: 8, avatar: 'koala', pendant: 'none', bg: '#f3d9a4', pubId: 'mix16', photoUrl: null },
+      { rank: 17, name: '十冠己', mvp: 10, won: 5, played: 12, avatar: 'wolf', pendant: 'none', bg: '#f3d9a4', pubId: 'mix17', photoUrl: null },
+      { rank: 18, name: '零冠庚', mvp: 0, won: 3, played: 7, avatar: 'bunny', pendant: 'none', bg: '#ffffff', pubId: 'mix18', photoUrl: null },
+      { rank: 19, name: '一冠辛', mvp: 1, won: 2, played: 6, avatar: 'otter', pendant: 'none', bg: '#f3d9a4', pubId: 'mix19', photoUrl: null },
+      { rank: 20, name: '十冠壬', mvp: 11, won: 9, played: 15, avatar: 'shiba', pendant: 'none', bg: '#ffe08a', pubId: 'mix20', photoUrl: null },
+      { rank: 21, name: '零冠癸', mvp: 0, won: 1, played: 5, avatar: 'fox', pendant: 'none', bg: '#ffffff', pubId: 'mix21', photoUrl: null },
+      { rank: 22, name: '一冠子', mvp: 4, won: 4, played: 11, avatar: 'panda', pendant: 'bow', bg: '#f3d9a4', pubId: 'mix22', photoUrl: null },
+    ];
+    const mixMe = { rank: null, name: '你自己', mvp: 0, won: 0, played: 0, avatar: 'fox', pendant: 'none', bg: '#f3d9a4', pubId: 'mixme', photoUrl: null };
+    await cdp.eval(`(() => {
+      const orig = window.__origFetch || window.fetch.bind(window);
+      window.__origFetch = orig;
+      const body = ${JSON.stringify({ players: mixPlayers, limit: 100, me: mixMe })};
+      window.fetch = (url, opt) => String(url).includes('/api/leaderboard')
+        ? Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }))
+        : orig(url, opt);
+    })()`);
+    await cdp.eval(`document.querySelector('#backBtn').click()`);
+    await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('[data-v="board"]')) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 8000); })`);
+    await cdp.eval(`document.querySelector('[data-v="board"]').click()`);
+    await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('.lb li') && document.querySelector('.lb-me')) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 8000); })`);
+    const mixExpr = `(() => {
+      const rows = [...document.querySelectorAll('.lb li')].map(li => {
+        const mvp = li.querySelector('.lb-mvp');
+        const pct = li.querySelector('.lb-rec b');
+        const wl = li.querySelector('.lb-wl');
+        const nm = li.querySelector('.nm');
+        const rank = li.querySelector('.lb-rank');
+        const av = li.querySelector('.av');
+        const rec = li.querySelector('.lb-rec').getBoundingClientRect();
+        const rate = li.querySelector('.lb-rate').getBoundingClientRect();
+        let gap = null, width = null, nWidth = null;
+        if (mvp) {
+          const k = mvp.querySelector('.lb-mvp-k').getBoundingClientRect();
+          const n = mvp.querySelector('.lb-mvp-n').getBoundingClientRect();
+          const box = mvp.getBoundingClientRect();
+          gap = Math.round((n.left - k.right) * 10) / 10;
+          width = Math.round(box.width * 10) / 10;
+          nWidth = Math.round(n.width * 10) / 10;
+        }
+        const pr = pct.getBoundingClientRect();
+        const wr = wl.getBoundingClientRect();
+        const nr = nm.getBoundingClientRect();
+        const rr = rank.getBoundingClientRect();
+        const ar = av.getBoundingClientRect();
+        return {
+          rank: li.dataset.rank,
+          name: nm.textContent,
+          label: li.getAttribute('aria-label') || '',
+          has: !!mvp,
+          text: li.innerText.replace(/\\s+/g, ' ').trim(),
+          gap, width, nWidth,
+          pctRight: Math.round(pr.right * 10) / 10,
+          rateWidth: Math.round(rate.width * 10) / 10,
+          order: rr.right <= ar.left + 0.5 && ar.right <= nr.left + 1 && rec.left >= nr.right - 1,
+          tidy: Math.abs(pr.right - wr.right) <= 1.5 && pr.right <= rec.right + 0.5 && pr.left >= nr.right - 1,
+          clipped: mvp ? mvp.scrollWidth > mvp.clientWidth + 1 : false,
+        };
+      });
+      const pin = document.querySelector('.lb-me');
+      const rights = rows.map(r => r.pctRight);
+      return {
+        rows,
+        pinChip: !!pin.querySelector('.lb-mvp'),
+        pinLabel: pin.getAttribute('aria-label') || '',
+        pinText: pin.innerText.replace(/\\s+/g, ' ').trim(),
+        pctSpread: Math.round((Math.max(...rights) - Math.min(...rights)) * 10) / 10,
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      };
+    })()`;
+    async function assertMix(label) {
+      const mix = await cdp.eval(mixExpr);
+      const zero = mix.rows.filter(r => r.name.startsWith('零'));
+      const one = mix.rows.find(r => r.name === '一冠乙');
+      const teen = mix.rows.find(r => r.name === '十冠丙');
+      const ten = mix.rows.find(r => r.name === '十冠己');
+      assert(mix.rows.length === 11 && zero.length === 4 && zero.every(r => !r.has && !r.text.includes('MVP') && !r.label.includes('MVP') && r.text.includes('%') && r.text.includes('勝/') && r.order && r.tidy), label + ' hides the chip on MVP 0 and keeps the win rate in the stats column ' + JSON.stringify(mix));
+      assert(one && one.has && one.text.includes('MVP 1') && one.label.includes('MVP 1 次') && one.gap <= 6 && one.gap >= 0 && Math.abs(one.width - 78) > 4, label + ' shows a tight MVP 1 chip ' + JSON.stringify(one));
+      assert(teen && ten && teen.has && ten.has && teen.label.includes('MVP 13 次') && ten.label.includes('MVP 10 次') && teen.width > one.width + 4 && teen.nWidth > one.nWidth + 4 && !teen.clipped && !ten.clipped, label + ' lets 10+ grow instead of a 2ch column ' + JSON.stringify({ teen, ten, one }));
+      assert(one.rateWidth > zero[0].rateWidth + 30, label + ' does not reserve an empty chip hole ' + JSON.stringify({ one: one.rateWidth, zero: zero[0].rateWidth }));
+      assert(!mix.pinChip && !mix.pinText.includes('MVP') && !mix.pinLabel.includes('MVP') && mix.pinText.includes('你的排名') && mix.pinText.includes('0勝/0場') && mix.pinText.includes('0%'), label + ' pin with 0 MVP has no chip ' + JSON.stringify({ pinText: mix.pinText, pinLabel: mix.pinLabel }));
+      assert(!mix.overflow && mix.pctSpread <= 1.25 && mix.rows.every(r => r.order && r.tidy), label + ' keeps rank, avatar, name, and the stats column aligned ' + JSON.stringify({ overflow: mix.overflow, pctSpread: mix.pctSpread, bad: mix.rows.filter(r => !r.order || !r.tidy) }));
+      return mix;
+    }
+    await setPhone(375, 812);
+    const mix375 = await assertMix('375');
+    await shot('lb-mvp-chip-375');
+    await setPhone(390, 844);
+    const mix390 = await assertMix('390');
+    const layoutDiffers = Math.abs(mix375.pctSpread - mix390.pctSpread) > 1 || mix375.rows.some((r, i) => r.has !== mix390.rows[i].has);
+    if (layoutDiffers) await shot('lb-mvp-chip-390');
+    await cdp.eval(`window.fetch = window.__origFetch`);
 
     await cdp.eval(`(() => {
       const orig = window.fetch.bind(window);

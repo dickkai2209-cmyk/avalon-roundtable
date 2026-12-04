@@ -1402,7 +1402,7 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
 .lb-mvp{
   position:relative;isolation:isolate;overflow:hidden;
   display:inline-flex;align-items:baseline;justify-content:center;gap:3px;
-  box-sizing:border-box;width:78px;flex:none;padding:5px 9px 4px;border-radius:7px;
+  box-sizing:border-box;width:max-content;flex:none;padding:5px 9px 4px;border-radius:7px;
   border:1px solid #8a5612;
   background:linear-gradient(180deg,#f6e2a6 0%,#e0b04a 16%,#b47c1c 42%,#7a5010 68%,#c4922c 100%);
   box-shadow:
@@ -1422,7 +1422,7 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
   text-shadow:0 1px 0 rgba(62,34,8,.45);
 }
 .lb-mvp-k{font-size:15px;letter-spacing:0;font-weight:800}
-.lb-mvp-n{width:2ch;flex:none;text-align:right;font-size:18px;letter-spacing:0}
+.lb-mvp-n{flex:none;font-size:18px;letter-spacing:0}
 .lb-mvp::after{
   content:"";position:absolute;z-index:0;inset:0;pointer-events:none;
   background:linear-gradient(108deg,transparent 36%,rgba(255,255,255,.32) 50%,transparent 64%);

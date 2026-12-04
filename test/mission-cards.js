@@ -29,7 +29,7 @@ const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pick = appSrc.slice(appSrc.indexOf('function questPickHtml'), appSrc.indexOf('function gameHtml'));
 const questCase = serverSrc.slice(serverSrc.indexOf("case 'quest':"), serverSrc.indexOf("case 'swordflip':"));
 const norm = rulesSrc.slice(rulesSrc.indexOf('function normalizeQuestPlay'), rulesSrc.indexOf('function resolveQuest'));
-assert(html.includes('style.css?v=97') && html.includes('app.js?v=94'), 'style cache is 97 and app cache is 94');
+assert(html.includes('style.css?v=98') && html.includes('app.js?v=95'), 'style cache is 98 and app cache is 95');
 assert(!html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90'), 'previous style cache 96 and app cache 93 are not reused');
 assert(pick.includes('q_success.webp') && pick.includes('q_fail.webp'), 'the picker renders both mission cards');
 assert(pick.includes('locked') && pick.includes('不可按') && pick.includes('aria-disabled="true"'), 'a player who cannot fail still sees Failure, marked not selectable');

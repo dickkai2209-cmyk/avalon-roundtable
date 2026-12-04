@@ -168,8 +168,8 @@ class Page {
     await cdp.eval(`document.querySelector('#backBtn').click()`);
     await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('[data-v="skins"]')) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 4000); })`);
     await cdp.eval(`document.querySelector('[data-v="skins"]').click()`);
-    const skinsReady = await cdp.eval(`new Promise(r => { const t = setInterval(() => { const el = document.querySelector('.card[data-role="sorcerer_evil"] .small'); const n = document.querySelectorAll('.card[data-role]').length; if (n === 11 && el && el.textContent.includes('已玩 3')) { clearInterval(t); r(n); } }, 40); setTimeout(() => r(0), 8000); })`);
-    assert(skinsReady === 11, '角色皮膚 lists the roster (' + skinsReady + ')');
+    const skinsReady = await cdp.eval(`new Promise(r => { const t = setInterval(() => { const el = document.querySelector('.card[data-role="sorcerer_evil"] .small'); const n = document.querySelectorAll('.card[data-role]').length; if (n === 13 && el && el.textContent.includes('已玩 3')) { clearInterval(t); r(n); } }, 40); setTimeout(() => r(0), 8000); })`);
+    assert(skinsReady === 13, '角色皮膚 lists the roster, including both 蘭斯洛特 (' + skinsReady + ')');
 
     const readSkins = `(() => {
       const cards = [...document.querySelectorAll('.card[data-role]')];
@@ -200,7 +200,7 @@ class Page {
     for (const [w, h, tag] of [[375, 812, '375'], [390, 844, '390']]) {
       await size(w, h);
       await sleep(80);
-      await cdp.eval(`(() => { const minion = document.querySelector('.card[data-role="minion"]'); const y = minion.getBoundingClientRect().bottom + window.scrollY - 132; window.scrollTo(0, Math.max(0, y)); })()`);
+      await cdp.eval(`(() => { const el = document.querySelector('.card[data-role="sorcerer_good"]'); const y = el.getBoundingClientRect().top + window.scrollY - 8; window.scrollTo(0, Math.max(0, y)); })()`);
       await sleep(60);
       const view = await cdp.eval(readSkins);
       assert(!view.overflow, tag + ' skins page does not scroll sideways (' + view.sw + '/' + view.cw + ')');
@@ -209,8 +209,18 @@ class Page {
       assert(by.sorcerer_good.title === '好人術士' && by.sorcerer_good.played === '已玩 2 場', tag + ' 好人術士 skin progress is its own count');
       assert(by.sorcerer_evil.title === '壞人術士' && by.sorcerer_evil.played === '已玩 3 場', tag + ' 壞人術士 skin progress is its own count');
       const slots = (c) => c.skins.map(s => s.id).join(',');
-      assert(slots(by.sorcerer_good) === slots(by.unfaithful) && slots(by.sorcerer_evil) === slots(by.minion), tag + ' 術士 slots match the roles without outfit art (' + slots(by.minion) + ')');
-      assert(slots(by.minion) === 'classic,moon,gold,blood', tag + ' filter skins stay classic / 月影 / 鎏金 / 血月');
+      const order = view.cards.map(c => c.role).join(',');
+      assert(order === 'merlin,percival,servant,unfaithful,assassin,morgana,mordred,oberon,minion,lancelot_good,lancelot_evil,sorcerer_good,sorcerer_evil', tag + ' 蘭斯洛特 sits after 爪牙 and ahead of 術士 (' + order + ')');
+      assert(slots(by.sorcerer_good) === slots(by.unfaithful) && slots(by.sorcerer_evil) === slots(by.minion) && slots(by.lancelot_good) === slots(by.minion) && slots(by.lancelot_evil) === slots(by.minion), tag + ' 術士 and 蘭斯洛特 slots match the roles without outfit art (' + slots(by.minion) + ')');
+      assert(slots(by.minion) === 'classic,classic2,moon,gold,blood', tag + ' filter skins stay 經典 / 經典2 / 月影 / 鎏金 / 血月');
+      for (const key of ['merlin', 'assassin', 'sorcerer_good', 'servant', 'lancelot_evil']) {
+        const tile = by[key].skins.find(s => s.id === 'classic2');
+        assert(tile && !tile.lock && tile.bg.includes('/img/' + key + '_classic2.webp?v=1') && !tile.bg.includes('_t.'), tag + ' ' + key + ' 經典2 is free and uses the new master');
+      }
+      assert(by.servant.skins.slice(0, 3).map(s => s.id).join(',') === 'classic,classic_male,classic2', tag + ' 忠臣 經典2 follows 經典 · 男');
+      const moon = by.merlin.skins.find(s => s.id === 'moon');
+      assert(moon && moon.bg.includes('/img/merlin.webp') && !moon.bg.includes('classic2'), tag + ' 月影 still uses the classic portrait');
+      assert(by.merlin.skins.some(s => s.id === 'casual') && by.merlin.skins.some(s => s.id === 'festive') && !by.minion.skins.some(s => s.id === 'casual' || s.id === 'festive'), tag + ' outfit slots stay on their current roles');
       for (const key of ['sorcerer_good', 'sorcerer_evil']) {
         const classic = by[key].skins[0];
         assert(classic.sel && !classic.lock && classic.bg.includes('/img/' + key + '.webp') && !classic.bg.includes('_t.'), tag + ' ' + key + ' classic skin uses the existing full art');

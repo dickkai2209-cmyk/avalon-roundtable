@@ -16,16 +16,15 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
 const HATS = {
-  crown: { top: -0.6328, name: '小王冠' },
-  santa: { top: -0.625, name: '聖誕小帽' },
-  holly: { top: -0.7083, name: '冬青花環' },
-  witch: { top: -0.6562, name: '月夜女巫' },
-  merlinhat: { top: -0.6615, name: '梅林法師帽' },
-  newmoon: { top: -0.599, name: '新月狼人' },
-  wolf: { top: -0.6719, name: '滿月狼人', height: 1.7813 },
+  crown: { top: -0.5728, name: '小王冠' },
+  santa: { top: -0.565, name: '聖誕小帽' },
+  holly: { top: -0.5083, name: '冬青花環', hug: 1 },
+  witch: { top: -0.5962, name: '月夜女巫' },
+  merlinhat: { top: -0.6015, name: '梅林法師帽' },
+  newmoon: { top: -0.539, name: '新月狼人' },
+  wolf: { top: -0.6119, name: '滿月狼人', height: 1.7813 },
 };
 const STAY = ['bow', 'plume', 'bat', 'ghost', 'halo', 'bolo', 'egg', 'tram', 'taxi', 'vampire', 'pumpkin', 'devil', 'neon', 'laurel', 'coffee', 'foxqiu'];
-const CLEAR = ['crown', 'santa', 'holly', 'witch', 'merlinhat', 'wolf'];
 
 class Page {
   constructor(wsUrl) {
@@ -115,8 +114,8 @@ const SAMPLE = `window.__hatSample = (img, face) => {
   const data = g.getImageData(0, 0, w, h).data;
   const cx = fr.left + fr.width / 2, cy = fr.top + fr.height / 2;
   const rad = Math.max(1, fr.width / 2 - 2);
-  let inside = 0, upper = 0, lower = 0;
-  let minY = 1e9, maxY = -1e9, headMax = -1e9;
+  let inside = 0, upper = 0, lower = 0, faceBand = 0;
+  let minY = 1e9, maxY = -1e9, headMax = -1e9, centerLow = -1e9;
   const hits = (rect) => {
     if (!rect) return 0;
     let n = 0;
@@ -132,16 +131,20 @@ const SAMPLE = `window.__hatSample = (img, face) => {
     const sx = pr.left + x / sc, sy = pr.top + y / sc;
     if (sy < minY) minY = sy;
     if (sy > maxY) maxY = sy;
-    if (sy < fr.top + fr.height * 0.42 && sy > headMax) headMax = sy;
+    if (sy < fr.top + fr.height * 0.5 && sy > headMax) headMax = sy;
+    if (Math.abs(sx - cx) < fr.width * 0.2 && sy < fr.top + fr.height * 0.5 && sy > centerLow) centerLow = sy;
     const dx = sx - cx, dy = sy - cy;
     if (dx * dx + dy * dy < rad * rad) {
       inside++;
+      const rel = (sy - fr.top) / fr.height;
+      if (rel > 0.16 && rel < 0.62) faceBand++;
       if (sy < fr.top + fr.height * 0.55) upper++; else lower++;
     }
   }
   return {
-    inside, upper, lower, hits,
+    inside, upper, lower, faceBand, hits,
     minY, maxY, headMax: headMax < -1e8 ? null : headMax,
+    centerLow: centerLow < -1e8 ? null : centerLow,
     faceTop: fr.top, faceBottom: fr.bottom, faceH: fr.height, faceW: fr.width,
     topRatio: (pr.top - fr.top) / fr.width,
     heightRatio: pr.height / fr.width,
@@ -153,19 +156,19 @@ const SAMPLE = `window.__hatSample = (img, face) => {
   const html = read('public/index.html');
   const app = read('public/app.js');
   const css = read('public/style.css');
-  assert(html.includes('style.css?v=96') && html.includes('app.js?v=92'), 'style cache is 96 and app cache is 92');
-  assert(!html.includes('style.css?v=95') && !html.includes('app.js?v=91'), 'previous style 95 and app 91 are not reused');
+  assert(html.includes('style.css?v=98') && html.includes('app.js?v=95'), 'style cache is 98 and app cache is 95');
+  assert(!html.includes('style.css?v=97') && !html.includes('app.js?v=94'), 'previous style 97 and app 94 are not reused');
   assert(html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'review stays 4 and voice stays 5');
-  assert(app.includes('const PD_V = 10'), 'pendant image cache key is 10');
-  assert(!app.includes('const PD_V = 9'), 'pendant image cache key 9 is not reused');
+  assert(app.includes('const PD_V = 11'), 'pendant image cache key is 11');
+  assert(!app.includes('const PD_V = 10') && !app.includes('const PD_V = 9'), 'pendant image cache keys 10 and 9 are not reused');
   const hatBlock = app.slice(app.indexOf('const PD_HAT'), app.indexOf('function pdPovClass'));
   for (const id of Object.keys(HATS)) assert(hatBlock.includes(id + ':'), id + ' is a lifted hanger');
   for (const id of STAY) assert(!hatBlock.includes(id + ':'), id + ' is not lifted');
   assert(app.includes('pdPovClass(k)') && app.includes('pdPovClass(pend)') && app.includes('pdPovClass(x[0])'), 'picker, seat, and crop ring share the hat class');
   assert(css.includes('.av-wrap>.pov.hat,\n.pdv>.pov.hat,\n.crop-ring>.pov.hat{right:auto;bottom:auto;z-index:4}'), 'picker, seat, and crop ring share the hat hook');
-  const tops = { crown: '-63.28%', santa: '-62.5%', holly: '-70.83%', witch: '-65.62%', merlinhat: '-66.15%', newmoon: '-59.9%', wolf: '-67.19%' };
+  const tops = { crown: '-57.28%', santa: '-56.5%', holly: '-50.83%', witch: '-59.62%', merlinhat: '-60.15%', newmoon: '-53.9%', wolf: '-61.19%' };
   for (const [id, top] of Object.entries(tops)) assert(css.includes('.pov.hat.' + id) && css.includes('top:' + top), id + ' top offset is ' + top);
-  assert(css.includes('.pov.hat.wolf{top:-67.19%;height:178.13%}'), 'wolf box grows with its taller canvas');
+  assert(css.includes('.pov.hat.wolf{top:-61.19%;height:178.13%}'), 'wolf box grows with its taller canvas');
   assert(css.includes('.card.tbl:has(.pov.hat){padding-top:52px}'), 'lobby table leaves room above a raised hat');
   assert(css.includes('env(safe-area-inset-top)'), 'top bar keeps the safe-area inset');
   assert(css.includes('.av-wrap>.pov.coffee'), 'coffee placement is unchanged');
@@ -182,13 +185,16 @@ const SAMPLE = `window.__hatSample = (img, face) => {
   const stamp = Date.now().toString(36);
   const host = await db.createGuest({ guestKey: 'hat-host-' + stamp, name: '梅林', avatar: 'fox', bg: '#fff6ea', pendant: 'none' });
   const mate = await db.createGuest({ guestKey: 'hat-mate-' + stamp, name: '王冠', avatar: 'fox', bg: '#fff6ea', pendant: 'none' });
+  const wreath = await db.createGuest({ guestKey: 'hat-wreath-' + stamp, name: '冬青', avatar: 'fox', bg: '#fff6ea', pendant: 'none' });
   const hostToken = await db.createSession(host.id);
   const mateToken = await db.createSession(mate.id);
+  const wreathToken = await db.createSession(wreath.id);
   db.flush();
   const saved = JSON.parse(fs.readFileSync(path.join(DATA, 'db.json'), 'utf8'));
   saved.stats = saved.stats || {};
   saved.stats[host.id] = { played: 6, won: 3, mvp: 0, roles: {} };
   saved.stats[mate.id] = { played: 0, won: 0, mvp: 0, roles: {} };
+  saved.stats[wreath.id] = { played: 0, won: 0, mvp: 0, roles: {} };
   fs.writeFileSync(path.join(DATA, 'db.json'), JSON.stringify(saved));
 
   const srv = spawn(process.execPath, ['server.js'], {
@@ -208,6 +214,8 @@ const SAMPLE = `window.__hatSample = (img, face) => {
   assert(hostPut.status < 400 && hostPut.json.user.pendant === 'merlinhat', '3 wins unlocks 梅林法師帽 ' + hostPut.body);
   const matePut = await post('/api/me', { pendant: 'crown', name: '王冠' }, mateToken);
   assert(matePut.status < 400 && matePut.json.user.pendant === 'crown', '小王冠 stays free');
+  const wreathPut = await post('/api/me', { pendant: 'holly', name: '冬青' }, wreathToken);
+  assert(wreathPut.status < 400 && wreathPut.json.user.pendant === 'holly', '冬青花環 stays free');
 
   chrome = spawn('google-chrome', [
     '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
@@ -285,15 +293,20 @@ const SAMPLE = `window.__hatSample = (img, face) => {
         assert(s && s.name === spec.name, label + ' picker shows ' + spec.name + ' ' + JSON.stringify(s && s.name));
         assert(Math.abs(s.topRatio - spec.top) < 0.03, label + ' ' + id + ' is lifted (' + s.topRatio + ')');
         assert(s.overflow === 'visible', label + ' ' + id + ' cell overflow stays visible');
-        assert(s.headMax != null && s.headMax <= s.faceTop + 2.5, label + ' ' + id + ' brim stays on the rim ' + JSON.stringify(s));
-        assert(s.headMax >= s.faceTop - 8, label + ' ' + id + ' brim still meets the rim ' + JSON.stringify(s));
-        assert(s.minY < s.faceTop - s.faceH * 0.12, label + ' ' + id + ' rises above the circle ' + JSON.stringify(s));
+        assert(s.faceBand === 0, label + ' ' + id + ' leaves the face clear ' + JSON.stringify(s));
+        assert(s.minY < s.faceTop - s.faceH * 0.08, label + ' ' + id + ' rises above the circle ' + JSON.stringify(s));
         assert(s.onLabel === 0, label + ' ' + id + ' does not cover its label');
         assert(s.onPrev === 0, label + ' ' + id + ' does not cover the label above');
-        if (CLEAR.includes(id)) assert(s.inside === 0 && s.upper === 0, label + ' ' + id + ' leaves the portrait clear ' + JSON.stringify(s));
+        if (spec.hug) {
+          const cdip = (s.centerLow - s.faceTop) / s.faceH;
+          assert(cdip > -0.06 && cdip < 0.08, label + ' ' + id + ' wreath hugs the top of the circle ' + JSON.stringify(s));
+          assert(s.inside === 0, label + ' ' + id + ' wreath stays outside the photo ' + JSON.stringify(s));
+        } else {
+          assert(s.headMax != null && s.headMax <= s.faceTop + s.faceH * 0.12 && s.headMax >= s.faceTop - 4, label + ' ' + id + ' brim sits on the rim ' + JSON.stringify(s));
+        }
         if (spec.height) assert(Math.abs(s.heightRatio - spec.height) < 0.04, label + ' wolf box height ' + s.heightRatio);
       }
-      assert(box.newmoon.upper === 0 && box.newmoon.lower > 0, label + ' 新月狼人 ears clear the face and the moon stays low ' + JSON.stringify(box.newmoon));
+      assert(box.newmoon.faceBand === 0 && box.newmoon.lower > 0, label + ' 新月狼人 ears sit on the rim and the moon stays low ' + JSON.stringify(box.newmoon));
       assert(box.wolf.maxY > box.wolf.faceBottom - 2, label + ' 滿月狼人 moon stays below the circle');
       for (const id of ['bow', 'plume', 'bat', 'ghost', 'halo', 'bolo', 'egg', 'tram', 'taxi', 'vampire']) {
         const s = box[id];
@@ -302,7 +315,7 @@ const SAMPLE = `window.__hatSample = (img, face) => {
       assert(box.coffee && String(box.coffee.cls).includes('coffee') && !String(box.coffee.cls).includes('hat'), label + ' coffee keeps its own placement');
       assert(Math.abs(box.coffee.topRatio - (-0.46)) < 0.04, label + ' coffee offset unchanged ' + box.coffee.topRatio);
       assert(box.foxqiu && !String(box.foxqiu.cls).includes('hat'), label + ' frame pendants are unchanged');
-      assert(box.preview && box.preview.inside === 0 && box.preview.headMax <= box.preview.faceTop + 2.5, label + ' editor preview hat clears the face ' + JSON.stringify(box.preview));
+      assert(box.preview && box.preview.faceBand === 0 && box.preview.headMax <= box.preview.faceTop + box.preview.faceH * 0.12, label + ' editor preview hat clears the face ' + JSON.stringify(box.preview));
     }
 
     await openPendants();
@@ -350,12 +363,19 @@ const SAMPLE = `window.__hatSample = (img, face) => {
     assert(joined && joined.room === room, '王冠 joined ' + JSON.stringify(joined));
     const sat = await mateBot.act('sit', { seat: 2 });
     assert(sat && sat.ok, '王冠 sat in seat 2 ' + JSON.stringify(sat));
+    const wreathBot = bot('hat-wreath-' + stamp, '冬青');
+    await wreathBot.ready;
+    const wreathJoin = await wreathBot.emit('join', { code: room });
+    assert(wreathJoin && wreathJoin.room === room, '冬青 joined');
+    const wreathSat = await wreathBot.act('sit', { seat: 10 });
+    assert(wreathSat && wreathSat.ok, '冬青 sat in seat 10 ' + JSON.stringify(wreathSat));
     const seated = await cdp.eval(`new Promise(r => { const t = setInterval(() => {
       const a = document.querySelector('.rt .st[data-seat="1"] img.pov.merlinhat');
       const b = document.querySelector('.rt .st[data-seat="2"] img.pov.crown');
-      if (a && b) { clearInterval(t); r(1); }
+      const c = document.querySelector('.rt .st[data-seat="10"] img.pov.holly');
+      if (a && b && c) { clearInterval(t); r(1); }
     }, 40); setTimeout(() => r(0), 6000); })`);
-    assert(seated, 'seat 1 wears 梅林法師帽 and seat 2 wears 小王冠');
+    assert(seated, 'seat 1 wears 梅林法師帽, seat 2 wears 小王冠, seat 10 wears 冬青花環');
     await sleep(1400);
     await cdp.eval(`Promise.all([...document.querySelectorAll('.rt img.pov')].map(i => i.decode().catch(() => 0))); ${SAMPLE}`);
     await cdp.eval(`(() => { window.scrollTo(0,0); const main = document.querySelector('main'); if (main) main.scrollTop = 0; return 1; })()`);
@@ -366,7 +386,7 @@ const SAMPLE = `window.__hatSample = (img, face) => {
         const sample = window.__hatSample;
         const bar = document.querySelector('.topbar').getBoundingClientRect();
         const out = { barBottom: bar.bottom, n: document.querySelectorAll('.rt .st').length };
-        for (const seat of ['1', '2']) {
+        for (const seat of ['1', '2', '10']) {
           const st = document.querySelector('.rt .st[data-seat="' + seat + '"]');
           const face = st.querySelector('.av');
           const img = st.querySelector('img.pov.hat');
@@ -384,11 +404,16 @@ const SAMPLE = `window.__hatSample = (img, face) => {
     }
     const seats375 = await measureSeats();
     assert(seats375.n === 10, 'ten seats on the ring');
-    for (const [seat, id] of [['1', 'merlinhat'], ['2', 'crown']]) {
+    for (const [seat, id] of [['1', 'merlinhat'], ['2', 'crown'], ['10', 'holly']]) {
       const s = seats375[seat];
       const spec = HATS[id];
-      assert(s.inside === 0 && s.upper === 0, '375 seat ' + seat + ' portrait is clear ' + JSON.stringify(s));
-      assert(s.headMax <= s.faceTop + 2.5 && s.headMax >= s.faceTop - 8, '375 seat ' + seat + ' brim rests on the rim ' + JSON.stringify(s));
+      assert(s.faceBand === 0, '375 seat ' + seat + ' portrait is clear ' + JSON.stringify(s));
+      if (spec.hug) {
+        const cdip = (s.centerLow - s.faceTop) / s.faceH;
+        assert(s.inside === 0 && cdip > -0.06 && cdip < 0.08, '375 seat ' + seat + ' wreath hugs the circle ' + JSON.stringify(s));
+      } else {
+        assert(s.headMax <= s.faceTop + s.faceH * 0.12 && s.headMax >= s.faceTop - 4, '375 seat ' + seat + ' brim rests on the rim ' + JSON.stringify(s));
+      }
       assert(Math.abs(s.topRatio - spec.top) < 0.03, '375 seat ' + seat + ' uses the shared offset');
       assert(s.onName === 0, '375 seat ' + seat + ' hat does not cover the name');
       assert(s.minY >= seats375.barBottom + 2, '375 seat ' + seat + ' clears the top bar ' + JSON.stringify({ min: s.minY, bar: seats375.barBottom }));
@@ -400,13 +425,14 @@ const SAMPLE = `window.__hatSample = (img, face) => {
     await sleep(80);
     await cdp.eval(`(() => { window.scrollTo(0,0); const main = document.querySelector('main'); if (main) main.scrollTop = 0; return Promise.all([...document.querySelectorAll('.rt img.pov')].map(i => i.decode().catch(() => 0))); })()`);
     const seats390 = await measureSeats();
-    for (const seat of ['1', '2']) {
+    for (const seat of ['1', '2', '10']) {
       const s = seats390[seat];
-      assert(s.inside === 0 && s.onName === 0, '390 seat ' + seat + ' stays clear ' + JSON.stringify(s));
+      assert(s.faceBand === 0 && s.onName === 0, '390 seat ' + seat + ' stays clear ' + JSON.stringify(s));
       assert(s.minY >= seats390.barBottom + 2, '390 seat ' + seat + ' clears the top bar ' + JSON.stringify({ min: s.minY, bar: seats390.barBottom }));
       assert(Math.abs(s.topRatio - seats375[seat].topRatio) < 0.02, '390 seat ' + seat + ' matches 375');
     }
     mateBot.s.close();
+    wreathBot.s.close();
   } finally {
     stop();
   }

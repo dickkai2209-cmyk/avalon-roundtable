@@ -1816,13 +1816,13 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .av-wrap>.pov.hat,
 .pdv>.pov.hat,
 .crop-ring>.pov.hat{right:auto;bottom:auto;z-index:4}
-.av-wrap>.pov.hat.crown,.pdv>.pov.hat.crown,.crop-ring>.pov.hat.crown{top:-63.28%}
-.av-wrap>.pov.hat.santa,.pdv>.pov.hat.santa,.crop-ring>.pov.hat.santa{top:-62.5%}
-.av-wrap>.pov.hat.holly,.pdv>.pov.hat.holly,.crop-ring>.pov.hat.holly{top:-70.83%}
-.av-wrap>.pov.hat.witch,.pdv>.pov.hat.witch,.crop-ring>.pov.hat.witch{top:-65.62%}
-.av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-66.15%}
-.av-wrap>.pov.hat.newmoon,.pdv>.pov.hat.newmoon,.crop-ring>.pov.hat.newmoon{top:-59.9%}
-.av-wrap>.pov.hat.wolf,.pdv>.pov.hat.wolf,.crop-ring>.pov.hat.wolf{top:-67.19%;height:178.13%}
+.av-wrap>.pov.hat.crown,.pdv>.pov.hat.crown,.crop-ring>.pov.hat.crown{top:-57.28%}
+.av-wrap>.pov.hat.santa,.pdv>.pov.hat.santa,.crop-ring>.pov.hat.santa{top:-56.5%}
+.av-wrap>.pov.hat.holly,.pdv>.pov.hat.holly,.crop-ring>.pov.hat.holly{top:-50.83%}
+.av-wrap>.pov.hat.witch,.pdv>.pov.hat.witch,.crop-ring>.pov.hat.witch{top:-59.62%}
+.av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-60.15%}
+.av-wrap>.pov.hat.newmoon,.pdv>.pov.hat.newmoon,.crop-ring>.pov.hat.newmoon{top:-53.9%}
+.av-wrap>.pov.hat.wolf,.pdv>.pov.hat.wolf,.crop-ring>.pov.hat.wolf{top:-61.19%;height:178.13%}
 /* Room above the circle so a raised hat is not clipped and does not cover the label of the cell above. */
 .pe-grid:has(.pov.hat),.pdgrid:has(.pov.hat){padding-top:40px}
 .pe-grid .pdc:has(.pov.hat),.pdgrid .pdc:has(.pov.hat){margin-top:26px}

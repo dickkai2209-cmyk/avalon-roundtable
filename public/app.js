@@ -3651,7 +3651,11 @@ function shareSheet(r) {
 // Printed camp comes from the role itself (ROLE.side). A switched Lancelot stays
 // under the role that was dealt. Most-drawn ties use the latest counted game
 // (`roles[role].at`); if neither side has a time, the fixed role order decides.
-const SHARE_ROLE_ORDER = ['merlin', 'percival', 'servant', 'lancelot_good', 'assassin', 'morgana', 'mordred', 'oberon', 'minion', 'lancelot_evil'];
+// Highest win rate compares the exact won/played fraction (2/3 beats 1/2).
+// Equal rates take more games, then the latest `at`, then SHARE_ROLE_ORDER.
+// Keys missing from that order lose the last tie-break. Missing win counts are
+// skipped, so a rate is never invented from a played-only row.
+const SHARE_ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'lancelot_good', 'sorcerer_good', 'assassin', 'morgana', 'mordred', 'oberon', 'minion', 'lancelot_evil', 'sorcerer_evil'];
 function campPlayed(roles) {
   let good = 0, evil = 0;
   for (const [k, v] of Object.entries(roles || {})) {
@@ -3662,6 +3666,14 @@ function campPlayed(roles) {
     else if (side === 'evil') evil += n;
   }
   return { good, evil };
+}
+function shareRoleRank(a, b, src) {
+  const ta = Number(src[a] && src[a].at) || 0;
+  const tb = Number(src[b] && src[b].at) || 0;
+  if (ta !== tb) return tb - ta;
+  const ia = SHARE_ROLE_ORDER.indexOf(a);
+  const ib = SHARE_ROLE_ORDER.indexOf(b);
+  return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
 }
 function topDrawnRole(roles) {
   const src = roles || {};
@@ -3675,15 +3687,32 @@ function topDrawnRole(roles) {
     else if (n === best) ties.push(k);
   }
   if (!best) return null;
-  ties.sort((a, b) => {
-    const ta = Number(src[a] && src[a].at) || 0;
-    const tb = Number(src[b] && src[b].at) || 0;
-    if (ta !== tb) return tb - ta;
-    const ia = SHARE_ROLE_ORDER.indexOf(a);
-    const ib = SHARE_ROLE_ORDER.indexOf(b);
-    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
-  });
+  ties.sort((a, b) => shareRoleRank(a, b, src));
   return { role: ties[0], played: best, tied: ties.length };
+}
+function topWinRateRole(roles) {
+  const src = roles || {};
+  const rows = [];
+  for (const [k, v] of Object.entries(src)) {
+    const played = Math.max(0, Math.trunc(Number(v && v.played) || 0));
+    const side = (ROLE[k] || {}).side;
+    if (!played || (side !== 'good' && side !== 'evil')) continue;
+    if (!v || v.won == null || v.won === '') continue;
+    const won = Number(v.won);
+    if (!Number.isFinite(won) || won < 0) continue;
+    rows.push({ role: k, played, won });
+  }
+  if (!rows.length) return null;
+  rows.sort((a, b) => {
+    const byRate = b.won * a.played - a.won * b.played;
+    if (byRate) return byRate;
+    if (a.played !== b.played) return b.played - a.played;
+    return shareRoleRank(a.role, b.role, src);
+  });
+  const best = rows[0];
+  let tied = 0;
+  for (const row of rows) if (row.won * best.played === best.won * row.played) tied += 1;
+  return { role: best.role, played: best.played, won: best.won, tied };
 }
 function shareRoleName(k) {
   if (RN[k]) return RN[k];
@@ -3694,7 +3723,7 @@ function shareRoleName(k) {
 async function makeStory(r) {
   const load = (src) => new Promise(res => { if (!src) return res(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
   const W = 1080, H = 1920; const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-  const st = myStats || {}; const camps = campPlayed(st.roles); const drawRole = !r ? topDrawnRole(st.roles) : null; const drawCamp = !!(drawRole && (camps.good + camps.evil) > 0);
+  const st = myStats || {}; const camps = campPlayed(st.roles); const drawRole = !r ? topDrawnRole(st.roles) : null; const rateRole = !r ? topWinRateRole(st.roles) : null; const drawCamp = !!((drawRole || rateRole) && (camps.good + camps.evil) > 0);
   const me = r && r.myId ? (r.players || []).find(p => p.id === r.myId) : null;
   const meP = me || { ...profile, id: profile.id }; const early = r && r.winner === 'none';
   const won = !!(r && me && !early && playerWon(me, r.winner)); const good = r ? r.winner === 'good' : true;
@@ -3706,7 +3735,7 @@ async function makeStory(r) {
   x.fillStyle = g; x.fillRect(0, 0, W, H);
   x.save(); x.globalAlpha = .55; for (let i = 0; i < 70; i++) { const sx = (i * 397) % W, sy = (i * 761) % H, s = 3 + (i % 5) * 2; x.fillStyle = i % 3 ? '#ffd76a' : '#c9b8ff'; x.beginPath(); x.moveTo(sx, sy - s * 2); x.lineTo(sx + s / 2, sy - s / 2); x.lineTo(sx + s * 2, sy); x.lineTo(sx + s / 2, sy + s / 2); x.lineTo(sx, sy + s * 2); x.lineTo(sx - s / 2, sy + s / 2); x.lineTo(sx - s * 2, sy); x.lineTo(sx - s / 2, sy - s / 2); x.fill(); } x.restore();
   // header
-  const [logo, amigos, qr, roleArt] = await Promise.all([load('/img/logo-merlin.webp'), load('/img/amigos.webp'), load('/api/qr?text=' + encodeURIComponent(r ? replayUrl(r) : (PUBLIC_ORIGIN || location.origin))), load(drawCamp ? thumb(drawRole.role) : '')]);
+  const [logo, amigos, qr, drawArt, rateArt] = await Promise.all([load('/img/logo-merlin.webp'), load('/img/amigos.webp'), load('/api/qr?text=' + encodeURIComponent(r ? replayUrl(r) : (PUBLIC_ORIGIN || location.origin))), load(drawCamp && drawRole ? thumb(drawRole.role) : ''), load(drawCamp && rateRole ? thumb(rateRole.role) : '')]);
   if (logo) { x.save(); x.beginPath(); x.arc(W / 2 - 180, 128, 48, 0, Math.PI * 2); x.clip(); x.drawImage(logo, W / 2 - 228, 80, 96, 96); x.restore(); }
   x.textAlign = 'left'; x.font = '900 72px sans-serif'; x.fillStyle = '#1f2633'; x.fillText('HK阿瓦隆', W / 2 - 92, 150);
   x.font = '600 26px sans-serif'; x.fillStyle = '#8a909c'; x.fillText('HK AVALON', W / 2 - 88, 190);
@@ -3737,7 +3766,7 @@ async function makeStory(r) {
       x.font = '900 42px sans-serif'; x.fillStyle = q ? '#fff' : '#b9bdc8'; x.textAlign = 'center'; x.fillText(!q ? String(i + 1) : q.success ? '✓' : '✗', qx, qy + 15); }
     y += 150;
   }
-  // stats box — 我的戰績 adds 好人/壞人場數 and 抽得最多的角色 under the original three tiles
+  // stats box — 我的戰績 adds 好人/壞人場數, 抽得最多的角色, and 勝率最高的角色 under the original three tiles
   y = drawCamp ? 972 : Math.max(y + 40, r ? 1330 : 1150);
   const kp = [['總場數', String(st.played || 0)], ['勝率', pct(st.won, st.played) + '%'], ['MVP', String(st.mvp || 0)]];
   const bw = (W - 140 - 40) / 3;
@@ -3759,27 +3788,38 @@ async function makeStory(r) {
       x.textAlign = 'center'; x.fillStyle = col; fitText(v, campW - 36, 52, '900'); x.fillText(v, bx + campW / 2, campY + 74);
       x.font = '600 26px sans-serif'; x.fillStyle = '#8a909c'; x.fillText(k, bx + campW / 2, campY + 110);
     });
-    const ry = campY + campH + 18, rh = 214, rx = 70, rw = W - 140;
-    x.save(); x.shadowColor = 'rgba(30,40,80,.08)'; x.shadowBlur = 24; x.fillStyle = '#ffffff'; rr(rx, ry, rw, rh, 32); x.fill(); x.restore();
-    const side = (ROLE[drawRole.role] || {}).side === 'evil' ? 'evil' : 'good';
-    const ring = side === 'evil' ? '#e23a52' : '#2f6fe8';
-    const ts = 156, tx = rx + 28, ty = ry + (rh - ts) / 2;
-    x.save(); rr(tx - 5, ty - 5, ts + 10, ts + 10, 28); x.fillStyle = ring; x.fill(); x.restore();
-    x.save(); rr(tx, ty, ts, ts, 24); x.clip();
-    if (roleArt) {
-      const iw = roleArt.naturalWidth || roleArt.width, ih = roleArt.naturalHeight || roleArt.height;
-      const sc = Math.max(ts / iw, ts / ih), dw = iw * sc, dh = ih * sc;
-      x.drawImage(roleArt, tx + (ts - dw) / 2, ty + (ts - dh) / 2, dw, dh);
-    } else {
-      x.fillStyle = side === 'evil' ? '#fff5f6' : '#f4f7ff'; x.fillRect(tx, ty, ts, ts);
-      x.fillStyle = ring; x.font = '800 54px sans-serif'; x.textAlign = 'center'; x.fillText(shareRoleName(drawRole.role).slice(0, 1), tx + ts / 2, ty + ts / 2 + 18);
-    }
-    x.restore();
-    const textX = tx + ts + 32, maxW = rx + rw - 28 - textX;
-    const rn = shareRoleName(drawRole.role);
-    x.textAlign = 'left'; x.font = '600 26px sans-serif'; x.fillStyle = '#8a909c'; x.fillText('抽得最多的角色', textX, ry + 64);
-    x.fillStyle = '#1f2633'; fitText(rn, maxW, 48, '800'); x.fillText(rn, textX, ry + 122);
-    x.fillStyle = ring; fitText(drawRole.played + ' 場', maxW, 32, '800'); x.fillText(drawRole.played + ' 場', textX, ry + 168);
+    const paintShareRole = (art, roleKey, label, stat, bx, by, bw, bh, wide) => {
+      const side = (ROLE[roleKey] || {}).side === 'evil' ? 'evil' : 'good';
+      const ring = side === 'evil' ? '#e23a52' : '#2f6fe8';
+      x.save(); x.shadowColor = 'rgba(30,40,80,.08)'; x.shadowBlur = 24; x.fillStyle = '#ffffff'; rr(bx, by, bw, bh, 32); x.fill(); x.restore();
+      const ts = wide ? 156 : 120, pad = wide ? 28 : 16;
+      const tx = bx + pad, ty = by + (bh - ts) / 2, ringPad = wide ? 5 : 4;
+      x.save(); rr(tx - ringPad, ty - ringPad, ts + ringPad * 2, ts + ringPad * 2, wide ? 28 : 22); x.fillStyle = ring; x.fill(); x.restore();
+      x.save(); rr(tx, ty, ts, ts, wide ? 24 : 18); x.clip();
+      if (art) {
+        const iw = art.naturalWidth || art.width, ih = art.naturalHeight || art.height;
+        const sc = Math.max(ts / iw, ts / ih), dw = iw * sc, dh = ih * sc;
+        x.drawImage(art, tx + (ts - dw) / 2, ty + (ts - dh) / 2, dw, dh);
+      } else {
+        x.fillStyle = side === 'evil' ? '#fff5f6' : '#f4f7ff'; x.fillRect(tx, ty, ts, ts);
+        x.fillStyle = ring; x.font = `800 ${wide ? 54 : 40}px sans-serif`; x.textAlign = 'center';
+        x.fillText(shareRoleName(roleKey).slice(0, 1), tx + ts / 2, ty + ts / 2 + (wide ? 18 : 14));
+      }
+      x.restore();
+      const textX = tx + ts + (wide ? 32 : 14), maxW = bx + bw - pad - textX;
+      const rn = shareRoleName(roleKey);
+      x.save(); x.beginPath(); x.rect(textX, by + 8, Math.max(0, maxW), bh - 16); x.clip();
+      x.textAlign = 'left'; x.fillStyle = '#8a909c'; fitText(label, maxW, wide ? 26 : 22, '600'); x.fillText(label, textX, by + (wide ? 64 : 58));
+      x.fillStyle = '#1f2633'; fitText(rn, maxW, wide ? 48 : 34, '800'); x.fillText(rn, textX, by + (wide ? 122 : 108));
+      x.fillStyle = ring; fitText(stat, maxW, wide ? 32 : 26, '800'); x.fillText(stat, textX, by + (wide ? 168 : 154));
+      x.restore();
+    };
+    const cards = [];
+    if (drawRole) cards.push({ art: drawArt, role: drawRole.role, label: '抽得最多的角色', stat: drawRole.played + ' 場' });
+    if (rateRole) cards.push({ art: rateArt, role: rateRole.role, label: '勝率最高的角色', stat: pct(rateRole.won, rateRole.played) + '% · ' + rateRole.played + ' 場' });
+    const ry = campY + campH + 18, rh = 214, colGap = 20, wide = cards.length < 2;
+    const rw = wide ? (W - 140) : (W - 140 - colGap) / 2;
+    cards.forEach((card, i) => paintShareRole(card.art, card.role, card.label, card.stat, 70 + i * (rw + colGap), ry, rw, rh, wide));
   }
   // footer: QR + url + credit
   const fy = H - 300; if (qr) { x.fillStyle = '#fff'; rr(110, fy, 210, 210, 24); x.fill(); x.drawImage(qr, 125, fy + 15, 180, 180); }
@@ -4485,5 +4525,5 @@ document.addEventListener('click', async (e) => {
   }
 });
 render();
-window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, shareSheet, shareImageTo, campPlayed, topDrawnRole, shareRoleName, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
+window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, shareSheet, shareImageTo, campPlayed, topDrawnRole, topWinRateRole, shareRoleName, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
 })();

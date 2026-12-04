@@ -25,8 +25,8 @@ function webpSize(buf) {
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
-assert(html.includes('style.css?v=95') && html.includes('app.js?v=92'), 'style cache stays 95 and app cache is 92');
-assert(!html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('style.css?v=96'), 'previous app cache 91 is not reused and style was not bumped');
+assert(html.includes('style.css?v=96') && html.includes('app.js?v=93'), 'style cache is 96 and app cache is 93');
+assert(!html.includes('app.js?v=92') && !html.includes('style.css?v=95'), 'previous style cache 95 and app cache 92 are not reused');
 
 const imgDir = path.join(root, 'public/img');
 for (const role of ROLES) {

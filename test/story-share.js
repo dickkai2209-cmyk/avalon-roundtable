@@ -17,8 +17,8 @@ const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=95') && html.includes('app.js?v=90') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 95, app is 90, review stays 4, voice stays 5');
-assert(!html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('style.css?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=89'), 'previous style 94 and app 89 are not reused');
+assert(html.includes('style.css?v=95') && html.includes('app.js?v=91') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 95, app is 91, review stays 4, voice stays 5');
+assert(!html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('style.css?v=92') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'previous style 94 and app 90 are not reused');
 assert(app.includes("case 'story': return storySheet(window.__lastRecord)"), 'post-game recap opens the story sheet');
 assert(app.includes("case 'storystats': return storySheet(null)"), 'profile stats open the same story sheet');
 assert(app.includes("case 'sharecard': return shareSheet(window.__lastRecord)"), 'end-summary share opens the result sheet');

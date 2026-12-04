@@ -83,12 +83,14 @@ assert(rulesPage.includes('標準版') && rulesPage.includes('魔法') && rulesP
 assert(!rulesPage.includes('梅林看不到') && !rulesPage.includes('术士'), 'public 術士 rules do not leak Merlin blindness or simplified characters');
 assert(app.includes('好人陣營') && app.includes("sorcerer_good") && app.includes("sorcerer_evil"), 'both sorcerer cards are on the role list');
 assert(/const ROLE_ORDER = \[[^\]]*unfaithful[^\]]*\]/.test(app) && !/const ROLE_ORDER = \[[^\]]*sorcerer/.test(app), 'ROLE_ORDER already has 不忠僕從 and does not list 術士 twice');
-assert(app.includes("const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil'])"), 'stats and skins roster adds the pair after the existing roles');
+assert(app.includes("const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil'])"), 'stats roster adds the pair after the existing roles');
+assert(app.includes("const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil'])"), '角色皮膚 adds both 蘭斯洛特 ahead of the 術士 pair');
 assert(app.includes("if (k === 'sorcerer_good') return '好人術士'") && app.includes("if (k === 'sorcerer_evil') return '壞人術士'"), 'the pair is named 好人術士 and 壞人術士');
 const statsFn = app.slice(app.indexOf('async function loadStats'), app.indexOf('function skinsHtml'));
 const skinsFn = app.slice(app.indexOf('function skinsHtml'), app.indexOf('function equipSkin'));
 assert(statsFn.includes('ROSTER.map') && statsFn.includes('pairName(k)') && statsFn.includes("k === 'unfaithful' ? 'evil'"), '數據統計 lists both 術士 and still counts 不忠僕從 with the evil stake');
-assert(skinsFn.includes('ROSTER.map') && skinsFn.includes('pairName(k)'), '角色皮膚 lists both 術士');
+assert(skinsFn.includes('SKIN_ROLES.map') && skinsFn.includes('pairName(k)'), '角色皮膚 lists both 術士');
+assert(app.includes("{ id: 'classic', n: '經典', need: 0 },\n  { id: 'classic2', n: '經典2', need: 0 },"), '經典2 sits next to 經典 and costs 0');
 const sides = app.slice(app.indexOf("case 'sides'"), app.indexOf("case 'knows'"));
 assert(sides.includes('ROSTER.map') && !sides.includes('sorcerer_good\', \'sorcerer_evil'), 'rules camp grid uses that roster once');
 

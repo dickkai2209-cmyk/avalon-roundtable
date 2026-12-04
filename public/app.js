@@ -47,19 +47,24 @@ const skinsFor = (role) => {
   return out;
 };
 const ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'assassin', 'morgana', 'mordred', 'oberon', 'minion'];
-// 數據統計 and 角色皮膚. 術士 is a pair that this list left out. 不忠僕從 is already in ROLE_ORDER.
+// 數據統計 and the rules camp grid. 術士 is a pair that this list left out. 不忠僕從 is already in ROLE_ORDER.
 const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']);
+// 角色皮膚. 蘭斯洛特 has classic art and no outfit set, so 日常便服 / 節日盛裝 stay on OUTFIT_ROLES.
+const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil']);
 function pairName(k) {
   if (k === 'sorcerer_good') return '好人術士';
   if (k === 'sorcerer_evil') return '壞人術士';
   return '';
 }
 const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2 };
-const img = (r) => `/img/${r}.webp` + (ROLE_IMG_V[r] ? `?v=${ROLE_IMG_V[r]}` : '');
-const thumb = (r) => `/img/${r}_t.webp` + (ROLE_IMG_V[r] ? `?v=${ROLE_IMG_V[r]}` : '');
+// Replaced sorcerer files keep ?v=2. New 經典2 files are `{role}_classic2` and use ?v=1.
+const artV = (r) => ROLE_IMG_V[r] || (String(r).endsWith('_classic2') ? 1 : 0);
+const img = (r) => `/img/${r}.webp` + (artV(r) ? `?v=${artV(r)}` : '');
+const thumb = (r) => `/img/${r}_t.webp` + (artV(r) ? `?v=${artV(r)}` : '');
 const thumbCb = (k) => `/img/${k}.webp`;
 const SKINS = [
   { id: 'classic', n: '經典', need: 0 },
+  { id: 'classic2', n: '經典2', need: 0 },
   { id: 'casual', n: '日常便服', need: 0, outfit: 1 },
   { id: 'festive', n: '節日盛裝', need: 2, outfit: 1 },
   { id: 'moon', n: '月影', need: 1 },
@@ -1570,6 +1575,7 @@ function presetCard(pr) {
 function skinArt(role, skin = 'classic') {
   if (role === 'servant' && skin === 'classic_male') return 'servant_male';
   if (role === 'servant' && skin === 'casual_male') return 'servant_casual_male';
+  if (skin === 'classic2') return `${role}_classic2`;
   let art = ROLE_ART[role] || role;
   if (OUTFIT_ROLES.includes(role) && (skin === 'casual' || skin === 'festive')) art = `${role}_${skin}`;
   return art;
@@ -2756,7 +2762,7 @@ function skinsHtml() {
         <div class="rcard good holo" id="shiny-sample"><div class="strip"></div><div class="rart" style="background-image:url(${img('merlin')})"></div><div class="rname">梅林</div></div>
         <div class="shiny-status">預覽中 · 未裝備 · 撳卡再播一次</div>
       </button>
-    </div><div class="card"><div class="small muted">主要角色有不同服裝（日常便服、節日盛裝）及特效皮膚。玩得越多解鎖越多，揭曉身份時會顯示你所選的皮膚，並保存到帳號。</div></div>` + ROSTER.map(k => {
+    </div><div class="card"><div class="small muted">主要角色有不同服裝（日常便服、節日盛裝）及特效皮膚。玩得越多解鎖越多，揭曉身份時會顯示你所選的皮膚，並保存到帳號。</div></div>` + SKIN_ROLES.map(k => {
     const played = rolePlayed(k); const cur = skinOf(k); const mine = skinsFor(k); const next = mine.find(s => s.need > played);
     return `<div class="card" data-role="${k}"><div class="row between"><h3 style="margin:0">${pairName(k) || ROLE[k].n}</h3><span class="small muted">已玩 ${played} 場</span></div>
       <div class="skinrow" style="margin-top:10px">${skinsFor(k).map(s => `<div class="skin ${played >= s.need ? '' : 'lock'} ${cur === s.id ? 'sel' : ''}" data-a="skin" data-r="${k}" data-s="${s.id}">${roleFace(k, s.id, true)}<div style="margin-top:4px">${skinLabel(k, s)}${played >= s.need ? '' : ` 🔒${s.need}場`}</div></div>`).join('')}</div>

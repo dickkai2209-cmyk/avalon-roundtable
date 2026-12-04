@@ -66,8 +66,8 @@ class CDP {
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
   const dbSrc = fs.readFileSync(path.join(__dirname, '../db.js'), 'utf8');
-  assert(html.includes('style.css?v=95') && html.includes('app.js?v=90'), 'style cache is 95 and app cache is 90');
-  assert(!html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('app.js?v=91') && !html.includes('app.js?v=89'), 'style 94 and app 91 are not reused');
+  assert(html.includes('style.css?v=95') && html.includes('app.js?v=91'), 'style cache is 95 and app cache is 91');
+  assert(!html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'style 94 and app 90 are not reused');
   assert(app.includes('好人場數') && app.includes('壞人場數') && app.includes('抽得最多的角色'), 'the share card names both camps and the most-drawn role');
   assert(!app.includes('坏人') && !app.includes('场数') && !app.includes('怀人'), 'camp labels stay in Traditional Chinese');
   assert(app.includes('總場數') && app.includes("['勝率'") && app.includes("['MVP'"), 'the original three tiles stay');

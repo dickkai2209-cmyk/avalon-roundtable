@@ -83,7 +83,7 @@ function bot(token, guestKey, name, extra) {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0',
-      GM_EMAIL, GM_USER_ID: '', HOST_AWAY_MS: '600000',
+      GM_EMAIL, GM_USER_ID: '',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

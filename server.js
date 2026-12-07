@@ -57,7 +57,6 @@ const cleanPendant = (s) => PENDANTS.includes(s) ? s : 'none';
 
 const rooms = new Map();
 const vetoCache = new Map(); // userId -> evasion cards left
-const hostAway = new Map(); // room code -> timer
 const pidRoom = new Map();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newCode() {
@@ -1894,16 +1893,10 @@ io.on('connection', (socket) => {
     markMaybeOffline(room, socket.data.pid);
     // Keep a nearby listing across a socket drop. The host did not turn it
     // off, and another tab or an in-flight reconnect may still be in the room.
+    // A disconnect, backgrounded app, or brief offline spell does not move
+    // hostPid. Host changes only when someone transfers, seizes, leaves,
+    // stands, is released, or abandons the seat.
     setTimeout(() => rooms.has(room.code) && broadcast(room), 100);
-    if (room.hostPid === socket.data.pid) {
-      clearTimeout(hostAway.get(room.code));
-      hostAway.set(room.code, setTimeout(() => {
-        hostAway.delete(room.code);
-        if (process.env.DEBUG_HOST) console.log('hostAway fire', room.code, rooms.has(room.code), onlinePids(room).has(room.hostPid));
-        if (!rooms.has(room.code) || onlinePids(room).has(room.hostPid)) return;
-        if (pickNextHost(room, room.hostPid)) broadcast(room);
-      }, Number(process.env.HOST_AWAY_MS || 90000)));
-    }
   });
 });
 

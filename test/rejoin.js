@@ -23,7 +23,7 @@ let srv;
 function startServer() {
   srv = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0', HOST_AWAY_MS: '600000', KEEPALIVE: '0' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0', KEEPALIVE: '0' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   return new Promise((res, rej) => {

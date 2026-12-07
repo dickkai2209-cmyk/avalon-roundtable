@@ -1,4 +1,4 @@
-// Lobby features: seats, capacity shrink, host transfer (manual / leave / disconnect), evasion-card inventory, public replay
+// Lobby features: seats, capacity shrink, host transfer (manual / leave), evasion-card inventory, public replay
 const { io } = require('socket.io-client');
 const URL = process.env.URL || 'http://localhost:3000';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,11 +37,11 @@ async function mk(i, tag) {
   await cs[2].emit('leave');
   await until(() => cs[0].st.hostId !== target);
   assert(cs[0].st.seats.some(p => p && !p.empty && p.id === cs[0].st.hostId), 'auto-transfer on leave to a seated player');
-  // host disconnects -> auto transfer after timeout (HOST_AWAY_MS on server)
+  // A socket drop is not a leave. The wait past the old 90s default is in test/host-stay.js.
   const hostC = cs.find(c => c !== cs[2] && c.st.isHost); const oldHost = hostC.st.meId; hostC.s.disconnect();
   const watcher = cs.find(c => c !== hostC && c !== cs[2]);
-  await until(() => watcher.st.hostId !== oldHost, Number(process.env.HOST_WAIT || 120000));
-  assert(true, 'auto-transfer after host disconnect');
+  await sleep(500);
+  assert(watcher.st && watcher.st.hostId === oldHost, 'disconnect does not transfer the host');
   cs.forEach(c => c.s.close());
 
   // evasion inventory

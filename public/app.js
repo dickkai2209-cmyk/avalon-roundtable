@@ -2066,6 +2066,18 @@ function endSummaryHtml(r) {
   const acts = r.winner === 'none' ? '' : `<div class="endsum-acts"><button type="button" class="endsum-act" data-a="sharecard">${ICO_SHARE}分享戰績</button><button type="button" class="endsum-act" data-a="poster">${ICO_POSTER}生成海報</button></div>`;
   return `<section class="endsum ${body.cls}"><div class="endsum-hero ${body.cls}">${art}<div><h2>${body.title}</h2><p class="endsum-reason">${esc(body.reason)}</p><p class="endsum-you">${body.you}</p></div></div>${acts}<p class="endsum-meta">${esc(endMeta(r))}</p>${personal}${mvpRow}</section>`;
 }
+// Same gid as the room's ended game, and only while that room is on screen.
+// 我的戰績 and public /g/ recaps open as detail, so they stay read-only.
+function liveEndRecap(rec) {
+  const g = S && S.game;
+  if (view !== 'room' || !S || !S.code || !rec || !g || g.phase !== 'end') return false;
+  return !!(rec.gid && g.gid && rec.gid === g.gid);
+}
+function settleNextHtml(rec) {
+  if (!liveEndRecap(rec)) return '';
+  if (S.isHost) return '<div class="settle-next"><button type="button" class="settle-again" id="settle-lobby" data-a="lobby">再來一局（保留座位）</button></div>';
+  return '<div class="settle-next"><p class="end-wait">等待房主開新一局（座位保留）</p></div>';
+}
 function openScoreSheet(rec) {
   if (!rec) return;
   window.__lastRecord = rec;
@@ -2073,7 +2085,7 @@ function openScoreSheet(rec) {
   const root = document.scrollingElement || document.documentElement;
   const backY = root ? root.scrollTop : 0;
   if (root && backY) root.scrollTop = 0;
-  openModal(`<div class="settle ${body.cls}"><div class="settle-scroll"><header class="settle-head ${body.cls}"><button type="button" class="settle-x" id="settle-x" aria-label="關閉">×</button><h2>${body.title}</h2><p>${esc(body.reason)}</p><div class="settle-you">${body.you}</div>${body.honor}</header>${body.mvpCard}${body.list}</div><div class="settle-foot"><button type="button" class="btn" id="settle-poster">生成海報</button><button type="button" class="btn ghost" id="settle-ok">知道了</button></div></div>`, (el) => {
+  openModal(`<div class="settle ${body.cls}"><div class="settle-scroll"><header class="settle-head ${body.cls}"><button type="button" class="settle-x" id="settle-x" aria-label="關閉">×</button><h2>${body.title}</h2><p>${esc(body.reason)}</p><div class="settle-you">${body.you}</div>${body.honor}</header>${body.mvpCard}${body.list}</div>${settleNextHtml(rec)}<div class="settle-foot"><button type="button" class="btn" id="settle-poster">生成海報</button><button type="button" class="btn ghost" id="settle-ok">知道了</button></div></div>`, (el) => {
     const poster = $('#settle-poster', el);
     if (rec.winner === 'none') poster.disabled = true;
     poster.onclick = () => saveCard(rec, true);
@@ -4627,7 +4639,15 @@ document.addEventListener('click', async (e) => {
     case 'swordflip': { const id=[...selected][0]; if (id && confirm('翻轉 '+P(id).name+' 的任務卡？')) { const r=await act('swordflip',{id}); if(r.ok) selected=new Set(); } return; }
     case 'swordskip': return act('swordflip', { skip: true });
     case 'abort': return openAbortConfirm();
-    case 'lobby': return act('lobby');
+    case 'lobby': {
+      if (el.dataset.busy === '1') return;
+      el.dataset.busy = '1';
+      el.disabled = true;
+      const r = await act('lobby');
+      if (r && r.ok && document.querySelector('#modal:not(.hidden) .settle')) closeModal();
+      else if (el.isConnected) { delete el.dataset.busy; el.disabled = false; }
+      return;
+    }
     case 'sel': {
       const id = el.dataset.id; const g = S.game;
       if (g.phase === 'team') { if (selected.has(id)) selected.delete(id); else if (selected.size < g.teamSizes[g.round]) selected.add(id); else toast(`最多選 ${g.teamSizes[g.round]} 人`); }

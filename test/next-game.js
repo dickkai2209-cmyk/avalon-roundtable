@@ -1,5 +1,7 @@
-// After a game ends, the host's next-round control stays on screen above the
-// iPhone home indicator. A non-host only sees that the host will start it.
+// After a game ends, the host can start the next round from the settlement
+// sheet (seats kept) without dismissing it, and the dock stays available once
+// the sheet is closed. A non-host only sees that the host will start it.
+// History and public recaps do not offer another round.
 const { spawn } = require('child_process');
 const http = require('http');
 const fs = require('fs');
@@ -160,7 +162,7 @@ function bot(key, name) {
       let s = document.getElementById('safe-test');
       if (t >= ${safe.top} - 0.5 && b >= ${safe.bottom} - 0.5) { if (s) s.textContent = ''; return 'env'; }
       if (!s) { s = document.createElement('style'); s.id = 'safe-test'; document.head.appendChild(s); }
-      s.textContent = ${JSON.stringify('.topbar{padding-top:' + safe.top + 'px !important}.end-next{padding-bottom:calc(6px + ' + safe.bottom + 'px) !important}')};
+      s.textContent = ${JSON.stringify('.topbar{padding-top:' + safe.top + 'px !important}.end-next{padding-bottom:calc(6px + ' + safe.bottom + 'px) !important}.settle-foot{padding-bottom:' + safe.bottom + 'px !important}')};
       return 'inject';
     })()`);
   }
@@ -259,6 +261,106 @@ function bot(key, name) {
     if (mid.n) assert(mid.lastB <= mid.t + 1, viewW + ' the rank list is not trapped under the next-round control ' + JSON.stringify(mid));
     return top;
   }
+  async function closeSheet() {
+    await evalj(`(() => { const b = document.querySelector('#settle-ok') || document.querySelector('#settle-x'); if (b) b.click(); })()`);
+    for (let i = 0; i < 20 && !(await evalj(`document.querySelector('#modal').classList.contains('hidden')`)); i++) await sleep(40);
+  }
+  async function openLiveSheet() {
+    const open = await evalj(`!!document.querySelector('#modal:not(.hidden) #settle-poster')`);
+    if (!open) {
+      const clicked = await evalj(`(() => { const b = document.querySelector('[data-a="scores"]'); if (!b) return false; b.click(); return true; })()`);
+      assert(clicked, viewW + ' live end screen has 積分詳情');
+    }
+    for (let i = 0; i < 30 && !(await evalj(`!!document.querySelector('#modal:not(.hidden) .settle')`)); i++) await sleep(80);
+    assert(await evalj(`!!document.querySelector('#modal:not(.hidden) .settle')`), 'settlement sheet is open');
+  }
+  async function sheetFit(expect) {
+    const safe = SAFE[viewW].bottom;
+    const info = await evalj(`(() => {
+      const box = document.querySelector('#modal:not(.hidden) .settle');
+      const sc = box && box.querySelector('.settle-scroll');
+      const again = document.querySelector('#settle-lobby');
+      const wait = document.querySelector('#modal .settle-next .end-wait');
+      const poster = document.querySelector('#settle-poster');
+      const ok = document.querySelector('#settle-ok');
+      const x = document.querySelector('#settle-x');
+      const foot = box && box.querySelector('.settle-foot');
+      const node = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const px = Math.round(r.left + Math.min(Math.max(r.width / 2, 8), Math.max(r.width - 8, 8)));
+        const py = Math.round(r.top + Math.min(r.height / 2, 22));
+        const hit = document.elementFromPoint(px, py);
+        return {
+          t: r.top, b: r.bottom, l: r.left, r: r.right, h: r.height, w: r.width,
+          text: (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim(),
+          inside: !!(hit && (el === hit || el.contains(hit))),
+          hit: hit ? (hit.id || hit.getAttribute('data-a') || hit.className || hit.tagName) : null,
+          overflow: el.scrollWidth > el.clientWidth + 1,
+        };
+      };
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;left:-999px;padding-bottom:env(safe-area-inset-bottom)';
+      document.body.appendChild(probe);
+      const inset = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+      probe.remove();
+      const sr = sc ? sc.getBoundingClientRect() : null;
+      const names = sr ? [...sc.querySelectorAll('.settle-row .who b')].filter((n) => {
+        const r = n.getBoundingClientRect();
+        return r.bottom > sr.top + 1 && r.top < sr.bottom - 1;
+      }) : [];
+      const block = again || wait;
+      const blockR = block ? block.getBoundingClientRect() : null;
+      const covered = blockR ? names.filter((n) => {
+        const r = n.getBoundingClientRect();
+        return r.bottom > blockR.top + 1 && r.top < blockR.bottom - 1;
+      }).length : 0;
+      return {
+        ih: innerHeight, iw: innerWidth, inset,
+        again: node(again), wait: node(wait), poster: node(poster), ok: node(ok), x: node(x), foot: node(foot),
+        scBottom: sr ? sr.bottom : null,
+        covered, nameN: names.length,
+        sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        footText: [...document.querySelectorAll('#modal .settle-foot button')].map(b => b.textContent).join('|'),
+      };
+    })()`);
+    const limit = info.ih - Math.max(info.inset, safe);
+    assert(info.footText === '生成海報|知道了', viewW + ' poster and dismiss stay ' + info.footText);
+    assert(info.poster && info.ok && info.x && info.poster.inside && info.ok.inside && info.x.inside, viewW + ' poster, 知道了 and close stay tappable ' + JSON.stringify({ poster: info.poster, ok: info.ok, x: info.x }));
+    assert(info.poster.h >= 44 && info.ok.h >= 44, viewW + ' footer buttons are at least 44px ' + JSON.stringify({ poster: info.poster, ok: info.ok }));
+    assert(Math.abs(info.poster.t - info.ok.t) < 2 && info.poster.r <= info.ok.l + 2, viewW + ' footer buttons stay on one row ' + JSON.stringify({ poster: info.poster, ok: info.ok }));
+    assert(info.poster.b <= limit + 1 && info.ok.b <= limit + 1, viewW + ' footer sits above the home indicator ' + JSON.stringify(info));
+    assert(info.sw <= info.cw + 1, viewW + ' sheet does not overflow');
+    const blockTop = info.again ? info.again.t : (info.wait && info.wait.t);
+    assert(info.x.b < blockTop - 4, viewW + ' close stays above the next-round row ' + JSON.stringify(info.x));
+    if (expect === 'host') {
+      assert(info.again && /再來一局/.test(info.again.text) && info.again.text.includes('保留座位') && !info.wait, viewW + ' host recap has 再來一局 ' + JSON.stringify(info.again));
+      assert(info.again.h >= 44 && info.again.w >= info.iw - 48 && info.again.l >= 8 && info.again.r <= info.iw - 8 && !info.again.overflow, viewW + ' next-round button is a full-width tap target ' + JSON.stringify(info.again));
+      assert(info.again.inside && (info.again.hit === 'settle-lobby' || info.again.hit === 'lobby'), viewW + ' next-round button is tappable ' + JSON.stringify(info.again));
+      assert(info.again.b <= info.foot.t + 1 && info.scBottom <= info.again.t + 1, viewW + ' button sits under the scores and above the footer ' + JSON.stringify({ again: info.again, foot: info.foot, sc: info.scBottom }));
+      assert(info.again.b <= limit + 1 && info.covered === 0 && info.nameN > 0, viewW + ' button stays above the home indicator and off the names ' + JSON.stringify({ covered: info.covered, nameN: info.nameN, again: info.again }));
+    } else {
+      assert(!info.again && info.wait && info.wait.text === '等待房主開新一局（座位保留）', viewW + ' non-host recap has no start button ' + JSON.stringify(info));
+      assert(info.wait.inside && info.wait.h >= 44 && info.wait.b <= limit + 1 && info.scBottom <= info.wait.t + 1 && info.covered === 0, viewW + ' waiting copy is visible and does not cover scores ' + JSON.stringify(info.wait));
+    }
+    return info;
+  }
+  async function assertNoNext(label) {
+    for (let i = 0; i < 50 && !(await evalj(`!!document.querySelector('[data-a="scores"]')`).catch(() => false)); i++) await sleep(80);
+    assert(await evalj(`!!document.querySelector('[data-a="scores"]')`), label + ' recap loaded');
+    await evalj(`document.querySelector('[data-a="scores"]').click()`);
+    for (let i = 0; i < 30 && !(await evalj(`!!document.querySelector('#modal:not(.hidden) .settle')`)); i++) await sleep(80);
+    const seen = await evalj(`(() => ({
+      again: !!document.querySelector('#settle-lobby'),
+      next: !!document.querySelector('#modal .settle-next'),
+      lobby: !!document.querySelector('#modal [data-a="lobby"]'),
+      foot: [...document.querySelectorAll('#modal .settle-foot button')].map((b) => b.textContent).join('|'),
+      ok: !!document.querySelector('#settle-ok'),
+      x: !!document.querySelector('#settle-x'),
+    }))()`);
+    assert(seen.ok && seen.x && seen.foot === '生成海報|知道了' && !seen.again && !seen.next && !seen.lobby, label + ' recap has no next-round control ' + JSON.stringify(seen));
+    await closeSheet();
+  }
 
   try {
     const five = await people(5, 'n5');
@@ -267,11 +369,21 @@ function bot(key, name) {
     await setSize(375, 812);
     await asUser(five.people[0]);
     assert(!(await evalj(`!!document.querySelector('.markleg')`)), 'a finished game hides the seat-mark legend');
+    await openLiveSheet();
+    await sheetFit('host');
+    await shot('next-game-recap-host-375.png');
+    await setSize(390, 844);
+    await sheetFit('host');
+    await closeSheet();
+    await setSize(375, 812);
     await dock('host');
     await setSize(390, 844);
     await dock('host');
     await setSize(375, 812);
     await asUser(five.people[1]);
+    await openLiveSheet();
+    await sheetFit('wait');
+    await closeSheet();
     await dock('wait');
     const denied = await five.bots[1].act('lobby');
     assert(denied.error && /房主/.test(denied.error), 'a non-host cannot start the next game');
@@ -281,8 +393,23 @@ function bot(key, name) {
 
     await setSize(375, 812);
     await asUser(five.people[0]);
-    await evalj(`document.querySelector('[data-a="lobby"]').click()`);
+    const gid5 = five.bots[0].st.game.gid;
+    await evalj(`window.__av.go('detail', { gid: ${JSON.stringify(gid5)}, from: 'history' })`);
+    await assertNoNext('history');
+    await evalj(`location.assign(${JSON.stringify(APP + '?game=' + gid5)})`);
+    for (let i = 0; i < 60 && !(await evalj(`!!(window.__av && document.querySelector('[data-a="scores"]'))`).catch(() => false)); i++) await sleep(100);
+    await setSize(375, 812);
+    await assertNoNext('public');
+    await evalj(`window.__av.go('room')`);
+    for (let i = 0; i < 40 && !(await evalj(`!!document.querySelector('.endsum')`).catch(() => false)); i++) await sleep(100);
+    await forceSafe();
+    await openLiveSheet();
+    await sheetFit('host');
+    await evalj(`document.querySelector('#settle-lobby').click()`);
     await until(five.bots, () => five.bots.every(b => b.st && !b.st.game), 'lobby');
+    for (let i = 0; i < 30 && !(await evalj(`document.querySelector('#modal').classList.contains('hidden') && !!document.querySelector('[data-a="start"]')`)); i++) await sleep(80);
+    await evalj(`window.scrollTo(0, 0)`);
+    await shot('next-game-lobby-375.png');
     assert(five.bots.every((b, i) => b.st.mySeat === i + 1 && b.st.meId === seats5[i]), '5-player seats stay with the same players');
     assert(five.bots[0].st.isHost && five.bots[0].st.seated === 5 && five.bots[0].st.capacity === 5, 'the host is back in a full lobby');
     const lobby5 = await evalj(`(() => {

@@ -529,9 +529,10 @@ function bot(key, name) {
     await asUser(people[bots.indexOf(leader)]);
     await quiet();
     text = await pageText();
-    assert(text.includes('你是隊長') && !!await evalj(`!!document.querySelector('[data-a="propose"]')`), 'the leader still has team controls');
+    assert(text.includes('你是隊長') && text.includes('在圓桌上點選'), 'the leader still has the team prompt');
+    assert(!(await evalj(`!!document.querySelector('[data-a="propose"], .actpop-mid')`)), 'the confirm stays hidden until the team is full');
     assert(!text.includes('我的身份卡'), 'the leader also has no duplicate identity card');
-    await evalj(`document.querySelector('[data-a="propose"]').scrollIntoView({ block: 'center' })`);
+    await evalj(`document.querySelector('main').scrollTop = 0`);
     await shot('layout-leader-375.png');
 
     const g = leader.st.game;

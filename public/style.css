@@ -2075,7 +2075,7 @@ body:has(.rules-shell) main{
   position:fixed;inset:0;z-index:28;pointer-events:none;
   background:linear-gradient(180deg, rgba(11,18,48,0) 0%, rgba(11,18,48,0) 46%, rgba(11,18,48,.22) 78%, rgba(11,18,48,.34) 100%);
 }
-body:has(.actpop-card) .myrole-fab{display:none}
+body:has(.actpop-card:not(.actpop-team)) .myrole-fab{display:none}
 .actpop-card{
   position:fixed;z-index:29;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));
   transform:translateX(-50%);
@@ -2112,6 +2112,17 @@ body:has(.actpop-card) .myrole-fab{display:none}
 .actpop-card .seatno{color:#8a5f12}
 .actpop-card .btns{margin-top:10px}
 .actpop-card .btns .btn{min-height:48px;margin-top:0;border-radius:14px;font-size:16px;letter-spacing:.5px}
+/* Team confirm sits in the middle of the phone. The parchment does not take taps, so seats under it still toggle. */
+.actpop-mid{
+  position:fixed;z-index:29;inset:0;display:flex;align-items:center;justify-content:center;
+  box-sizing:border-box;pointer-events:none;
+  padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+.actpop-mid .actpop-card{
+  position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;
+  width:min(272px, 100%);max-height:100%;margin:0;z-index:auto;pointer-events:none;
+}
+.actpop-mid .actpop-card .btns,.actpop-mid .actpop-card .btns .btn{pointer-events:auto}
 .actpop-quest .qpick{margin-top:8px;gap:12px}
 .actpop-quest .qcard{width:40%;max-width:132px;border-radius:16px}
 .actpop-quest .qcard:focus-visible{outline:3px solid #1d2333;outline-offset:3px}

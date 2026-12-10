@@ -25,8 +25,8 @@ async function until(fn, ms = 8000) {
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
-assert(html.includes('style.css?v=97') && html.includes('app.js?v=95') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style stays 97, app is 95, review stays 4, voice stays 5');
-assert(!html.includes('app.js?v=94') && !html.includes('style.css?v=98'), 'previous app cache 94 is not reused and style was not bumped');
+assert(html.includes('style.css?v=102') && html.includes('app.js?v=103') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 102, app is 103, review stays 4, voice stays 5');
+assert(!html.includes('app.js?v=94') && !html.includes('app.js?v=95') && !html.includes('style.css?v=97') && !html.includes('style.css?v=98'), 'previous app cache 95 and style cache 98 are not reused');
 const relHandler = appSrc.slice(appSrc.indexOf("case 'hostrelease'"), appSrc.indexOf("case 'seat'"));
 assert(relHandler.includes("act('release'") && relHandler.includes('!S.isHost') && relHandler.includes('S.game') && relHandler.includes('id === S.meId'), 'avatar tap calls the existing release action and refuses a non-host, a live game, and self');
 assert(!relHandler.includes('window.confirm') && !relHandler.includes('openReleaseConfirm'), 'the avatar tap does not add a confirm step');

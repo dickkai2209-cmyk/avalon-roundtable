@@ -69,8 +69,8 @@ class CDP {
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
   const dbSrc = fs.readFileSync(path.join(__dirname, '../db.js'), 'utf8');
-  assert(html.includes('style.css?v=98') && html.includes('app.js?v=95'), 'style cache is 98 and app cache is 95');
-  assert(!html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'style 96 and app 93 are not reused');
+  assert(html.includes('style.css?v=104') && html.includes('app.js?v=108'), 'style cache is 104 and app cache is 108');
+  assert(!html.includes('style.css?v=103') && !html.includes('style.css?v=98') && !html.includes('style.css?v=97') && !html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('app.js?v=107') && !html.includes('app.js?v=105') && !html.includes('app.js?v=95') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'style 103 and app 107 are not reused');
   assert(app.includes('好人場數') && app.includes('壞人場數') && app.includes('抽得最多的角色') && app.includes('勝率最高的角色'), 'the share card names both camps, the most-drawn role, and the highest win rate');
   assert(!app.includes('胜率'), 'the win-rate label stays in Traditional Chinese');
   assert(app.includes('const rateRole = !r ? topWinRateRole'), 'the win-rate column is only painted on the 我的戰績 card');

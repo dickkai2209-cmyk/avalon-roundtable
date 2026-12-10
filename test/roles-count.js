@@ -39,8 +39,8 @@ assert(app.includes('<td>好人</td><td>3</td><td>4</td><td>4</td><td>5</td><td>
 assert(app.includes('<td>壞人</td><td>2</td><td>2</td><td>3</td><td>3</td><td>3</td><td>4</td><td>4</td><td>5</td>'), 'rules table keeps 5 evil at 12');
 assert(!app.includes('<td>7</td><td>8</td></tr><tr><td>壞人</td>'), 'the 8-good cell for 12 players is gone');
 assert(app.includes('const PD_V = 11'), 'pendant image cache key is 11');
-assert(html.includes('style.css?v=98') && html.includes('app.js?v=95'), 'style cache is 98 and app cache is 95');
-assert(!html.includes('style.css?v=97') && !html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('style.css?v=92') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'previous style cache 97 and app cache 94 are not reused');
+assert(html.includes('style.css?v=104') && html.includes('app.js?v=108'), 'style cache is 104 and app cache is 108');
+assert(!html.includes('style.css?v=103') && !html.includes('style.css?v=98') && !html.includes('style.css?v=97') && !html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('style.css?v=92') && !html.includes('app.js?v=107') && !html.includes('app.js?v=105') && !html.includes('app.js?v=95') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89'), 'previous style cache 103 and app cache 107 are not reused');
 assert(!html.includes('style.css?v=69') && !html.includes('app.js?v=77') && !html.includes('style.css?v=70') && !html.includes('app.js?v=78'), 'reserved cache versions stay unused');
 
 function mk(i) {

@@ -156,8 +156,8 @@ const SAMPLE = `window.__hatSample = (img, face) => {
   const html = read('public/index.html');
   const app = read('public/app.js');
   const css = read('public/style.css');
-  assert(html.includes('style.css?v=98') && html.includes('app.js?v=95'), 'style cache is 98 and app cache is 95');
-  assert(!html.includes('style.css?v=97') && !html.includes('app.js?v=94'), 'previous style 97 and app 94 are not reused');
+  assert(html.includes('style.css?v=104') && html.includes('app.js?v=108'), 'style cache is 104 and app cache is 108');
+  assert(!html.includes('style.css?v=103') && !html.includes('style.css?v=98') && !html.includes('style.css?v=97') && !html.includes('app.js?v=107') && !html.includes('app.js?v=105') && !html.includes('app.js?v=95') && !html.includes('app.js?v=94'), 'previous style 103 and app 107 are not reused');
   assert(html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'review stays 4 and voice stays 5');
   assert(app.includes('const PD_V = 11'), 'pendant image cache key is 11');
   assert(!app.includes('const PD_V = 10') && !app.includes('const PD_V = 9'), 'pendant image cache keys 10 and 9 are not reused');

@@ -20,8 +20,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
-assert(html.includes('style.css?v=98') && html.includes('app.js?v=95') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 98, app cache is 95, review stays 4, voice stays 5');
-assert(!html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89') && !html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('style.css?v=93'), 'previous style 96 and app 93 are not reused');
+assert(html.includes('style.css?v=104') && html.includes('app.js?v=108') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 104, app cache is 108, review stays 4, voice stays 5');
+assert(!html.includes('app.js?v=107') && !html.includes('app.js?v=105') && !html.includes('app.js?v=95') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89') && !html.includes('style.css?v=103') && !html.includes('style.css?v=98') && !html.includes('style.css?v=97') && !html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('style.css?v=93'), 'previous style 103 and app 107 are not reused');
 assert(appSrc.includes('Amigosparty · Teddy Design Limited') && appSrc.includes('原創美術'), 'credits and original-art line stay');
 const ownFn = appSrc.slice(appSrc.indexOf('function lobbyOwnLook'), appSrc.indexOf('function lobbyHtml'));
 assert(ownFn.includes('!S.game') && ownFn.includes('!S.spectating') && ownFn.includes('S.mySeat'), 'shortcut requires a seated player in the waiting lobby');
@@ -29,7 +29,7 @@ const lobbyFn = appSrc.slice(appSrc.indexOf('function lobbyHtml'), appSrc.indexO
 assert(lobbyFn.includes('lobbyLook: lobbyOwnLook()'), 'lobby table opts into the shortcut');
 const gameFn = appSrc.slice(appSrc.indexOf('function gameHtml'), appSrc.indexOf('function floorClock'));
 assert(!gameFn.includes('lobbyLook'), 'the live table does not offer the shortcut');
-const handler = appSrc.slice(appSrc.indexOf("case 'lobbylook'"), appSrc.indexOf("case 'seat'"));
+const handler = appSrc.slice(appSrc.indexOf("case 'lobbylook'"), appSrc.indexOf("case 'hostrelease'"));
 assert(handler.includes('editProfile()') && handler.includes('seat.dataset.id !== S.meId') && !handler.includes('act('), 'the tap reuses the profile editor and refuses another seat');
 assert(!appSrc.includes('data-a="move"') && !appSrc.includes('換座'), 'cancelled seat-move is not revived');
 const prof = serverSrc.slice(serverSrc.indexOf("socket.on('profile'"), serverSrc.indexOf("socket.on('create'"));
@@ -346,9 +346,19 @@ function bot(guestKey, name) {
       await sleep(50);
     }
     const otherFace = await tap('.rt .st[data-seat="2"] .av');
-    assert(otherFace.title !== '編輯檔案' && otherFace.a !== 'lobbylook', 'another face does not open the editor ' + JSON.stringify(otherFace));
-    assert(otherFace.title === '騎士名片', 'another face still opens their card');
-    await dismiss();
+    assert(otherFace.a === 'hostrelease' && otherFace.hidden && otherFace.title !== '編輯檔案' && otherFace.title !== '騎士名片' && otherFace.title !== '釋出座位', 'host one tap on another face releases without a card ' + JSON.stringify(otherFace));
+    for (let i = 0; i < 40; i++) {
+      if (bots[1].st && bots[1].st.mySeat == null && bots[1].st.spectating) break;
+      await sleep(40);
+    }
+    assert(bots[1].st && bots[1].st.mySeat == null && bots[1].st.spectating, 'the tapped player leaves the seat and stays in the room');
+    const reseat = await bots[1].act('sit', { seat: 2 });
+    assert(reseat.ok, 'the released player sits again');
+    for (let i = 0; i < 40; i++) {
+      const seen = await evalj(`((document.querySelector('.rt .st[data-seat="2"] .nm') || {}).textContent || '') === '乙'`).catch(() => false);
+      if (seen) break;
+      await sleep(50);
+    }
     const otherCharm = await tap('.rt .st[data-seat="2"] .pd-pal');
     assert(otherCharm.title !== '編輯檔案' && otherCharm.a !== 'lobbylook', 'another charm does not open the editor ' + JSON.stringify(otherCharm));
     await dismiss();

@@ -879,12 +879,15 @@ const pendantBack = (p) => { const k = (p && p.pendant) || 'none'; return PD_BAC
 function faceCirc(p) {
   return `<span class="pdcirc"><img src="${esc(photoSrc(p))}" alt=""></span>`;
 }
-function av(p, size = 36, palSide = '', hitLook = false) {
+function av(p, size = 36, palSide = '', hitLook = false, hitRelease = false) {
   const src = esc(photoSrc(p));
   const bg = esc((p && p.bg) || '#ffffff');
   const k = (p && p.pendant) || 'none';
   // Photo/circle is clipped inside .av only. Pendant overlays and the charm sit higher in an unclipped wrapper.
-  const look = hitLook ? ' data-a="lobbylook" style="cursor:pointer"' : '';
+  // Own face keeps the profile editor. Another face, for the host in the waiting lobby only, releases that seat.
+  let look = '';
+  if (hitLook) look = ' data-a="lobbylook" style="cursor:pointer"';
+  else if (hitRelease && p && p.id) look = ` data-a="hostrelease" data-id="${esc(p.id)}" role="button" aria-label="釋出${esc((p && p.name) || '這位玩家')}的座位" style="cursor:pointer"`;
   return `<span class="av-wrap${pdFxCls(k)}"${look}>${pendantBack(p)}<span class="av s${size}" style="width:${size}px;height:${size}px;background:${bg}"><img src="${src}" alt="" width="${size}" height="${size}" decoding="async"></span>${pendantHtml(p)}${pdPalHtml(k, palSide, hitLook)}</span>`;
 }
 const chip = (id, list) => { const p = P(id, list); return `<span class="chip">${av(p, 22)}${esc(p.name)}</span>`; };
@@ -1649,12 +1652,15 @@ function roundTable(seats, o = {}) {
     const action = o.action || 'sel';
     const actAttr = o.click && o.click(s, i) ? `data-a="${action}"` : (o.seatClick ? `data-a="${o.seatClick}"` : '');
     const ownLook = !!(o.lobbyLook && S && s.id === S.meId);
+    // Host unseat is the face only, and only in the waiting lobby. A live game
+    // keeps team, Lady, and assassin taps on that same face.
+    const hostRelease = !!(o.hostRelease && S && S.isHost && !S.game && s.id !== S.meId);
     const mic = (window.AvalonVoice && AvalonVoice.glyph(s.id)) || '';
     const pres = (window.AvalonVoice && AvalonVoice.presence(!!s.online)) || '';
     const speakCls = (S && S.settings && S.settings.mic === true && S.floor && S.floor.speaker === s.id) ? ' is-speak' : '';
     const pickArt = String(cls).includes('gold-pick') ? PICK_FLAG + PICK_STARS : '';
     return `<div class="st ${cls}${speakCls}" style="${pos}" data-sid="${s.id}" data-id="${s.id}" data-seat="${seatNo}" ${actAttr}>
-      <div class="mk">${o.marker ? o.marker(s, i) : ''}</div>${o.marks ? o.marks(s, i) : ''}${av(s, avSize, palSide, ownLook)}${pickArt}${mic}${pres}${o.badge ? o.badge(s, i) : ''}${o.label ? o.label(s, i) : ''}<div class="st-meta"><div class="nm">${esc(s.name)}</div>${o.sub ? `<div class="st-pills">${o.sub(s, i)}</div>` : ''}</div></div>`;
+      <div class="mk">${o.marker ? o.marker(s, i) : ''}</div>${o.marks ? o.marks(s, i) : ''}${av(s, avSize, palSide, ownLook, hostRelease)}${pickArt}${mic}${pres}${o.badge ? o.badge(s, i) : ''}${o.label ? o.label(s, i) : ''}<div class="st-meta"><div class="nm">${esc(s.name)}</div>${o.sub ? `<div class="st-pills">${o.sub(s, i)}</div>` : ''}</div></div>`;
   }).join('');
   return `<div class="rt">${o.emote ? '<button class="emote-btn" data-a="emote" aria-label="表情"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="11" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="10.3" r="1.2" fill="currentColor"/><circle cx="13.8" cy="10.3" r="1.2" fill="currentColor"/><path d="M7.6 14q3.4 3.2 6.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M19.5 2.5v5M17 5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' : ''}<div class="table"><div class="ctr">${o.center || ''}</div></div>${nums.join('')}${st}</div>`;
 }
@@ -2476,7 +2482,7 @@ function lobbyHtml() {
   const specBar = S.spectating ? `<div class="specbar">👁 觀戰中${(S.spectators||[]).length ? ' · ' + S.spectators.length + ' 人' : ''}</div>${(S.spectators||[]).length ? `<div class="speclist">${S.spectators.map(p => `<span class="spec-i">${av(p,22)}<i>${esc(p.name)}</i></span>`).join('')}</div>` : ''}` : ((S.spectators||[]).length ? `<div class="speclist">${S.spectators.map(p => `<span class="spec-i">${av(p,22)}<i>${esc(p.name)}</i></span>`).join('')}</div>` : '');
   return `${roomHead()}${(window.AvalonVoice && AvalonVoice.barHtml()) || ''}${specBar}
   <div class="card tbl">${roundTable(S.seats, {
-      seatClick: 'seat', emote: true, lobbyLook: lobbyOwnLook(),
+      seatClick: 'seat', emote: true, lobbyLook: lobbyOwnLook(), hostRelease: !!host,
       marker: p => (p.ready ? '✅' : ''),
       cls: p => (p.isHost || p.id === S.hostId ? 'host' : ''),
       sub: p => (p.isHost || p.id === S.hostId ? '<span class="hostpill">房主</span>' : '') + (p.id === S.meId ? '<span class="mepill">我</span>' : ''),
@@ -4578,6 +4584,14 @@ document.addEventListener('click', async (e) => {
       const seat = el.closest('.st');
       if (!seat || seat.dataset.id !== S.meId) return;
       return editProfile();
+    }
+    case 'hostrelease': {
+      // One tap, no extra confirm. Same server action as the header 釋出座位 list.
+      // Own face is lobbylook, so this never unseats the host. A live game has no such target.
+      if (!S || !S.isHost || S.game) return;
+      const id = el.dataset.id;
+      if (!id || id === S.meId) return;
+      return act('release', { id });
     }
     case 'seat': {
       const id = el.dataset.id;

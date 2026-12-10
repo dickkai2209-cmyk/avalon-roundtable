@@ -65,7 +65,7 @@ function noRole(st) {
   fs.mkdirSync(OUT, { recursive: true });
   const srv = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0', HOST_AWAY_MS: '600000' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let chrome;

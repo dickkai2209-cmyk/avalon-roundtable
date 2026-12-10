@@ -242,6 +242,8 @@ function saveHeld() {
 function clearHeld() { heldRoom = null; waitingRoom = null; saveHeld(); }
 const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail';
 let selected = new Set(), lastSeatIds = [];
+// 再選 hides the full-team ask without clearing the seats. It arms again once the team is no longer full.
+let teamAskOff = false;
 const FX_EVERY = 60000;
 const FX_HOLD = 2800;
 const fxBurst = new Map();
@@ -557,9 +559,9 @@ socket.on('state', (st) => {
   const sameRoom = !!(prev && st && prev.code && prev.code === st.code);
   const prevIds = sameRoom ? new Set(lastSeatIds) : null;
   lastSeatIds = seatedNow(st).map(p => p.id);
-  if (!prev || !!prev.game !== !!st.game || (prev.game && st.game && prev.game.gid !== st.game.gid)) selected = new Set();
-  if (st.game && ['vote', 'quest', 'end'].includes(st.game.phase)) selected = new Set();
-  if (st.game && prev && prev.game && prev.game.phase !== st.game.phase) selected = new Set();
+  if (!prev || !!prev.game !== !!st.game || (prev.game && st.game && prev.game.gid !== st.game.gid)) { selected = new Set(); teamAskOff = false; }
+  if (st.game && ['vote', 'quest', 'end'].includes(st.game.phase)) { selected = new Set(); teamAskOff = false; }
+  if (st.game && prev && prev.game && prev.game.phase !== st.game.phase) { selected = new Set(); teamAskOff = false; }
   S = st;
   if (waitingRoom && st.code === waitingRoom) waitingRoom = null;
   if (st.code) {
@@ -2527,6 +2529,17 @@ function ladyResumeHtml(p) {
     <button type="button" class="lady-resume-x" data-a="ladyclear" aria-label="取消選擇">×</button>
   </div>`;
 }
+function teamAskHtml(g) {
+  const ids = [...selected].sort((a, b) => (P(a).seat || 0) - (P(b).seat || 0));
+  return `<div class="actpop-mid">
+    <div class="actpop-card actpop-team" role="dialog" aria-labelledby="teamask-title">
+      <div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 組隊</div>
+      <h2 id="teamask-title">是否確認此隊伍？</h2>
+      ${voteTeamHtml(ids)}
+      <div class="btns"><button type="button" class="btn ghost" data-a="teamhold">再選</button><button type="button" class="btn" data-a="propose">確認</button></div>
+    </div>
+  </div>`;
+}
 function gameHtml() {
   const g = S.game; const me = g.me; const meId = S.meId;
   const need = g.teamSizes[g.round]; const isLeader = g.leaderId === meId; const isLady = g.ladyId === meId;
@@ -2540,10 +2553,11 @@ function gameHtml() {
     const skipped = picking && S.floor.skipped;
     pickLive = picking && isLeader;
     center = `<b>第 ${g.round + 1} 輪</b>隊長 ${esc(P(g.leaderId).name)}<br>需要 ${need} 人`;
-    if (isLeader && skipped) panel = `<div class="phase pick-team">請選擇隊伍</div><div class="small skip-note">已連續兩次派隊不通過，直接由隊長選隊</div><div class="small muted">在圓桌上點選 ${need} 位隊員（已選 ${selCount}/${need}），可以選自己</div><button class="btn" data-a="propose" ${selCount === need ? '' : 'disabled'}>提交隊伍</button>`;
-    else if (isLeader && picking) panel = `<div class="phase pick-team">請選擇隊伍</div><div class="small muted">在圓桌上點選 ${need} 位隊員（已選 ${selCount}/${need}），可以選自己</div><button class="btn" data-a="propose" ${selCount === need ? '' : 'disabled'}>提交隊伍</button>`;
-    else if (isLeader && talking) panel = `<div class="phase">👑 你是隊長</div><div class="small muted">全員發言後先可以選擇隊伍</div><button class="btn" data-a="propose" disabled>提交隊伍</button>`;
-    else if (isLeader) panel = `<div class="phase">👑 你是隊長</div><div class="small muted">在圓桌上點選 ${need} 位隊員（已選 ${selCount}/${need}），可以選自己</div><button class="btn" data-a="propose" ${selCount === need ? '' : 'disabled'}>提交隊伍</button>`;
+    const countLine = `<div class="small muted">在圓桌上點選 ${need} 位隊員（已選 ${selCount}/${need}），可以選自己</div>`;
+    if (isLeader && skipped) panel = `<div class="phase pick-team">請選擇隊伍</div><div class="small skip-note">已連續兩次派隊不通過，直接由隊長選隊</div>${countLine}`;
+    else if (isLeader && picking) panel = `<div class="phase pick-team">請選擇隊伍</div>${countLine}`;
+    else if (isLeader && talking) panel = `<div class="phase">👑 你是隊長</div><div class="small muted">全員發言後先可以選擇隊伍</div>`;
+    else if (isLeader) panel = `<div class="phase">👑 你是隊長</div>${countLine}`;
     else if (skipped) panel = `<div class="phase">已連續兩次派隊不通過，直接由隊長選隊</div>`;
     else if (picking) panel = `<div class="phase">隊長正在選擇隊伍</div>`;
   } else if (g.phase === 'vote') {
@@ -2601,6 +2615,7 @@ function gameHtml() {
   }
   center += sayLinesHtml();
   const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (S.floor && S.floor.status === 'select'));
+  if (!actionPop && teamOpen && selCount === need && !teamAskOff) actionPop = teamAskHtml(g);
   const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (g.phase === 'lady' && isLady && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
   const ended = g.phase === 'end';
   const liveMark = (s) => {
@@ -4028,7 +4043,7 @@ const AUDIO_ICON_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9
 const AUDIO_ICON_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.1L11.5 18V6L7.1 9.5H4z" fill="currentColor"/><path d="M15 10l4.5 4.5M19.5 10L15 14.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 const AUDIO_CONFIRM = new Set(['start', 'propose', 'ready', 'sword', 'lady', 'assassinate', 'identify', 'skipidentify', 'cfgclose', 'floorend', 'lobby', 'supportpay', 'toroom']);
 const AUDIO_OPEN = new Set(['menu', 'cfg', 'create', 'join', 'invite', 'profile', 'ptab', 'about', 'emote', 'releaselist', 'role']);
-const AUDIO_CANCEL = new Set(['swordskip', 'leave', 'voteremind-x', 'abandonseat', 'logout', 'floorskip']);
+const AUDIO_CANCEL = new Set(['swordskip', 'leave', 'voteremind-x', 'abandonseat', 'logout', 'floorskip', 'teamhold']);
 let audioPrefs = { m: 0, v: AUDIO_DEFAULT_VOL };
 let audioOptIn = null;
 let audioCtx = null, audioMaster = null, audioBgmBus = null, audioSfxBus = null;
@@ -4630,14 +4645,20 @@ document.addEventListener('click', async (e) => {
     case 'lobby': return act('lobby');
     case 'sel': {
       const id = el.dataset.id; const g = S.game;
-      if (g.phase === 'team') { if (selected.has(id)) selected.delete(id); else if (selected.size < g.teamSizes[g.round]) selected.add(id); else toast(`最多選 ${g.teamSizes[g.round]} 人`); }
+      if (g.phase === 'team') {
+        if (selected.has(id)) selected.delete(id);
+        else if (selected.size < g.teamSizes[g.round]) selected.add(id);
+        else toast(`最多選 ${g.teamSizes[g.round]} 人`);
+        if (selected.size !== g.teamSizes[g.round]) teamAskOff = false;
+      }
       else selected = new Set(selected.has(id) ? [] : [id]);
       render();
       if (g.phase === 'lady' && g.ladyId === S.meId && selected.size === 1) openActConfirm('lady');
       return;
     }
     case 'ladyclear': selected = new Set(); if (actConfirm && actConfirm.kind === 'lady' && !actConfirm.busy) closeModal(); return render();
-    case 'propose': { const r = await act('propose', { team: [...selected] }); if (r.ok) selected = new Set(); return; }
+    case 'teamhold': teamAskOff = true; return render();
+    case 'propose': { const r = await act('propose', { team: [...selected] }); if (r.ok) { selected = new Set(); teamAskOff = false; } return; }
     case 'vote': hideVoteRemind(); return act('vote', { approve: el.dataset.v === '1' });
     case 'quest': {
       hideVoteRemind();

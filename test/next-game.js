@@ -1,6 +1,6 @@
 // After a game ends, the host can start the next round from the settlement
-// sheet (seats kept) without dismissing it, and the dock stays available once
-// the sheet is closed. A non-host only sees that the host will start it.
+// sheet, and again from the end screen after 知道了 closes that sheet.
+// Both paths keep the seats. A non-host only sees the waiting copy.
 // History and public recaps do not offer another round.
 const { spawn } = require('child_process');
 const http = require('http');
@@ -185,6 +185,15 @@ function bot(key, name) {
   async function shot(name) {
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(OUT, name), Buffer.from(data, 'base64'));
+  }
+  async function focusSettlement() {
+    await evalj(`(() => {
+      const el = document.querySelector('.endsum') || document.querySelector('#detail');
+      const bar = document.querySelector('.topbar');
+      if (!el || !bar) return;
+      const y = el.getBoundingClientRect().top + window.scrollY - bar.getBoundingClientRect().height;
+      window.scrollTo(0, Math.max(0, y));
+    })()`);
   }
   async function dock(expect) {
     const safe = SAFE[viewW].bottom;
@@ -374,9 +383,13 @@ function bot(key, name) {
     await shot('next-game-recap-host-375.png');
     await setSize(390, 844);
     await sheetFit('host');
-    await closeSheet();
+    await evalj(`document.querySelector('#settle-ok').click()`);
+    for (let i = 0; i < 20 && !(await evalj(`document.querySelector('#modal').classList.contains('hidden')`)); i++) await sleep(40);
+    assert(await evalj(`document.querySelector('#modal').classList.contains('hidden')`), '知道了 closes the live settle sheet');
     await setSize(375, 812);
     await dock('host');
+    await focusSettlement();
+    await shot('next-game-after-ok-375.png');
     await setSize(390, 844);
     await dock('host');
     await setSize(375, 812);
@@ -403,9 +416,22 @@ function bot(key, name) {
     await evalj(`window.__av.go('room')`);
     for (let i = 0; i < 40 && !(await evalj(`!!document.querySelector('.endsum')`).catch(() => false)); i++) await sleep(100);
     await forceSafe();
-    await openLiveSheet();
-    await sheetFit('host');
-    await evalj(`document.querySelector('#settle-lobby').click()`);
+    if (await evalj(`!!document.querySelector('#modal:not(.hidden) #settle-ok')`)) {
+      await evalj(`document.querySelector('#settle-ok').click()`);
+      for (let i = 0; i < 20 && !(await evalj(`document.querySelector('#modal').classList.contains('hidden')`)); i++) await sleep(40);
+    }
+    await setSize(375, 812);
+    await dock('host');
+    const started = await evalj(`(() => {
+      const modal = document.querySelector('#modal');
+      const open = !!(modal && !modal.classList.contains('hidden'));
+      const dockBtn = document.querySelector('.end-next [data-a="lobby"]');
+      const sheetBtn = document.querySelector('#settle-lobby');
+      if (open || sheetBtn || !dockBtn) return { ok: false, open, sheet: !!sheetBtn, dock: !!dockBtn };
+      dockBtn.click();
+      return { ok: true, text: (dockBtn.innerText || '').replace(/\\s+/g, ' ').trim() };
+    })()`);
+    assert(started && started.ok && /再來一局/.test(started.text) && /保留座位/.test(started.text), 'after 知道了 the host starts from the end screen ' + JSON.stringify(started));
     await until(five.bots, () => five.bots.every(b => b.st && !b.st.game), 'lobby');
     for (let i = 0; i < 30 && !(await evalj(`document.querySelector('#modal').classList.contains('hidden') && !!document.querySelector('[data-a="start"]')`)); i++) await sleep(80);
     await evalj(`window.scrollTo(0, 0)`);

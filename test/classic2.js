@@ -25,8 +25,8 @@ function webpSize(buf) {
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
-assert(html.includes('style.css?v=97') && html.includes('app.js?v=95'), 'style cache is 97 and app cache is 95');
-assert(!html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('style.css?v=96') && !html.includes('style.css?v=95'), 'previous style cache 96 and app cache 93 are not reused');
+assert(html.includes('style.css?v=105') && html.includes('app.js?v=106'), 'style cache is 105 and app cache is 106');
+assert(!html.includes('app.js?v=105') && !html.includes('app.js?v=95') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('style.css?v=104') && !html.includes('style.css?v=97') && !html.includes('style.css?v=96') && !html.includes('style.css?v=95'), 'previous style cache 104 and app cache 105 are not reused');
 
 const imgDir = path.join(root, 'public/img');
 for (const role of ROLES) {

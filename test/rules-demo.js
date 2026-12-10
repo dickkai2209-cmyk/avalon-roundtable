@@ -16,10 +16,11 @@ fs.mkdirSync(ART, { recursive: true });
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=97') && html.includes('app.js?v=95'), 'style cache is 97 and app cache is 95');
-assert(!html.includes('style.css?v=96') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93'), 'previous style 96 and app 93 are not reused');
+assert(html.includes('style.css?v=105') && html.includes('app.js?v=106'), 'style cache is 105 and app cache is 106');
+assert(!html.includes('style.css?v=104') && !html.includes('style.css?v=97') && !html.includes('style.css?v=96') && !html.includes('app.js?v=105') && !html.includes('app.js?v=95') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93'), 'previous style 104 and app 105 are not reused');
 assert(html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'review and voice caches stay put');
 assert(appSrc.includes('function rulesLadyDemo') && appSrc.includes('data-lady-view') && appSrc.includes('lady-reveal'), 'lady demo is in the rules helpers');
 assert(appSrc.includes('data-sword-view="holder"') && appSrc.includes('data-sword-view="room"') && appSrc.includes('不再計入魔法'), 'sword demo keeps the original card private and drops magic from the count');
@@ -31,6 +32,9 @@ assert(appSrc.includes('questAskHtml(g, me)') && appSrc.includes('voteAskHtml({ 
 const grid = appSrc.slice(appSrc.indexOf("case 'sides'"), appSrc.indexOf("case 'knows'"));
 assert(grid.includes('ROSTER.map') && grid.includes('data-a="rolepeek"'), '陣營 grid is still the roster peek');
 assert(!grid.includes('lancelot_good'), '蘭斯洛特 stays out of the 陣營 grid');
+assert(!appSrc.includes('點擊卡片翻開') && !appSrc.includes('點擊查看陣營') && !appSrc.includes('👉'), 'click-card hint text is gone');
+assert(!appSrc.includes('class="hint"'), 'identity and lady backs have no hint overlay');
+assert(!cssSrc.includes('.flip .back .hint') && !cssSrc.includes('.face.back .hint') && !cssSrc.includes('@keyframes blink'), 'unused click-hint styles are gone');
 
 function get(url) {
   return new Promise((resolve, reject) => {
@@ -162,6 +166,8 @@ class CDP {
     assert(evil.cls.includes('evil') && evil.cls.includes('lady-reveal') && !evil.cls.includes('good'), 'evil lake result uses the crimson reveal card (' + evil.cls + ')');
     assert(evil.blend === 'multiply' && /255,\s*42,\s*62/.test(evil.bg), 'evil lake art is multiplied by crimson (' + evil.blend + ' ' + evil.bg + ')');
     assert(evil.text.includes('壞人陣營') && evil.src.includes('/img/lady.webp'), 'evil result names 壞人陣營 on the lake picture');
+    const ladyHint = await cdp.eval(`(() => { const d = document.querySelector('[data-demo="lady"]'); return { hint: !!d.querySelector('.hint'), text: d.innerHTML.includes('點擊查看陣營') || d.innerHTML.includes('點擊卡片翻開') }; })()`);
+    assert(!ladyHint.hint && !ladyHint.text, 'the lady rules demo has no click-card hint');
     await click('[data-demo="lady"] [data-v="good"]');
     const good = await cdp.eval(`(() => {
       const card = document.querySelector('[data-demo="lady"] [data-lady-view="inspector"] .rc');
@@ -328,8 +334,9 @@ class CDP {
     assert(vote.text.includes('示範'), 'the vote demo is labeled 示範');
 
     await openTab('sides');
-    const id = await cdp.eval(`(() => { const c = document.querySelector('[data-idcard="servant"]'); return { side: c.querySelector('.rcard').className, name: c.querySelector('.rname').textContent, pill: c.querySelector('.teampill').textContent }; })()`);
+    const id = await cdp.eval(`(() => { const c = document.querySelector('[data-idcard="servant"]'); const page = document.querySelector('.rules-page[data-tab="sides"]'); return { side: c.querySelector('.rcard').className, name: c.querySelector('.rname').textContent, pill: c.querySelector('.teampill').textContent, hint: !!page.querySelector('.hint') || page.innerText.includes('點擊卡片翻開') }; })()`);
     assert(id.side.includes('good') && id.name.includes('忠臣') && id.pill === '藍方', 'the identity demo is the in-game card');
+    assert(!id.hint, 'the identity rules demo has no click-card hint');
     const gridCount = await cdp.eval(`document.querySelectorAll('.rules-page[data-tab="sides"] .rolecell').length`);
     assert(gridCount >= 10, 'the camp grid is still there (' + gridCount + ')');
 

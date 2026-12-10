@@ -2333,3 +2333,17 @@ body:has(.bottombar):has(.mic-say) main{padding-bottom:calc(156px + env(safe-are
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+.rules-faces.many{flex-wrap:nowrap}
+.rules-faces.many .flip{width:calc(33.333% - 8px);max-width:112px;flex:0 0 calc(33.333% - 8px)}
+.pastor-logic{table-layout:fixed}
+.pastor-logic th,.pastor-logic td{text-align:left;vertical-align:top;line-height:1.55;word-break:break-word}
+.pastor-logic td:first-child,.pastor-logic th:first-child{width:5.2em}
+.pastor-result{margin-top:8px;border-radius:16px;padding:12px 12px 4px;text-align:center}
+.pastor-result.good{background:#e7efff;color:#1d4e9c}
+.pastor-result.evil{background:#ffe4e8;color:#9d2438}
+.pastor-result .thumb{font-size:40px;line-height:1.15}
+.pastor-result b{display:block;font-size:22px;margin-bottom:4px}
+.veil-pick{display:flex;gap:8px;margin-top:10px}
+.veil-pick .btn{flex:1}
+.veil-pick .btn.sel{box-shadow:inset 0 0 0 3px #1d2333}
+.veil-card{margin-top:8px}

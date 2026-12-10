@@ -1818,6 +1818,28 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .pdv>.pov.coffee,
 .crop-ring>.pov.coffee{left:21%;right:auto;top:-46%;bottom:auto;width:58%;height:58%;z-index:4}
 
+/* Hats, crowns, the holly wreath, and wolf ears sit above the portrait.
+   The lowest pixel of the headwear rests on the top rim; the photo stays clear.
+   newmoon and wolf keep their moon where it was (those bitmaps shift the moon down
+   by the same amount this offset lifts the ears). Wolf's canvas is taller, so its
+   box grows downward and the original circle stays registered. */
+.av-wrap>.pov.hat,
+.pdv>.pov.hat,
+.crop-ring>.pov.hat{right:auto;bottom:auto;z-index:4}
+.av-wrap>.pov.hat.crown,.pdv>.pov.hat.crown,.crop-ring>.pov.hat.crown{top:-57.28%}
+.av-wrap>.pov.hat.santa,.pdv>.pov.hat.santa,.crop-ring>.pov.hat.santa{top:-56.5%}
+.av-wrap>.pov.hat.holly,.pdv>.pov.hat.holly,.crop-ring>.pov.hat.holly{top:-50.83%}
+.av-wrap>.pov.hat.witch,.pdv>.pov.hat.witch,.crop-ring>.pov.hat.witch{top:-59.62%}
+.av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-60.15%}
+.av-wrap>.pov.hat.newmoon,.pdv>.pov.hat.newmoon,.crop-ring>.pov.hat.newmoon{top:-53.9%}
+.av-wrap>.pov.hat.wolf,.pdv>.pov.hat.wolf,.crop-ring>.pov.hat.wolf{top:-61.19%;height:178.13%}
+/* Room above the circle so a raised hat is not clipped and does not cover the label of the cell above. */
+.pe-grid:has(.pov.hat),.pdgrid:has(.pov.hat){padding-top:40px}
+.pe-grid .pdc:has(.pov.hat),.pdgrid .pdc:has(.pov.hat){margin-top:26px}
+.pe-top:has(.pov.hat){padding-top:48px}
+.card.tbl:has(.pov.hat){padding-top:52px}
+.crop-stage:has(.pov.hat){margin-top:56px}
+
 /* Silver-white spotlight when a supporter sits in the lobby. It fades and stays off the name. */
 .fx-silver{position:relative}
 .fx-silver::before{content:"";position:absolute;left:50%;top:-42px;width:46px;height:64px;margin-left:-23px;pointer-events:none;z-index:0;

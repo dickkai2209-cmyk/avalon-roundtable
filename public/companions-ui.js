@@ -73,12 +73,7 @@
     const all = (econ && econ.catalog && econ.catalog.pets) || [];
     const hero = row ? `<section class="pet-hero">
       <h2>當前出戰 · ${esc(meta.name)} <span class="rarity ${esc(meta.rarity)}">${esc(meta.rarity)}</span> Lv.${row.level}</h2>
-      <span class="livepill">待機動態中</span>
       <div class="stage">
-        <div class="call l1"><b>呼吸微動</b>Gentle Breathing</div>
-        <div class="call l2"><b>待機循環</b>Idle Loop</div>
-        <div class="call r1"><b>眨眼同擺頭</b>Blink &amp; Head Tilt</div>
-        <div class="call r2"><b>羽翼扇動</b>Soft Wing Flaps</div>
         <button type="button" class="hero-pet" data-a="petjump" aria-label="拍一拍"><img src="/img/pets/${esc(meta.art)}.png" alt="${esc(meta.name)}"><i class="lid"></i></button>
       </div>
       <div class="bars">

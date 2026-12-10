@@ -92,12 +92,18 @@ class Page {
       const rows = await cdp.eval(namesExpr);
       assert(rows.length >= 40, tag + ' checks every role skin tile (' + rows.length + ')');
       const roles = new Set(rows.map(x => x.role));
-      assert(roles.size === 13, tag + ' covers the roster, including 不忠僕從, both 蘭斯洛特 and both 術士 (' + [...roles].join(',') + ')');
+      assert(roles.size === 16, tag + ' covers the roster, including 不忠僕從, both 蘭斯洛特, both 術士, and the pastor board (' + [...roles].join(',') + ')');
       assert(roles.has('unfaithful') && roles.has('lancelot_good') && roles.has('lancelot_evil') && roles.has('sorcerer_good') && roles.has('sorcerer_evil'), tag + ' keeps 不忠僕從 and lists 蘭斯洛特 plus the 術士 pair');
+      assert(roles.has('pastor') && roles.has('troublemaker') && roles.has('liar'), tag + ' lists 牧師、搗蛋鬼、騙子');
       const idsOf = (role) => rows.filter(x => x.role === role).map(x => x.skin).join(',');
       assert(idsOf('sorcerer_good') === idsOf('unfaithful') && idsOf('sorcerer_evil') === idsOf('minion') && idsOf('lancelot_good') === idsOf('minion'), tag + ' 術士 and 蘭斯洛特 use the same skin slots as the other roles without a separate outfit');
       const c2 = rows.filter(x => x.skin === 'classic2');
-      assert(c2.length === 13 && c2.every(x => x.label === '經典2' && !x.lock && x.art.includes('/img/' + x.role + '_classic2.webp?v=1') && !x.art.includes('_t.') && !x.art.includes('servant_male')), tag + ' every role has a free 經典2 master');
+      assert(c2.length === 13 && c2.every(x => x.label === '經典2' && !x.lock && x.art.includes('/img/' + x.role + '_classic2.webp?v=1') && !x.art.includes('_t.') && !x.art.includes('servant_male')), tag + ' roles with 經典2 art keep a free master');
+      assert(idsOf('pastor') === 'classic,moon,gold,blood' && idsOf('troublemaker') === idsOf('pastor') && idsOf('liar') === idsOf('pastor'), tag + ' the pastor board keeps 經典 and the filter skins');
+      const face = (role, skin) => rows.find(x => x.role === role && x.skin === skin);
+      assert(face('pastor', 'classic').text === '牧師' && face('pastor', 'classic').art.includes('/img/pastor.webp') && !face('pastor', 'classic').art.includes('classic2') && face('pastor', 'moon').art.includes('/img/pastor.webp') && !face('pastor', 'moon').art.includes('classic2'), tag + ' 牧師 uses the original card, including 月影');
+      assert(face('troublemaker', 'classic').text === '搗蛋鬼' && face('troublemaker', 'gold').art.includes('/img/troublemaker.webp?v=1') && !face('troublemaker', 'gold').art.includes('classic2'), tag + ' 搗蛋鬼 uses the original card');
+      assert(face('liar', 'classic').text === '騙子' && face('liar', 'blood').art.includes('/img/liar.webp?v=1') && !face('liar', 'blood').art.includes('classic2'), tag + ' 騙子 uses the original card');
       assert(idsOf('merlin').startsWith('classic,classic2,') && idsOf('assassin').startsWith('classic,classic2,'), tag + ' 經典2 sits next to 經典');
       assert(idsOf('servant').startsWith('classic,classic_male,classic2,'), tag + ' 忠臣 keeps 經典 · 女 / 男, then 經典2');
       const servantClassic = rows.find(x => x.role === 'servant' && x.skin === 'classic');
@@ -217,7 +223,7 @@ class Page {
     // Every role and skin in this preview: full master file, a large card, rim, good and evil.
     await cdp.eval(`document.querySelector('#sp-x').click()`);
     const audit = await cdp.eval(`(async () => {
-      const evil = { assassin:1, morgana:1, mordred:1, oberon:1, minion:1, lancelot_evil:1, sorcerer_evil:1 };
+      const evil = { assassin:1, morgana:1, mordred:1, oberon:1, minion:1, lancelot_evil:1, sorcerer_evil:1, liar:1 };
       const tiles = [...document.querySelectorAll('.skin[data-a="skin"]')];
       const out = [];
       for (const tile of tiles) {
@@ -257,13 +263,15 @@ class Page {
     })()`, 120000);
     assert(audit.length >= 40, 'preview audit covers every skin tile (' + audit.length + ')');
     const seen = new Set(audit.map(x => x.role));
-    assert(seen.size === 13 && seen.has('sorcerer_good') && seen.has('sorcerer_evil') && seen.has('lancelot_good') && seen.has('lancelot_evil') && [...seen].every(r => audit.some(x => x.role === r)), 'preview audit includes every roster role');
+    assert(seen.size === 16 && seen.has('sorcerer_good') && seen.has('sorcerer_evil') && seen.has('lancelot_good') && seen.has('lancelot_evil') && seen.has('pastor') && seen.has('troublemaker') && seen.has('liar') && [...seen].every(r => audit.some(x => x.role === r)), 'preview audit includes every roster role');
     assert(audit.some(x => x.side === 'good') && audit.some(x => x.side === 'evil'), 'preview frame has good and evil variants');
     for (const row of audit) {
-      const master = row.skin === 'classic2' || row.role === 'sorcerer_good' || row.role === 'sorcerer_evil';
+      const master = row.skin === 'classic2' || row.role === 'sorcerer_good' || row.role === 'sorcerer_evil' || row.role === 'pastor' || row.role === 'troublemaker' || row.role === 'liar';
       assert(row.src.startsWith('/img/') && /\/[^/]+\.webp(\?v=[12])?$/.test(row.src) && !row.src.includes('_t.'), row.role + '/' + row.skin + ' uses the full file (' + row.src + ')');
       if (row.skin === 'classic2') assert(row.src === '/img/' + row.role + '_classic2.webp?v=1', row.role + ' classic2 cache path (' + row.src + ')');
       else if (row.role === 'sorcerer_good' || row.role === 'sorcerer_evil') assert(row.src.includes('?v=2') && !row.src.includes('classic2'), row.role + '/' + row.skin + ' keeps the sorcerer cache query (' + row.src + ')');
+      else if (row.role === 'liar' || row.role === 'troublemaker') assert(row.src === '/img/' + row.role + '.webp?v=1', row.role + '/' + row.skin + ' uses the original card (' + row.src + ')');
+      else if (row.role === 'pastor') assert(row.src === '/img/pastor.webp', row.role + '/' + row.skin + ' uses the original card (' + row.src + ')');
       else assert(!row.src.includes('?v='), row.role + '/' + row.skin + ' cache query matches the art (' + row.src + ')');
       assert(row.nw === (master ? 864 : 480) && row.nh === (master ? 1152 : 640), row.role + '/' + row.skin + ' bitmap is the stored master (' + row.nw + '×' + row.nh + ')');
       assert(row.dw >= row.vw * 0.8 && row.fw >= row.vw * 0.9, row.role + '/' + row.skin + ' card fills most of the width (art ' + Math.round(row.dw) + ', frame ' + Math.round(row.fw) + ')');

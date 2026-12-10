@@ -38,8 +38,16 @@ const SERVANT_MALE = [
   { id: 'casual_male', n: '日常便服 · 男', need: 0, art: 'servant_casual_male' },
 ];
 const skinById = (id) => SKINS.find(k => k.id === id) || SERVANT_MALE.find(k => k.id === id);
+// 牧師、搗蛋鬼、騙子 only have the original card. 經典2 has no file, so that
+// variant stays off. 月影 / 鎏金 / 血月 are filters on the original card.
+const SKIN_OMIT = {
+  pastor: ['classic2'],
+  troublemaker: ['classic2'],
+  liar: ['classic2'],
+};
 const skinsFor = (role) => {
-  const base = SKINS.filter(s => !s.outfit || OUTFIT_ROLES.includes(role));
+  const omit = SKIN_OMIT[role] || [];
+  const base = SKINS.filter(s => (!s.outfit || OUTFIT_ROLES.includes(role)) && !omit.includes(s.id));
   if (role !== 'servant') return base;
   const out = [];
   for (const s of base) {
@@ -53,7 +61,8 @@ const ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'assassin', '
 // 數據統計 and the rules camp grid. 術士 is a pair that this list left out. 不忠僕從 is already in ROLE_ORDER.
 const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']).concat(['pastor', 'troublemaker', 'liar']);
 // 角色皮膚. 蘭斯洛特 has classic art and no outfit set, so 日常便服 / 節日盛裝 stay on OUTFIT_ROLES.
-const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil']);
+// 牧師、搗蛋鬼、騙子 are listed here too. skinsFor drops 經典2 for them.
+const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil', 'pastor', 'troublemaker', 'liar']);
 function pairName(k) {
   if (k === 'sorcerer_good') return '好人術士';
   if (k === 'sorcerer_evil') return '壞人術士';
@@ -206,7 +215,7 @@ function checkAch() { // one-time unlock celebration for 10次MVP
 }
 const refreshStats = () => api('/api/stats').then(s => { myStats = s; checkAch(); return s; }).catch(() => myStats);
 const rolePlayed = (r) => isGM() ? 1e9 : (((myStats.roles || {})[r] || {}).played || 0);
-const skinOf = (role) => { const s = skinById(skinSel[role]); const played = rolePlayed(role); return s && played >= s.need ? s.id : 'classic'; };
+const skinOf = (role) => { const s = skinById(skinSel[role]); const played = rolePlayed(role); const id = s && played >= s.need ? s.id : 'classic'; return (SKIN_OMIT[role] || []).includes(id) ? 'classic' : id; };
 function applyUser(u, stats) {
   if (!u) return;
   const prevGuest = LS.getItem('cc.guest');
@@ -1640,7 +1649,10 @@ function presetCard(pr) {
 function skinArt(role, skin = 'classic') {
   if (role === 'servant' && skin === 'classic_male') return 'servant_male';
   if (role === 'servant' && skin === 'casual_male') return 'servant_casual_male';
-  if (skin === 'classic2') return `${role}_classic2`;
+  if (skin === 'classic2') {
+    if ((SKIN_OMIT[role] || []).includes('classic2')) return role;
+    return `${role}_classic2`;
+  }
   let art = ROLE_ART[role] || role;
   if (OUTFIT_ROLES.includes(role) && (skin === 'casual' || skin === 'festive')) art = `${role}_${skin}`;
   return art;

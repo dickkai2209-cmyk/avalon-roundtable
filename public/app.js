@@ -1413,7 +1413,7 @@ function requestPosition() {
     });
     (async () => {
       // A fresh GPS/Wi-Fi fix first. A cached network position can sit kilometres
-      // away and hide a room that is actually inside the 5km radius.
+      // away and hide a room that is actually inside the 15km radius.
       const precise = await once({ enableHighAccuracy: true, timeout: 7000, maximumAge: 0 });
       if (done) return;
       if (precise && precise.lat != null) { clearTimeout(timer); return finish({ ok: true, lat: precise.lat, lng: precise.lng }); }
@@ -1431,7 +1431,7 @@ function joinDialog() {
   openModal(`<h2>加入房間</h2><input class="inp code-inp" id="cd" maxlength="4" placeholder="····" autocomplete="off" aria-label="4 位房間號">
   <p class="muted small center">輸入同枱朋友的 4 位房間號，或用相機掃描他們的二維碼。未就座的玩家在遊戲進行中會以觀戰進入；你自己的座位會保留。</p><button class="btn" id="ok">進入圓桌</button>
   <button type="button" class="btn ghost" id="near">搜尋附近房間</button>
-  <p class="tiny muted center">搜尋半徑 5 公里。要按一下先會問位置。</p><div id="nearbox"></div>`, (el) => {
+  <p class="tiny muted center">搜尋半徑 15 公里。要按一下先會問位置。</p><div id="nearbox"></div>`, (el) => {
     const cd = $('#cd', el); setTimeout(() => cd.focus(), 60);
     const go2 = () => { const c = cd.value.trim().toUpperCase(); if (c.length !== 4) return toast('房間號為 4 位'); joinRoom(c); };
     $('#ok', el).onclick = go2; cd.onkeydown = (e) => { if (e.key === 'Enter') go2(); };
@@ -1440,12 +1440,12 @@ function joinDialog() {
       nearBtn.disabled = true; box.innerHTML = '<div class="near-status" role="status">正在取得位置…</div>';
       const loc = await requestPosition();
       if (!loc.ok) { nearBtn.disabled = false; box.innerHTML = `<div class="near-status bad" role="status">${esc(loc.msg)}</div>`; return; }
-      box.innerHTML = '<div class="near-status" role="status">正在搜尋 5 公里內的房間…</div>';
+      box.innerHTML = '<div class="near-status" role="status">正在搜尋 15 公里內的房間…</div>';
       const r = await emit('nearby', { lat: loc.lat, lng: loc.lng });
       nearBtn.disabled = false;
       if (!r || r.error) { box.innerHTML = `<div class="near-status bad" role="status">${esc((r && r.error) || '搜尋失敗')}</div>`; return; }
       const rooms = r.rooms || [];
-      if (!rooms.length) box.innerHTML = '<div class="near-status" role="status">附近 5 公里內沒有開放搜尋的房間。</div>';
+      if (!rooms.length) box.innerHTML = '<div class="near-status" role="status">附近 15 公里內沒有開放搜尋的房間。</div>';
       else box.innerHTML = `<div class="near-list">${rooms.map(rm => `<button type="button" class="near-item" data-code="${esc(rm.code)}" data-playing="${rm.playing ? '1' : '0'}">${av({ name: rm.hostName || '房主', avatar: rm.hostAvatar || 'fox', bg: rm.hostBg || '#f3d9a4', photoUrl: rm.hostPhoto }, 40)}<span class="near-copy"><b>${esc(rm.name || ('房間 ' + rm.code))}${rm.playing ? '<em class="near-live">觀戰</em>' : ''}</b><span>${esc(rm.hostName || '房主')}</span><span>${Number(rm.capacity) || 0}人局 · ${Number(rm.seated) || 0}/${Number(rm.capacity) || 0}人${rm.playing ? ' · 進行中' : ''} · ${esc(rm.distance || '')}</span></span></button>`).join('')}</div>`;
       $$('.near-item', box).forEach(b => b.onclick = () => joinRoom(b.dataset.code));
     };
@@ -2457,7 +2457,7 @@ function cfgSheetHtml() {
     <div class="tiny muted" style="margin-top:6px">任務人數：${(S.teamSizes || []).join(' / ')}${n >= 7 ? '（第 4 輪需 2 張失敗）' : ''}　減少人數時，多出座位上的玩家會自動離座</div>
     ${tg('lady', '湖中仙女', '第 2–4 個任務後查驗一人陣營（8 人以上預設開啟）', `<img src="${thumb('lady')}" alt="">`)}
     ${tg('mic', '麥克風模式', '預設關閉。開啟後，已就座的玩家先各自點自己頭像右下角的咪，不會自動開咪。關閉時頭像上不會有咪圖示。', '')}
-    ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${S.discovering ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${S.discovering ? '已開放 · 約 5 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
+    ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${S.discovering ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${S.discovering ? '已開放 · 約 15 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
     ${tg('veto', '允許使用回避卡', '投票時可用一張回避卡退出隊伍，不計否決（每贏一局得 1 張，上限 10）')}
     ${tg('excalibur', '王者之劍', '隊長把劍交給隊員，任務後可翻轉一張任務卡')}
     ${tg('lancelot', '蘭斯洛特', locked ? '不忠僕從版陣容已固定，不能同時加入蘭斯洛特' : '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）', '', locked)}

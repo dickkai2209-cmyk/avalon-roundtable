@@ -41,8 +41,8 @@ async function mk(name, avatar = 'fox') {
   const t0 = Date.now(); while (!/on :/.test(log)) { if (Date.now() - t0 > 8000) throw new Error(log.slice(-300)); await sleep(40); }
   const origin = { lat: 22.3, lng: 114.17 };
   const north = (km) => ({ lat: +(origin.lat + km / 111.32).toFixed(6), lng: origin.lng });
-  const a = await mk('近'), b = await mk('中'), c = await mk('遠'), guest = await mk('客');
-  const ra = (await a.emit('create')).room, rb = (await b.emit('create')).room, rc = (await c.emit('create')).room;
+  const a = await mk('近'), b = await mk('中'), c = await mk('遠'), band = await mk('帶'), out = await mk('外'), guest = await mk('客');
+  const ra = (await a.emit('create')).room, rb = (await b.emit('create')).room, rc = (await c.emit('create')).room, rband = (await band.emit('create')).room, rout = (await out.emit('create')).room;
   assert((await guest.emit('nearby', {})).error, 'no coordinates refused');
   assert((await guest.emit('nearby', origin)).rooms.length === 0, 'private rooms stay unlisted');
   const joiner = await mk('客2'); await joiner.emit('join', { code: ra });
@@ -50,12 +50,17 @@ async function mk(name, avatar = 'fox') {
   assert((await a.act('discover', { on: true, lat: 120, lng: 10 })).error, 'bad latitude rejected');
   assert((await a.act('discover', { on: true, lat: north(0.4).lat, lng: north(0.4).lng })).ok, 'near opt in');
   assert((await b.act('discover', { on: true, lat: north(2.4).lat, lng: north(2.4).lng })).ok, 'mid opt in');
-  assert((await c.act('discover', { on: true, lat: north(8).lat, lng: north(8).lng })).ok, 'far opt in');
+  assert((await c.act('discover', { on: true, lat: north(8).lat, lng: north(8).lng })).ok, '8 km opt in');
+  assert((await band.act('discover', { on: true, lat: north(12).lat, lng: north(12).lng })).ok, '12 km opt in');
+  assert((await out.act('discover', { on: true, lat: north(16).lat, lng: north(16).lng })).ok, '16 km opt in');
   const found = await guest.emit('nearby', origin);
+  assert(found.radiusKm === 15, 'search radius is 15 km');
   const codes = found.rooms.map(r => r.code);
-  assert(codes[0] === ra && codes[1] === rb && !codes.includes(rc), 'radius order ' + codes.join(','));
+  assert(codes[0] === ra && codes[1] === rb && codes[2] === rc && codes[3] === rband && !codes.includes(rout), 'radius order ' + codes.join(','));
+  assert(found.rooms.find(r => r.code === rc).distance === '約 10 公里內', '8 km room is labeled within 10 km');
+  assert(found.rooms.find(r => r.code === rband).distance === '約 15 公里內', '12 km room is labeled within 15 km');
   const blob = JSON.stringify(found);
-  assert(!blob.includes(String(north(0.4).lat)) && !blob.includes('email') && !blob.includes('latitude'), 'no exact coordinates or email');
+  assert(!blob.includes(String(north(0.4).lat)) && !blob.includes(String(north(8).lat)) && !blob.includes(String(north(12).lat)) && !blob.includes(String(north(16).lat)) && !blob.includes('email') && !blob.includes('latitude'), 'no exact coordinates or email');
   const pubKeys = ['capacity', 'code', 'distance', 'hostAvatar', 'hostBg', 'hostName', 'hostPhoto', 'name', 'playing', 'seated'];
   assert(found.rooms.every(r => JSON.stringify(Object.keys(r).sort()) === JSON.stringify(pubKeys)), 'public fields only');
   const card = found.rooms.find(r => r.code === ra);
@@ -184,7 +189,7 @@ async function mk(name, avatar = 'fox') {
     assert(card.src === '/img/av/otter.webp' && card.text.includes('水獺') && card.text.includes('10人局 · 3/10人') && card.w <= 375 && !card.overflow && !card.text.includes('email'), 'mobile card shows the host avatar, 10人局, and 3/10人 ' + JSON.stringify(card));
     try { dev.ws.close(); } catch (e) {}
   }
-  [a, b, c, guest, joiner, h, look, j1, j2, spam].forEach(p => { try { p.s.close(); } catch (e) {} });
+  [a, b, c, band, out, guest, joiner, h, look, j1, j2, spam].forEach(p => { try { p.s.close(); } catch (e) {} });
   const keep = await mk('持久');
   const keepCode = (await keep.emit('create')).room;
   const precise = +(origin.lat + 0.15 / 111.32).toFixed(6);

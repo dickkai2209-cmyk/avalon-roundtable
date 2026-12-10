@@ -22,7 +22,7 @@ const ROLE = {
   sorcerer_evil: { n: '術士', en: 'SORCERER', side: 'evil', d: '你認得到其他壞人，但睇唔到奧伯倫。任務只可以出成功或魔法，不能出失敗。' },
   pastor: { n: '牧師', en: 'PASTOR', side: 'good', d: '你是好人。第 1 個任務結束後，你私下查看首位隊長的顯示陣營。結果只是線索，你可以選擇講不講。' },
   troublemaker: { n: '搗蛋鬼', en: 'TRICKSTER', side: 'good', d: '你是好人，梅林不會把你看成壞人。任何查驗都必須把你顯示為壞人。' },
-  liar: { n: '騙子', en: 'LIAR', side: 'evil', d: '你是壞人，梅林看得到你。被查驗時你可以選擇顯示好人或者壞人。對方只看到你選的結果。' },
+  liar: { n: '騙子', en: 'LIAR', side: 'evil', d: '你是壞人，梅林看得到你。第二個任務開始前，先私下揀查驗顯示好人還是壞人。之後不能再改。對方只看到你選的結果。' },
 };
 // [key, name, unlock type, need]
 const CARDBACKS = [['cardback', '經典', 'free', 0], ['cardback_xmas', '聖誕', 'free', 0], ['cardback_sakura', '櫻花', 'games', 2], ['cardback_halloween', '萬聖節', 'games', 3], ['cardback_lny', '農曆新年', 'games', 6],
@@ -1831,7 +1831,7 @@ const ROLE_INFO = {
   unfaithful: '你是好人陣營，任務只能出成功。你看得到刺客，其他壞人看不到你，你也看不到他們。梅林會把你顯示為壞人；湖中仙女看到的是好人。勝負跟壞人走。若刺客指認中你，你不參與討論，直接代替他開刀。',
   pastor: '你是好人。第 1 個任務結束後，你私下查看首位隊長顯示的陣營。如果首位隊長是你自己，就查你自己。結果只有你看到，你可以選擇講不講。這是線索，不是證明。',
   troublemaker: '你是好人，任務只能出成功。梅林不會把你看成壞人。牧師或湖中仙女查你時，一定顯示為壞人。勝負跟好人走。',
-  liar: '你是壞人，梅林看得到你。被查驗時你要先選擇顯示好人還是壞人。對方只看到你選的拇指。勝負跟壞人走。',
+  liar: '你是壞人，梅林看得到你。第二個任務開始前，先私下揀查驗顯示好人還是壞人。未揀會當成壞人。第二個任務開始之後不能再改。對方只看到拇指。勝負跟壞人走。',
 };
 function showRole(first) {
   const g = S && S.game; const me = g && g.me; if (!me) return;
@@ -2533,8 +2533,13 @@ function questAskHtml(g, me) {
     ${two}
     ${questPickHtml(!!me.canFail, me.canMagic ? me.role : '')}`;
 }
-function veilHtml(kind) {
-  return `<div class="phase" data-veil="${kind}">有人正在查驗你</div><div class="small muted">請選擇要顯示的拇指。對方只會看到你選的結果。</div><div class="veil-pick"><button type="button" class="btn good" data-a="veil" data-side="good">👍 好人</button><button type="button" class="btn evil" data-a="veil" data-side="evil">👎 壞人</button></div>`;
+function liarChoiceHtml(veil) {
+  const side = veil.side === 'good' || veil.side === 'evil' ? veil.side : '';
+  const good = side === 'good';
+  if (!veil.open) {
+    return `<div class="card veil-card" data-veil="locked" data-side="${side || 'evil'}"><div class="phase">查驗顯示已鎖定</div><div class="pastor-result ${good ? 'good' : 'evil'}"><div class="thumb">${good ? '👍' : '👎'}</div><b>${good ? '好人' : '壞人'}</b></div><p class="small muted">第二個任務已經開始。之後的查驗都會顯示這個結果。只有你看到。</p></div>`;
+  }
+  return `<div class="card veil-card" data-veil="open" data-side="${side}"><div class="phase">被查時顯示</div><p class="small muted">第二個任務開始前，先揀查驗要顯示 👍 好人 或 👎 壞人。未揀會當成壞人。開始之後不能再改。只有你看到。</p><div class="veil-pick"><button type="button" class="btn good${side === 'good' ? ' sel' : ''}" data-a="veil" data-side="good" aria-pressed="${side === 'good' ? 'true' : 'false'}">👍 好人</button><button type="button" class="btn evil${side === 'evil' ? ' sel' : ''}" data-a="veil" data-side="evil" aria-pressed="${side === 'evil' ? 'true' : 'false'}">👎 壞人</button></div>${side ? `<p class="small" data-veil-current="1">目前選擇：${good ? '👍 好人' : '👎 壞人'}。第二個任務開始前仍可更改。</p>` : ''}</div>`;
 }
 function pastorResultHtml(g, check) {
   const good = check.side === 'good';
@@ -2590,18 +2595,15 @@ function gameHtml() {
   } else if (g.phase === 'lady') {
     center = `<b>湖中仙女</b>${esc(P(g.ladyId).name)} 查驗中`;
     const waiting = !!(me && me.ladyPending);
-    const choosing = !!(me && me.veil && me.veil.kind === 'lady');
     const picked = isLady && !waiting && selCount === 1 ? P([...selected][0]) : null;
-    if (choosing) panel = veilHtml('lady');
-    else if (waiting) panel = `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted" data-lady-pending="1">查驗尚未完成。結果只會給你看。</div>`;
+    if (waiting) panel = `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted" data-lady-pending="1">查驗尚未完成。結果只會給你看。</div>`;
     else panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選圓桌上的一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${picked ? esc(picked.name) : '無'}</div>`
       : `<div class="phase">🌊 湖中仙女</div><div class="small muted">${chip(g.ladyId)} 正在選擇查驗對象</div>`;
     if (picked) actionPop = ladyResumeHtml(picked);
   } else if (g.phase === 'pastor') {
     center = `<b>牧師查驗</b>結果不公開`;
     const check = me && me.pastorCheck;
-    if (me && me.veil && me.veil.kind === 'pastor') panel = veilHtml('pastor');
-    else if (check && check.pending) panel = `<div class="phase">牧師查驗</div><div class="small muted" data-pastor="pending">查驗尚未完成。結果只會給你看，而且只是線索。</div>`;
+    if (check && check.pending) panel = `<div class="phase">牧師查驗</div><div class="small muted" data-pastor="pending">結果還沒給你。只有你會看到，而且只是線索。</div>`;
     else if (check && check.side) panel = `<div class="phase">牧師查驗</div>${pastorResultHtml(g, check)}`;
     else panel = `<div class="phase">牧師查驗</div><div class="small muted">牧師正在私下查驗首位隊長。結果不會公開。</div>`;
   } else if (g.phase === 'assassin') {
@@ -2633,9 +2635,10 @@ function gameHtml() {
   }
   center += sayLinesHtml();
   const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (S.floor && S.floor.status === 'select'));
-  const ladyPicking = g.phase === 'lady' && isLady && !(me && me.ladyPending) && !(me && me.veil);
+  const ladyPicking = g.phase === 'lady' && isLady && !(me && me.ladyPending);
   const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (ladyPicking && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
   const ended = g.phase === 'end';
+  const veilCard = !ended && me && me.veil ? liarChoiceHtml(me.veil) : '';
   const liveMark = (s) => {
     if (ended) return '';
     const front = (s.id === g.leaderId ? MARK_CROWN : '')
@@ -2669,6 +2672,7 @@ function gameHtml() {
   <div class="card thist" id="teamhist">${teamHistoryHtml(g)}${ended ? '' : markLegend()}</div>
   ${micCard}
   ${ladyChainHtml(g.ladyLog, g.seats, ended) ? `<div class="card">${ladyChainHtml(g.ladyLog, g.seats, ended)}</div>` : ''}
+  ${veilCard}
   ${panel ? `<div class="card${pickLive ? ' pick-ready' : ''}${g.phase === 'vote' ? ' vote-panel' : ''}">${panel}</div>` : ''}
   ${ended ? `<div id="detail">${detailHtml(liveRecord(g))}</div>` : ''}
   ${ended ? `<div class="end-next">${S.isHost ? '<button type="button" class="btn" data-a="lobby">🔁 再來一局（保留座位）</button>' : '<p class="end-wait">等待房主開新一局（座位保留）</p>'}</div>` : ''}
@@ -3109,7 +3113,7 @@ function rulesSection(tab) {
       <h4>搗蛋鬼</h4>
       <p>好人，任務只能出成功，勝負跟藍方。梅林開局<b>不會</b>把搗蛋鬼看成壞人。任何查驗都必須把搗蛋鬼顯示為壞人：牧師看到 👎，湖中仙女也看到壞人。</p>
       <h4>騙子</h4>
-      <p>壞人，勝負跟紅方。梅林開局會把騙子看成壞人。被查驗時，騙子要先私下選擇顯示 👍 或 👎。牧師同湖中仙女都是這樣。對方只看到選中的拇指，不會看到「這是撒謊」。其他人被查就顯示真正陣營。騙子還沒選擇時，查驗會停住，不會偷偷當成真話。</p>
+      <p>壞人，勝負跟紅方。梅林開局會把騙子看成壞人。第二個任務開始前，騙子要私下先揀查驗顯示 👍 好人 或 👎 壞人，期間可以改。第二個任務開始之後不能再選擇。未揀就會鎖定為壞人。牧師同湖中仙女都用這個已選定的結果，不會再問一次。對方只看到拇指，不會看到這是你揀的。其他人被查就顯示真正陣營。</p>
       <h4>三人互坑邏輯</h4>
       <table class="pastor-logic" data-pastor-table="1"><tr><th>牧師查到</th><th>可能的情況</th></tr>
         <tr><td>👎 壞人</td><td>搗蛋鬼（被迫謊稱）、騙子（主動撒謊）、莫德雷德、其他真壞人</td></tr>

@@ -139,10 +139,11 @@ function currentSide(role, switched) {
 }
 
 // What an inspection shows. 搗蛋鬼 is good, but every check must display evil.
-// 騙子 chooses; null means the checker must wait. Everyone else shows the true side.
-function inspectedSide(role, switched) {
+// 騙子 shows the side they committed before quest 2. With no commitment yet,
+// null means the check has nothing to display. Everyone else shows the true side.
+function inspectedSide(role, switched, liarSide) {
   if (role === 'troublemaker') return 'evil';
-  if (role === 'liar') return null;
+  if (role === 'liar') return liarSide === 'good' || liarSide === 'evil' ? liarSide : null;
   return currentSide(role, switched);
 }
 

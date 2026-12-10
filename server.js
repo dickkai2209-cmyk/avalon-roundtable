@@ -230,6 +230,7 @@ async function startGame(room) {
     pastorDone: false,
     pastorThenLady: false,
     ladyHold: null,
+    liarVeil: seats.some(s => s.role === 'liar') ? { side: null, locked: false } : null,
     phase: 'team', discuss: 1, team: [], votes: {}, questVotes: {},
     quests: [null, null, null, null, null],
     rounds: [[], [], [], [], []],
@@ -379,9 +380,25 @@ function pastorDue(g) {
 function ladyDue(g) {
   return g.lady >= 0 && g.round >= 1 && g.round <= 3;
 }
+function lockLiarVeil(g) {
+  if (!g.liarVeil || g.liarVeil.locked) return;
+  if (g.liarVeil.side !== 'good' && g.liarVeil.side !== 'evil') g.liarVeil.side = 'evil';
+  g.liarVeil.locked = true;
+}
+function advanceRound(room) {
+  const g = room.game;
+  if (g.round === 0) lockLiarVeil(g);
+  g.round++;
+  g.leader = (g.leader + 1) % g.n;
+  openDiscussion(g);
+}
+function shownFor(g, role) {
+  const picked = g.liarVeil && (g.liarVeil.side === 'good' || g.liarVeil.side === 'evil') ? g.liarVeil.side : null;
+  return inspectedSide(role, g.lanceSwitched, picked);
+}
 function openPastor(g) {
   const target = g.seats.find(s => s.id === g.firstLeaderId) || g.seats[0];
-  const shown = inspectedSide(target.role, g.lanceSwitched);
+  const shown = shownFor(g, target.role);
   const pastor = g.seats.find(s => s.role === 'pastor');
   g.phase = 'pastor';
   g.pastor = {
@@ -403,9 +420,7 @@ function continueAfterQuest(room) {
     g.phase = 'lady';
     return;
   }
-  g.round++;
-  g.leader = (g.leader + 1) % g.n;
-  openDiscussion(g);
+  advanceRound(room);
 }
 function leavePastor(room) {
   const g = room.game;
@@ -419,9 +434,7 @@ function leavePastor(room) {
     g.phase = 'lady';
     return;
   }
-  g.round++;
-  g.leader = (g.leader + 1) % g.n;
-  openDiscussion(g);
+  advanceRound(room);
 }
 function finishLady(room, holderId, targetIdx, side) {
   const g = room.game;
@@ -431,9 +444,7 @@ function finishLady(room, holderId, targetIdx, side) {
   g.ladyUsed.push(t.id);
   g.lady = targetIdx;
   room.lastEvent = { seq: ++room.eventSeq, type: 'lady', holder: holderId, target: t.id };
-  g.round++;
-  g.leader = (g.leader + 1) % g.n;
-  openDiscussion(g);
+  advanceRound(room);
 }
 
 async function act(room, pid, type, data) {
@@ -817,29 +828,26 @@ async function act(room, pid, type, data) {
       const ti = g.seats.findIndex(s => s.id === data.id); const t = g.seats[ti];
       if (!t || t.pid === pid) return '無效目標';
       if (g.ladyUsed.includes(t.id)) return '此玩家已持有過湖中仙女，不能被查驗';
-      const shown = inspectedSide(t.role, g.lanceSwitched);
-      if (shown == null) {
-        g.ladyHold = { holderId: seat.id, targetId: t.id, targetIdx: ti, round: g.round };
-        return null;
+      let shown = shownFor(g, t.role);
+      if (shown == null && t.role === 'liar') {
+        lockLiarVeil(g);
+        shown = 'evil';
       }
+      if (shown == null) return '現在不能查驗';
       finishLady(room, seat.id, ti, shown);
       return null;
     }
     case 'veil': {
       if (!seat || seat.role !== 'liar') return '只有騙子可以選擇';
+      if (!g.liarVeil || g.liarVeil.locked || g.round !== 0) return '現在不能再選擇';
       const side = data && (data.side === 'good' || data.side === 'evil') ? data.side : null;
       if (!side) return '請選擇要顯示的結果';
-      if (g.phase === 'pastor' && g.pastor && g.pastor.pending && g.pastor.targetId === seat.id) {
+      g.liarVeil.side = side;
+      if (g.phase === 'pastor' && g.pastor && g.pastor.targetId === seat.id) {
         g.pastor.pending = false;
         g.pastor.side = side;
-        return null;
       }
-      if (g.ladyHold && g.ladyHold.targetId === seat.id && g.phase === 'lady') {
-        const hold = g.ladyHold;
-        finishLady(room, hold.holderId, hold.targetIdx, side);
-        return null;
-      }
-      return '現在不用選擇';
+      return null;
     }
     case 'pastorack': {
       if (!g || g.phase !== 'pastor') return '現在不是牧師查驗';
@@ -931,10 +939,11 @@ function pastorClient(g) {
   return row;
 }
 function veilClient(g, seat) {
-  if (!g || !seat || seat.role !== 'liar') return undefined;
-  if (g.phase === 'pastor' && g.pastor && g.pastor.pending && g.pastor.targetId === seat.id) return { kind: 'pastor' };
-  if (g.ladyHold && g.ladyHold.targetId === seat.id) return { kind: 'lady' };
-  return undefined;
+  if (!g || !seat || seat.role !== 'liar' || !g.liarVeil) return undefined;
+  const open = !g.liarVeil.locked && g.round === 0;
+  const row = { open, locked: !open };
+  if (g.liarVeil.side === 'good' || g.liarVeil.side === 'evil') row.side = g.liarVeil.side;
+  return row;
 }
 function viewFor(room, pid) {
   const meSeated = findPlayer(room, pid);

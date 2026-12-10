@@ -2345,3 +2345,5 @@ body:has(.bottombar):has(.mic-say) main{padding-bottom:calc(156px + env(safe-are
 .pastor-result b{display:block;font-size:22px;margin-bottom:4px}
 .veil-pick{display:flex;gap:8px;margin-top:10px}
 .veil-pick .btn{flex:1}
+.veil-pick .btn.sel{box-shadow:inset 0 0 0 3px #1d2333}
+.veil-card{margin-top:8px}

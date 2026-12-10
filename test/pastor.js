@@ -30,7 +30,8 @@ assert(boardOf({ board: 'pastor' }) === 'pastor' && boardOf({ board: 'nope' }) =
 assert(same(inspectionQueue(true, true), ['pastor', 'lady']), 'if both checks are due, pastor finishes before lady');
 assert(same(inspectionQueue(true, false), ['pastor']) && same(inspectionQueue(false, true), ['lady']) && same(inspectionQueue(false, false), []), 'each check stays on its own step');
 assert(inspectedSide('troublemaker', false) === 'evil' && inspectedSide('pastor', false) === 'good', '搗蛋鬼 displays evil and 牧師 displays good');
-assert(inspectedSide('liar', false) === null && inspectedSide('unfaithful', false) === 'good' && inspectedSide('mordred', false) === 'evil', '騙子 must choose, 不忠僕從 stays good, others stay true');
+assert(inspectedSide('liar', false) === null && inspectedSide('liar', false, 'good') === 'good' && inspectedSide('liar', false, 'evil') === 'evil', '騙子 shows only a committed thumb');
+assert(inspectedSide('unfaithful', false) === 'good' && inspectedSide('mordred', false) === 'evil', '不忠僕從 stays good and others stay true');
 assert(outcomeSide('troublemaker') === 'good' && outcomeSide('liar') === 'evil' && outcomeSide('pastor') === 'good', '搗蛋鬼 wins with good and 騙子 wins with evil');
 assert(currentSide('troublemaker') === 'good' && ROLE_SIDE.liar === 'evil' && canPlayFail('troublemaker', false) === false && canPlayFail('liar', false) === true, 'camps and fail rights follow the real side');
 const pastorSeats = PASTOR_PRESET.good.concat(PASTOR_PRESET.evil).map((role, i) => ({ id: 's' + i, pid: 'p' + i, role }));
@@ -47,7 +48,8 @@ assert(sees('liar').sort().join() === 'mordred,morgana' && sees('percival').sort
 
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
-assert(html.includes('app.js?v=101') && html.includes('style.css?v=99'), 'app cache is 101 and style cache is 99');
+assert(html.includes('app.js?v=104') && html.includes('style.css?v=103'), 'app cache is 104 and style cache is 103');
+assert(app.includes('第二個任務開始前') && app.includes('不能再選擇'), 'rules say the liar chooses before quest 2 and then cannot');
 assert(app.includes("boardBtn('pastor', '牧師'") && app.includes('牧師板子只供 10 人') && app.includes('data-pastor-table="1"'), 'picker, refusal and the rules table are in the client');
 assert(app.includes('三人互坑邏輯') && app.includes('概率信息') && app.includes('確定信息'), 'rules intro keeps the probability table');
 assert(app.includes('data-veil') && app.includes("data-a=\"pastorack\"") && app.includes("data-a=\"veil\""), '騙子 chooses in private and 牧師 acknowledges');
@@ -191,6 +193,8 @@ async function playRound(cs, members, failer) {
     assert(same(merlinSeen, ['liar', 'morgana', 'oberon']), 'live 梅林 sees 騙子 and not 搗蛋鬼 ' + merlinSeen.join(','));
     assert(pastor.st.game.me.knows.length === 0 && trouble.st.game.me.knows.length === 0, '牧師 and 搗蛋鬼 open blind');
     assert(cs[0].st.game.phase === 'team' && cs[0].st.game.leaderId === trouble.st.meId, 'round 1 leader is the recorded troublemaker');
+    assert(liar.st.game.me.veil && liar.st.game.me.veil.open && !liar.st.game.me.veil.side && !liar.st.game.me.veil.locked, '騙子 can choose from the start');
+    assert(cs.filter(c => c !== liar).every(c => !c.st.game.me.veil) && cs.every(c => c.st.game.liarVeil == null), 'the choice is not on anyone else or the public game');
 
     await playRound(cs, [trouble, servants[0], servants[1]], null);
     await until(() => cs[0].st.game.phase === 'pastor');
@@ -203,9 +207,13 @@ async function playRound(cs, members, failer) {
     const earlyAck = await trouble.act('pastorack');
     assert(earlyAck && earlyAck.error, '搗蛋鬼 cannot close the pastor check');
 
+    assert(liar.st.game.me.veil.open && cs[0].st.game.round === 0, 'the pastor step is still before quest 2, so the choice stays open');
     assert((await pastor.act('pastorack')).ok, '牧師 continues');
     await until(() => cs[0].st.game.phase === 'team' && cs[0].st.game.round === 1);
     assert(cs[0].st.game.phase !== 'lady', 'quest 1 does not also open lady');
+    assert(liar.st.game.me.veil.locked && liar.st.game.me.veil.side === 'evil' && !liar.st.game.me.veil.open, 'a missed choice locks to evil when quest 2 starts');
+    assert((await liar.act('veil', { side: 'good' })).error, 'the choice cannot change after quest 2 starts');
+    assert(cs.filter(c => c !== liar).every(c => !c.st.game.me.veil), 'other players are not told the choice was missed');
 
     await playRound(cs, [servants[0], servants[1], pastor, liar], liar);
     await until(() => cs[0].st.game.phase === 'lady');
@@ -220,16 +228,10 @@ async function playRound(cs, members, failer) {
     await playRound(cs, [merlin, pastor, percival, servants[0]], null);
     await until(() => cs[0].st.game.phase === 'lady' && cs[0].st.game.ladyId === trouble.st.meId);
     assert((await trouble.act('lady', { id: liar.st.meId })).ok, 'lady selects 騙子');
-    await until(() => liar.st.game.me.veil && liar.st.game.me.veil.kind === 'lady' && trouble.st.game.me.ladyPending);
-    assert(!trouble.st.game.ladyLog.some(l => l.target === liar.st.meId && l.side), 'holder sees no thumb before 騙子 chooses');
-    assert(cs.filter(c => c !== liar).every(c => !c.st.game.me.veil), 'only 騙子 is asked to choose');
-    assert(cs.every(c => !(c.st.game.me.ladyPending && c !== trouble)), 'the pending target is private to the holder');
-    const held = await trouble.act('lady', { id: mordred.st.meId });
-    assert(held && /尚未完成/.test(held.error || ''), 'the check waits instead of defaulting');
-    assert((await liar.act('veil', { side: 'evil' })).ok, '騙子 chooses 👎 for lady');
     await until(() => trouble.st.game.ladyLog.some(l => l.target === liar.st.meId && l.side === 'evil'));
+    assert(!liar.st.game.me.veil.open && !trouble.st.game.me.ladyPending, 'lady does not ask 騙子 to choose again');
     const lieRow = trouble.st.game.ladyLog.find(l => l.target === liar.st.meId);
-    assert(lieRow && lieRow.side === 'evil' && lieRow.lied == null && lieRow.choice == null, 'holder sees only the chosen thumb');
+    assert(lieRow && lieRow.side === 'evil' && lieRow.lied == null && lieRow.choice == null, 'lady uses the locked evil thumb only');
     assert(pastor.st.game.me.pastorCheck.side === 'evil' && !pastor.st.game.ladyLog.some(l => l.side), 'pastor result did not leak into the lady log');
     await until(() => cs[0].st.game.phase === 'team');
 
@@ -245,9 +247,9 @@ async function playRound(cs, members, failer) {
     assert(endTrouble.winsWith === 'good' && endTrouble.side === 'good' && endLiar.winsWith === 'evil' && endLiar.side === 'evil', 'stakes follow the real camps');
     cs.forEach(c => c.s.close());
 
-    async function liarThumb(side, leader) {
+    async function precommit(side) {
       const port = portA + 20 + (side === 'good' ? 1 : 2);
-      const S = startServer(port, { FORCE_LEADER: String(leader), FORCE_DEAL: DEAL });
+      const S = startServer(port, { FORCE_LEADER: '8', FORCE_DEAL: DEAL });
       stops.push(S.stop);
       await S.ready;
       const u = 'http://127.0.0.1:' + port;
@@ -259,29 +261,70 @@ async function playRound(cs, members, failer) {
         assert((await group[i].act('sit', { seat: i + 1 })).ok, side + ' sit');
       }
       await until(() => group[0].st.seated === 10);
-      assert((await group[0].act('settings', { board: 'pastor', lady: false })).ok, side + ' board');
+      assert((await group[0].act('settings', { board: 'pastor', lady: true })).ok, side + ' board');
       assert((await group[0].act('start')).ok, side + ' start');
       await until(() => group.every(c => c.st.game && c.st.game.me.role));
       const p = who(group, 'pastor');
       const l = who(group, 'liar');
+      const other = side === 'good' ? 'evil' : 'good';
+      assert((await l.act('veil', { side: other })).ok, side + ' first pick');
+      await until(() => l.st.game.me.veil && l.st.game.me.veil.side === other && l.st.game.me.veil.open);
+      assert((await l.act('veil', { side })).ok, side + ' changes the pick before quest 2');
+      await until(() => l.st.game.me.veil && l.st.game.me.veil.side === side && l.st.game.me.veil.open);
+      assert(l.st.game.me.veil.open && l.st.game.me.veil.side === side, side + ' choice is stored and still editable');
+      assert(group.filter(c => c !== l).every(c => !c.st.game.me.veil), side + ' choice stays off other screens');
       const leaderC = group.find(c => c.st.meId === group[0].st.game.leaderId);
       const team = [leaderC, who(group, 'merlin'), who(group, 'percival')].filter((c, i, arr) => arr.indexOf(c) === i);
       while (team.length < 3) team.push(group.find(c => !team.includes(c) && c.st.game.me.role === 'servant'));
       await playRound(group, team.slice(0, 3), null);
       await until(() => group[0].st.game.phase === 'pastor');
-      assert(p.st.game.me.pastorCheck.pending === true && !p.st.game.me.pastorCheck.side, side + ' 牧師 waits with no thumb');
-      assert(l.st.game.me.veil && l.st.game.me.veil.kind === 'pastor', '騙子 is prompted for the pastor check');
-      assert(group.filter(c => c !== p).every(c => !(c.st.game.me.pastorCheck && c.st.game.me.pastorCheck.side)), 'no one else sees a thumb while waiting');
-      const ack = await p.act('pastorack');
-      assert(ack && /尚未完成/.test(ack.error || ''), 'no silent truth default');
-      assert((await l.act('veil', { side })).ok, '騙子 chooses ' + side);
-      await until(() => p.st.game.me.pastorCheck && p.st.game.me.pastorCheck.side === side && p.st.game.me.pastorCheck.pending === false);
-      assert(!p.st.game.me.pastorCheck.lied && !p.st.game.me.veil, '牧師 sees only the chosen thumb');
-      assert(group.filter(c => c !== p).every(c => !c.st.game.me.pastorCheck), 'the choice is not broadcast');
+      assert(p.st.game.me.pastorCheck.pending === false && p.st.game.me.pastorCheck.side === side && !p.st.game.me.pastorCheck.lied, side + ' pastor uses the committed thumb immediately');
+      assert(group.filter(c => c !== p).every(c => !c.st.game.me.pastorCheck), side + ' pastor result stays private');
+      assert((await p.act('pastorack')).ok, side + ' pastor continues');
+      await until(() => group[0].st.game.round === 1 && l.st.game.me.veil.locked);
+      assert((await l.act('veil', { side: other })).error, side + ' cannot choose after quest 2 starts');
+      const holder = group.find(c => c.st.meId === group[0].st.game.ladyId);
+      await playRound(group, group.filter(c => c.st.game.me.role !== 'liar').slice(0, group[0].st.game.teamSizes[group[0].st.game.round]), null);
+      await until(() => group[0].st.game.phase === 'lady');
+      assert((await holder.act('lady', { id: l.st.meId })).ok, side + ' lady checks the liar');
+      await until(() => holder.st.game.ladyLog.some(row => row.target === l.st.meId && row.side === side));
+      assert(!l.st.game.me.veil.open && !holder.st.game.me.ladyPending, side + ' lady does not open a new choice');
       group.forEach(c => c.s.close());
     }
-    await liarThumb('good', 8);
-    await liarThumb('evil', 8);
+    await precommit('good');
+    await precommit('evil');
+
+    {
+      const port = portA + 24;
+      const S = startServer(port, { FORCE_LEADER: '8', FORCE_DEAL: DEAL });
+      stops.push(S.stop);
+      await S.ready;
+      const u = 'http://127.0.0.1:' + port;
+      const room = await seatAll(u, 10);
+      const group = room.cs;
+      assert((await group[0].act('capacity', { n: 10 })).ok, 'during capacity');
+      for (let i = 1; i < 10; i++) {
+        await group[i].emit('join', { code: room.code });
+        assert((await group[i].act('sit', { seat: i + 1 })).ok, 'during sit');
+      }
+      await until(() => group[0].st.seated === 10);
+      assert((await group[0].act('settings', { board: 'pastor', lady: false })).ok, 'during board');
+      assert((await group[0].act('start')).ok, 'during start');
+      await until(() => group.every(c => c.st.game && c.st.game.me.role));
+      const p = who(group, 'pastor');
+      const l = who(group, 'liar');
+      const leaderC = group.find(c => c.st.meId === group[0].st.game.leaderId);
+      await playRound(group, [leaderC, who(group, 'merlin'), who(group, 'percival')], null);
+      await until(() => group[0].st.game.phase === 'pastor' && group[0].st.game.round === 0);
+      assert(p.st.game.me.pastorCheck.pending === true && !p.st.game.me.pastorCheck.side, 'pastor has no thumb until the liar commits');
+      assert(l.st.game.me.veil.open && !l.st.game.me.veil.kind, 'the existing choice stays open during the pastor step');
+      assert(group.filter(c => c !== l).every(c => !c.st.game.me.veil) && group.every(c => c.st.game.liarVeil == null), 'no public waiting choice');
+      assert((await p.act('pastorack')).error, 'pastor does not invent a thumb');
+      assert((await l.act('veil', { side: 'evil' })).ok, 'liar commits during the pastor step');
+      await until(() => p.st.game.me.pastorCheck.side === 'evil' && p.st.game.me.pastorCheck.pending === false);
+      assert(group.filter(c => c !== p && c !== l).every(c => !c.st.game.me.pastorCheck && !c.st.game.me.veil), 'the late commit stays private');
+      group.forEach(c => c.s.close());
+    }
 
     const portB = portA + 30;
     const B = startServer(portB, { FORCE_LEADER: '1', FORCE_DEAL: DEAL });
@@ -389,13 +432,117 @@ async function shootStills(portBase) {
     await sleep(150);
     const tableText = await cdp.eval(`document.querySelector('[data-pastor-table]').innerText`);
     assert(tableText.includes('👎') && tableText.includes('👍') && tableText.includes('搗蛋鬼') && tableText.includes('騙子'), 'rules table text ' + tableText);
+    const rulesText = await cdp.eval(`(document.querySelector('.rules-page[data-tab="pastor"]') || document.body).innerText`);
+    assert(rulesText.includes('第二個任務開始前') && rulesText.includes('不能再'), 'rules page says the choice closes before quest 2');
     await cdp.shot(path.join(ART, 'pastor-rules-375.png'));
     rulesSrv.stop();
 
-    await shootThumb(cdp, portBase + 1, '3', 'evil', 'pastor-thumb-down-375.png');
-    await shootThumb(cdp, portBase + 2, '1', 'good', 'pastor-thumb-up-375.png');
+    await shootLiar(cdp, portBase + 1);
   } finally {
     stopChrome();
+  }
+}
+
+async function shootLiar(cdp, port) {
+  const ART = '/opt/cursor/artifacts';
+  const deal = 'liar,pastor,percival,troublemaker,servant,servant,mordred,morgana,merlin,oberon';
+  const srv = startServer(port, { FORCE_LEADER: '3', FORCE_DEAL: deal });
+  await srv.ready;
+  const url = 'http://127.0.0.1:' + port;
+  try {
+    const guests = [];
+    for (let i = 0; i < 10; i++) {
+      const guestKey = 'liarstill' + port + 'x' + i;
+      const name = i === 0 ? '騙' : ('騎士' + (i + 1));
+      const j = await fetch(url + '/api/auth/guest', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ guestKey, profile: { name, avatar: 'fox' } }),
+      }).then(r => r.json());
+      guests.push({ ...j, guestKey, name });
+    }
+    const bots = guests.map((g, i) => bot(url, g, i));
+    await Promise.all(bots.map(b => b.ready));
+    const made = await bots[0].emit('create', {});
+    assert((await bots[0].act('capacity', { n: 10 })).ok, 'liar stills capacity');
+    assert((await bots[0].act('settings', { board: 'pastor', lady: true })).ok, 'liar stills board');
+    for (let i = 1; i < 10; i++) {
+      await bots[i].emit('join', { code: made.room });
+      assert((await bots[i].act('sit', { seat: i + 1 })).ok, 'liar stills sit');
+    }
+    await until(() => bots[0].st && bots[0].st.seated === 10);
+    assert((await bots[0].act('start')).ok, 'liar stills start');
+    await until(() => bots[0].st.game && bots[0].st.game.phase === 'team');
+    await showLobby(cdp, url, guests[0], true);
+    const open = await cdp.eval(`new Promise(r => { let quiet = 0, n = 0; const t = setInterval(() => {
+      const flip = document.querySelector('#flip'); if (flip && !flip.classList.contains('on')) flip.click();
+      const modal = document.querySelector('#modal');
+      const hidden = !!(modal && modal.classList.contains('hidden'));
+      const btn = document.querySelector('#sheet #ok');
+      const card = document.querySelector('[data-veil="open"]');
+      if (!hidden && btn) { btn.click(); quiet = 0; }
+      else if (hidden && card && card.innerText.includes('👍 好人') && card.innerText.includes('👎 壞人')) quiet += 1;
+      else quiet = 0;
+      if (quiet >= 3) { clearInterval(t); r({ ok: 1, text: card.innerText }); }
+      if (++n > 50) { clearInterval(t); r({ ok: 0, text: (document.body.innerText || '').slice(0, 180) }); }
+    }, 150); })`);
+    assert(open && open.ok === 1, 'liar choice is on screen ' + JSON.stringify(open));
+    await cdp.eval(`document.querySelector('[data-veil="open"]').scrollIntoView({ block: 'center' })`);
+    await cdp.shot(path.join(ART, 'liar-choice-open-375.png'));
+    await cdp.eval(`document.querySelector('[data-veil="open"] [data-side="good"]').click()`);
+    await until(() => bots[0].st.game.me.veil && bots[0].st.game.me.veil.side === 'good');
+    const cs = bots;
+    const leader = cs.find(c => c.st.meId === cs[0].st.game.leaderId);
+    const pool = cs.filter(c => c !== leader);
+    await playRound(cs, [leader, pool[0], pool[1]], null);
+    await until(() => cs[0].st.game.phase === 'pastor');
+    const pastor = cs.find(c => c.st.game.me.role === 'pastor');
+    assert((await pastor.act('pastorack')).ok, 'stills pastor ack');
+    await until(() => cs[0].st.game.round === 1 && cs[0].st.game.me.veil && cs[0].st.game.me.veil.locked);
+    const locked = await cdp.eval(`new Promise(r => { let quiet = 0, n = 0; const t = setInterval(() => {
+      const flip = document.querySelector('#flip'); if (flip && !flip.classList.contains('on')) flip.click();
+      const modal = document.querySelector('#modal');
+      const hidden = !!(modal && modal.classList.contains('hidden'));
+      const btn = document.querySelector('#sheet #ok');
+      const card = document.querySelector('[data-veil="locked"]');
+      if (!hidden && btn) { btn.click(); quiet = 0; }
+      else if (hidden && card) quiet += 1;
+      else quiet = 0;
+      if (quiet >= 3) { clearInterval(t); r({ ok: 1, text: card.innerText, buttons: card.querySelectorAll('[data-a="veil"]').length }); }
+      if (++n > 50) { clearInterval(t); r({ ok: 0, text: (document.body.innerText || '').slice(0, 200) }); }
+    }, 150); })`);
+    assert(locked && locked.ok === 1 && locked.buttons === 0 && locked.text.includes('👍') && locked.text.includes('好人'), 'locked choice has no buttons ' + JSON.stringify(locked));
+    await cdp.eval(`document.querySelector('[data-veil="locked"]').scrollIntoView({ block: 'center' })`);
+    await cdp.shot(path.join(ART, 'liar-choice-locked-375.png'));
+    await showLobby(cdp, url, guests[2], true);
+    const hidden = await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('.card') && !document.querySelector('[data-veil]')) { clearInterval(t); r(1); } }, 80); setTimeout(() => r(0), 8000); })`);
+    assert(hidden === 1, 'a non-liar does not see the choice');
+    await cdp.shot(path.join(ART, 'liar-choice-hidden-375.png'));
+    const round = cs[0].st.game;
+    const qLeader = cs.find(c => c.st.meId === round.leaderId);
+    const mates = cs.filter(c => c !== qLeader).slice(0, round.teamSizes[round.round] - 1);
+    await playRound(cs, [qLeader, ...mates], null);
+    await until(() => cs[0].st.game.phase === 'lady');
+    const holder = cs.find(c => c.st.meId === cs[0].st.game.ladyId);
+    const liar = cs.find(c => c.st.game.me.role === 'liar');
+    assert(holder.st.game.me.role === 'percival', 'percival holds lady for the still');
+    assert((await holder.act('lady', { id: liar.st.meId })).ok, 'lady uses the locked thumb');
+    await until(() => holder.st.game.ladyLog.some(row => row.target === liar.st.meId && row.side === 'good'));
+    assert(!liar.st.game.me.veil.open, 'liar is not offered a new choice');
+    const seen = await cdp.eval(`new Promise(r => { let n = 0; const t = setInterval(() => {
+      const face = document.querySelector('.lady-reveal');
+      if (face && face.innerText.includes('好人')) { clearInterval(t); r({ ok: 1, text: face.innerText }); return; }
+      const btn = document.querySelector('#sheet #ok'); if (btn) btn.click();
+      if (++n > 40) { clearInterval(t); r({ ok: 0, text: (document.body.innerText || '').slice(0, 180) }); }
+    }, 200); })`);
+    assert(seen && seen.ok === 1, 'lady screen shows the locked good thumb ' + JSON.stringify(seen));
+    await cdp.eval(`(() => { const f = document.querySelector('#flip'); if (f && !f.classList.contains('on')) f.click(); })()`);
+    await sleep(350);
+    const flipped = await cdp.eval(`(() => { const face = document.querySelector('.lady-reveal'); const r = face ? face.getBoundingClientRect() : null; return { text: face ? face.innerText : '', on: !!(document.querySelector('#flip') && document.querySelector('#flip').classList.contains('on')), h: r ? r.height : 0 }; })()`);
+    assert(flipped.on && flipped.text.includes('好人') && flipped.h > 40, 'lady card is flipped open ' + JSON.stringify(flipped));
+    await cdp.shot(path.join(ART, 'liar-lady-locked-375.png'));
+    bots.forEach(c => { try { c.s.close(); } catch (e) {} });
+  } finally {
+    srv.stop();
   }
 }
 
@@ -475,15 +622,18 @@ async function shootThumb(cdp, port, leader, side, file) {
   }
 }
 
-async function showLobby(cdp, appUrl, person) {
-  const profile = JSON.stringify({ name: '牧', avatar: 'fox', bg: '#ffffff', fx: 'spot', pendant: 'none' });
+async function showLobby(cdp, appUrl, person, inGame) {
+  const profile = JSON.stringify({ name: person.name || '牧', avatar: 'fox', bg: '#ffffff', fx: 'spot', pendant: 'none' });
   const marker = '?pst=' + person.user.id;
   await cdp.send('Page.navigate', { url: appUrl + '/' });
   const landed = await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (location.origin === ${JSON.stringify(appUrl)} && document.body) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 8000); })`);
   assert(landed === 1, 'stills origin ready');
   await cdp.eval(`localStorage.setItem('cc.token', ${JSON.stringify(person.token)}); localStorage.setItem('cc.pid', ${JSON.stringify(person.user.id)}); localStorage.setItem('cc.guest', ${JSON.stringify(person.guestKey)}); localStorage.setItem('cc.profile', ${JSON.stringify(profile)}); location.replace(${JSON.stringify(appUrl + '/' + marker)})`);
-  const ready = await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (location.href.includes(${JSON.stringify(marker)}) && document.querySelector('.preset') && document.querySelector('[data-a="cfg"]')) { clearInterval(t); r(1); } }, 80); setTimeout(() => r(0), 8000); })`);
-  assert(ready === 1, 'lobby visible for stills');
+  const readyCheck = inGame
+    ? `document.querySelector('.st')`
+    : `document.querySelector('.preset') && document.querySelector('[data-a="cfg"]')`;
+  const ready = await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (location.href.includes(${JSON.stringify(marker)}) && ${readyCheck}) { clearInterval(t); r(1); } }, 80); setTimeout(() => r(0), 8000); })`);
+  assert(ready === 1, inGame ? 'game visible for stills' : 'lobby visible for stills');
   await sleep(200);
 }
 

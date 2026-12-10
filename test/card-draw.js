@@ -175,7 +175,7 @@ const POSE = `function pose(el){const cs=getComputedStyle(el);const raw=cs.trans
     await setSize(375, 812);
     await asUser(people[0]);
     await openCovered();
-    const covered = await evalj(`(() => { const kn = document.querySelector('#kn'); const hint = document.querySelector('.reveal .hint'); return { hidden: !!(kn && kn.classList.contains('hidden')), hint: hint ? hint.textContent : '' }; })()`);
+    const covered = await evalj(`(() => { const kn = document.querySelector('#kn'); const hint = document.querySelector('.hint'); const back = document.querySelector('.reveal .face.back'); return { hidden: !!(kn && kn.classList.contains('hidden')), hint: hint ? hint.textContent : '', art: !!(back && back.style.backgroundImage) }; })()`);
     const enter = await sample('.reveal .flip', 'cardIn', 12);
     await evalj(`(() => { const flip = document.querySelector('.reveal .flip'); const rv = document.querySelector('.reveal'); flip.classList.add('on'); rv.classList.add('opened'); const kn = document.querySelector('#kn'); if (kn) kn.classList.add('hidden'); })()`);
     await evalj(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
@@ -229,7 +229,8 @@ const POSE = `function pose(el){const cs=getComputedStyle(el);const raw=cs.trans
 
     const failures = [];
     const bad = (label) => failures.push(label);
-    if (!covered.hidden || !String(covered.hint).includes('點擊卡片翻開')) bad('the card still waits, covered, with 點擊卡片翻開');
+    if (!covered.hidden || covered.hint) bad('the card still waits, covered, with no click hint (' + covered.hint + ')');
+    if (!covered.art) bad('the identity card back art stays on the face');
     if (enter.missing) bad('entrance animation cardIn is missing (' + enter.names.join(',') + ')');
     else {
       if (!(enter.dur >= 850 && enter.dur <= 1050)) bad('entrance draw should be a little longer than 0.7s, got ' + enter.dur + 'ms');

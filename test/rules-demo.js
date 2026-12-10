@@ -28,6 +28,12 @@ assert(appSrc.includes('rulesQuestPopup(false, who)') && appSrc.includes('data-m
 assert(appSrc.includes('data-night=') && appSrc.includes('data-uf-branch'), 'unfaithful demo has the night view and the assassination branch');
 assert(appSrc.includes("rulesDemo('quest-good'") && appSrc.includes("rulesDemo('round-vote'") && appSrc.includes("rulesDemo('identity'") && appSrc.includes('rulesMerlinSlay'), 'core pages gain identity, vote, mission, and assassination demos');
 assert(appSrc.includes('questAskHtml(g, me)') && appSrc.includes('voteAskHtml({ round, team }, roster)'), 'demos call the live vote and mission builders');
+const demoPick = appSrc.slice(appSrc.indexOf("if (rd === 'qpick')"), appSrc.indexOf("if (rd === 'lady')"));
+assert(demoPick.includes('aria-disabled') && demoPick.includes('locked') && !demoPick.includes('toast') && !demoPick.includes('你只能出') && !appSrc.includes('不可按'), 'the rules demo reuses the fail card with no 不可按 label and a silent tap');
+const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+assert(!appSrc.includes('點擊卡片翻開') && !appSrc.includes('點擊查看陣營') && !appSrc.includes('👉'), 'click-card hint text is gone');
+assert(!appSrc.includes('class="hint"'), 'identity and lady backs have no hint overlay');
+assert(!cssSrc.includes('.flip .back .hint') && !cssSrc.includes('.face.back .hint') && !cssSrc.includes('@keyframes blink'), 'unused click-hint styles are gone');
 const grid = appSrc.slice(appSrc.indexOf("case 'sides'"), appSrc.indexOf("case 'knows'"));
 assert(grid.includes('ROSTER.map') && grid.includes('data-a="rolepeek"'), '陣營 grid is still the roster peek');
 assert(!grid.includes('lancelot_good'), '蘭斯洛特 stays out of the 陣營 grid');
@@ -162,6 +168,8 @@ class CDP {
     assert(evil.cls.includes('evil') && evil.cls.includes('lady-reveal') && !evil.cls.includes('good'), 'evil lake result uses the crimson reveal card (' + evil.cls + ')');
     assert(evil.blend === 'multiply' && /255,\s*42,\s*62/.test(evil.bg), 'evil lake art is multiplied by crimson (' + evil.blend + ' ' + evil.bg + ')');
     assert(evil.text.includes('壞人陣營') && evil.src.includes('/img/lady.webp'), 'evil result names 壞人陣營 on the lake picture');
+    const ladyHint = await cdp.eval(`(() => { const d = document.querySelector('[data-demo="lady"]'); return { hint: !!d.querySelector('.hint'), text: d.innerHTML.includes('點擊查看陣營') || d.innerHTML.includes('點擊卡片翻開') }; })()`);
+    assert(!ladyHint.hint && !ladyHint.text, 'the lady rules demo has no click-card hint');
     await click('[data-demo="lady"] [data-v="good"]');
     const good = await cdp.eval(`(() => {
       const card = document.querySelector('[data-demo="lady"] [data-lady-view="inspector"] .rc');
@@ -301,12 +309,13 @@ class CDP {
     const mission = await cdp.eval(`(() => {
       const d = document.querySelector('[data-demo="quest-good"]');
       const locked = d.querySelector('.qcard.ng');
-      return { ok: !!d.querySelector('.qcard.ok'), locked: locked.classList.contains('locked'), aria: locked.getAttribute('aria-disabled'), badge: locked.querySelector('.qlock').textContent, label: d.querySelector('.rules-demo-kicker').textContent };
+      return { ok: !!d.querySelector('.qcard.ok'), locked: locked.classList.contains('locked'), aria: locked.getAttribute('aria-disabled'), badge: locked.querySelector('.qlock') ? locked.querySelector('.qlock').textContent : '', pill: /不可按/.test(d.innerText || ''), note: (d.querySelector('.qpick-note') || {}).textContent || '', label: d.querySelector('.rules-demo-kicker').textContent };
     })()`);
-    assert(mission.ok && mission.locked && mission.aria === 'true' && mission.badge.includes('不可按') && mission.label.includes('示範'), 'a good player sees Failure locked');
+    assert(mission.ok && mission.locked && mission.aria === 'true' && !mission.badge && !mission.pill && mission.note.includes('你只能出「成功」') && mission.label.includes('示範'), 'a good player sees Failure locked, with no 不可按 pill');
+    const before = await cdp.eval(`document.querySelector('[data-demo="quest-good"] [data-qpick-status]').textContent`);
     await click('[data-demo="quest-good"] .qcard.ng');
-    const toast = await cdp.eval(`document.querySelector('#toast').textContent`);
-    assert(toast.includes('你只能出「成功」'), 'the locked fail card does not submit (' + toast + ')');
+    const afterFail = await cdp.eval(`(() => { const t = document.querySelector('#toast'); return { toast: t && !t.classList.contains('hidden') ? t.textContent : '', status: document.querySelector('[data-demo="quest-good"] [data-qpick-status]').textContent }; })()`);
+    assert(!afterFail.toast && afterFail.status === before, 'the locked fail card does nothing (' + JSON.stringify(afterFail) + ')');
     await click('[data-demo="quest-good"] .qcard.ok');
     const status = await cdp.eval(`document.querySelector('[data-demo="quest-good"] [data-qpick-status]').textContent`);
     assert(status.includes('成功'), 'success is only a demo pick (' + status + ')');
@@ -326,10 +335,15 @@ class CDP {
     })()`);
     assert(vote && vote.pop && vote.text.includes('是否同意此隊伍出任務') && vote.text.includes('贊成') && vote.text.includes('反對') && !vote.live, 'the round demo uses the live vote popup');
     assert(vote.text.includes('示範'), 'the vote demo is labeled 示範');
+    const reveal = await cdp.eval(`(() => [...document.querySelectorAll('#dv .vc')].map(el => ({ seat: el.dataset.seat, name: (el.querySelector('.nm') || {}).textContent || '', yes: !!el.querySelector('.f.y') })))()`);
+    assert(reveal.map(c => c.seat).join() === '1,2,3,4,5', 'rules vote cards follow seat order (' + reveal.map(c => c.seat).join() + ')');
+    assert(reveal.map(c => c.name.trim()).join('|') === '1號 亞瑟|2號 桂妮薇|3號 高文|4號 凱|5號 貝德維爾', 'rules vote cards show seat and name (' + reveal.map(c => c.name.trim()).join('|') + ')');
+    assert(reveal.map(c => c.yes ? 1 : 0).join() === '1,0,1,0,0', 'rules vote colors stay with each seat');
 
     await openTab('sides');
-    const id = await cdp.eval(`(() => { const c = document.querySelector('[data-idcard="servant"]'); return { side: c.querySelector('.rcard').className, name: c.querySelector('.rname').textContent, pill: c.querySelector('.teampill').textContent }; })()`);
+    const id = await cdp.eval(`(() => { const c = document.querySelector('[data-idcard="servant"]'); const page = document.querySelector('.rules-page[data-tab="sides"]'); return { side: c.querySelector('.rcard').className, name: c.querySelector('.rname').textContent, pill: c.querySelector('.teampill').textContent, hint: !!page.querySelector('.hint') || page.innerText.includes('點擊卡片翻開') }; })()`);
     assert(id.side.includes('good') && id.name.includes('忠臣') && id.pill === '藍方', 'the identity demo is the in-game card');
+    assert(!id.hint, 'the identity rules demo has no click-card hint');
     const gridCount = await cdp.eval(`document.querySelectorAll('.rules-page[data-tab="sides"] .rolecell').length`);
     assert(gridCount >= 10, 'the camp grid is still there (' + gridCount + ')');
 

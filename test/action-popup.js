@@ -264,11 +264,11 @@ function bot(key, name) {
     await quiet();
     await dismissRemind();
     pop = await popInfo();
-    assertPop('quest good 375', pop, { allowLock: true });
+    assertPop('quest good 375', pop);
     const goodFail = pop.btns.find(b => b.v === '0');
     const goodOk = pop.btns.find(b => b.v === '1');
     assert(goodOk && !goodOk.disabled && !goodOk.locked && goodFail && !goodFail.disabled && goodFail.locked && goodFail.aria === 'true', 'a good player sees both cards and cannot play Failure');
-    assert(/你只能出「成功」/.test(pop.text) && /不可按/.test(pop.text), 'Failure is marked 不可按 inside the quest popup');
+    assert(/你只能出「成功」/.test(pop.text) && !/不可按/.test(pop.text) && !/不可按/.test(goodFail.text || ''), 'the success-only note stays and the fail card has no 不可按 pill');
 
     for (const b of bots) {
       if (!gme().team.includes(b.st.meId)) continue;

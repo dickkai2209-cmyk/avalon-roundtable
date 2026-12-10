@@ -73,7 +73,10 @@ const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
-assert(appSrc.includes('const PD_V = 9'), 'pendant image cache key bumped');
+assert(appSrc.includes('const PD_V = 11'), 'pendant image cache key bumped');
+const pendantBranch = appSrc.slice(appSrc.indexOf("if (tab === 'pendant')"), appSrc.indexOf('const photoOn'));
+assert(pendantBranch.includes('class="pe-grid"') && pendantBranch.includes('<div class="pdh">還未拿到</div>') && pendantBranch.includes('pdUnlocked') && !pendantBranch.includes('pdgrid'), 'editor pendant tab keeps .pe-grid and groups locked frames under 還未拿到');
+assert(pendantBranch.includes('不佩戴') && pendantBranch.indexOf('data-pd="none"') < pendantBranch.indexOf('have.map') && pendantBranch.includes('class="lk"') && pendantBranch.includes('pdNeed(x)') && pendantBranch.includes("class=\"ck\""), '不佩戴 stays first and cells keep the lock, requirement, and checkmark');
 assert(cssSrc.includes('iceSweep') && cssSrc.includes('pdSheen') && cssSrc.includes('pdPalSway') && cssSrc.includes('prefers-reduced-motion') && cssSrc.includes('pd-ice') && cssSrc.includes('.pd-pal'), 'frame motion and charms honor reduced motion');
 assert(cssSrc.includes('transparent 0 42%, #000 44%, #000 49%, transparent 52%'), 'sheen mask sits on the slimmer ring');
 assert(cssSrc.includes('.pdv.pd-round>.pdcirc{border:0}'), 'round frames have no pale border between the photo and the ring');
@@ -360,6 +363,36 @@ class Page {
     await size(375, 812);
     await cdp.eval(`document.querySelector('[data-t="pendant"]').click()`);
     await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('[data-pd="frostmirror"]')) { clearInterval(t); r(1); } }, 30); setTimeout(() => r(0), 4000); })`);
+    const catalogKeys = () => {
+      const block = appSrc.slice(appSrc.indexOf('const PENDANTS = ['), appSrc.indexOf('];', appSrc.indexOf('const PENDANTS = [')));
+      return [...block.matchAll(/\['([a-z0-9]+)'/g)].map(m => m[1]);
+    };
+    const pendantOrder = async (label) => {
+      const order = await cdp.eval(`(() => {
+        const rows = [...document.querySelectorAll('.pe-body [data-pd]')].map(b => ({ k: b.dataset.pd, off: b.classList.contains('off'), lk: !!b.querySelector(':scope > .lk'), need: (b.querySelector('i') || {}).textContent || '' }));
+        const grids = [...document.querySelectorAll('.pe-body .pe-grid')];
+        const head = document.querySelector('.pe-body .pdh');
+        const cols = grids.map(g => getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length);
+        const headBetween = !!(grids[0] && head && grids[1] && (grids[0].compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING) && (head.compareDocumentPosition(grids[1]) & Node.DOCUMENT_POSITION_FOLLOWING));
+        const top = grids[0] ? [...grids[0].querySelectorAll('[data-pd]')].map(b => b.dataset.pd) : [];
+        const low = grids[1] ? [...grids[1].querySelectorAll('[data-pd]')].map(b => b.dataset.pd) : [];
+        return {
+          rows, cols, grids: grids.length, head: head ? head.textContent.trim() : '', headBetween, top, low,
+          pdgrid: !!document.querySelector('.pe-body .pdgrid')
+        };
+      })()`);
+      const keys = catalogKeys();
+      const dom = order.rows.map(r => r.k);
+      const have = order.rows.filter(r => r.k !== 'none' && !r.off).map(r => r.k);
+      const lack = order.rows.filter(r => r.off).map(r => r.k);
+      const catalogHave = keys.filter(k => have.includes(k));
+      const catalogLack = keys.filter(k => lack.includes(k));
+      assert(dom[0] === 'none' && !order.rows[0].off && have.join() === catalogHave.join() && lack.join() === catalogLack.join() && dom.join() === ['none'].concat(have, lack).join(), label + ' usable pendants keep catalog order above locked ones ' + JSON.stringify({ have, lack }));
+      assert(!order.pdgrid && order.cols.length && order.cols.every(n => n === 4) && order.top.join() === ['none'].concat(have).join() && lack.every((k, i) => order.rows.find(r => r.k === k).lk && order.rows.find(r => r.k === k).need), label + ' locked cells keep the lock and requirement in a 4-column .pe-grid');
+      if (lack.length) assert(order.head === '還未拿到' && order.headBetween && order.grids === 2 && order.low.join() === lack.join(), label + ' 還未拿到 heads the locked grid');
+      else assert(!order.head && order.grids === 1 && !order.low.length, label + ' hides 還未拿到 when every pendant is usable');
+      return { have: ['none'].concat(have).join(','), lack: lack.join(',') };
+    };
     const pendants = await cdp.eval(`(() => [...document.querySelectorAll('[data-pd]')].map(b => ({ k: b.dataset.pd, n: (b.querySelector('b') || {}).textContent || '', off: b.classList.contains('off'), ice: !!(b.querySelector('.pdv.pd-ice')), back: !!b.querySelector('.pov.back') })))()`);
     for (const [k, n] of FRAMES) {
       const hit = pendants.find(b => b.k === k);
@@ -386,6 +419,8 @@ class Page {
     assert(foxLock.off && foxLock.need === '玩 9 場解鎖', 'a 0-game account still shows the 狐祈千秋 requirement ' + JSON.stringify(foxLock));
     assert(String(foxLock.filter).includes('grayscale') && Number(foxLock.opacity) < 0.7, 'locked 狐祈千秋 art is greyed ' + JSON.stringify(foxLock));
     assert(foxLock.topGap >= 0 && foxLock.topGap <= 8 && foxLock.rightGap >= 0 && foxLock.rightGap <= 8, 'the 狐祈千秋 lock sits in the card corner ' + JSON.stringify(foxLock));
+    const freshOrder = await pendantOrder('new player');
+    assert(freshOrder.have.split(',').slice(0, 8).join() === 'none,wolf,pumpkin,devil,crown,bow,santa,holly' && freshOrder.have.endsWith('frostmirror,icesword') && freshOrder.lack.startsWith('newmoon,'), 'free frames, including the later ice frames, sit above 還未拿到 ' + freshOrder.have);
     await cdp.eval(`document.querySelector('[data-pd="foxqiu"]').scrollIntoView({ block: 'start' });`);
     await cdp.eval(`Promise.all([...document.querySelectorAll('.sheet img')].map(i => i.decode().catch(() => 0)))`);
     await sleep(150);
@@ -481,6 +516,8 @@ class Page {
     await size(375, 812);
     await boot(tokens[played.id], { name: '小虎', avatar: 'tiger', bg: '#ffe08a', fx: 'none', pendant: 'foxqiu' });
     await openProfile('pendant');
+    const playedOrder = await pendantOrder('9-game player');
+    assert(playedOrder.have.split(',').includes('foxqiu') && playedOrder.lack.split(',').includes('starplain') && playedOrder.have.indexOf('foxqiu') < playedOrder.have.indexOf('frostmirror'), 'a newly unlocked frame moves up with the other usable ones ' + playedOrder.have);
     const unlocked = await cdp.eval(`(() => {
       const q = (k) => document.querySelector('[data-pd="' + k + '"]');
       return { foxqiu: q('foxqiu').classList.contains('off'), foxNeed: (q('foxqiu').querySelector('i') || {}).textContent || '', plain: q('starplain').classList.contains('off'), plainNeed: (q('starplain').querySelector('i') || {}).textContent || '', ice: q('icesword').classList.contains('off') };

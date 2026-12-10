@@ -138,7 +138,7 @@ async function playRound(cs, members, failer) {
   const stops = [];
   const portA = 36640 + (process.pid % 200);
   try {
-    const A = startServer(portA, { FORCE_LEADER: '3', FORCE_DEAL: DEAL });
+    const A = startServer(portA, { FORCE_LEADER_TEST: '1', FORCE_LEADER: '3', FORCE_DEAL: DEAL });
     stops.push(A.stop);
     await A.ready;
     const url = 'http://127.0.0.1:' + portA;
@@ -249,7 +249,7 @@ async function playRound(cs, members, failer) {
 
     async function precommit(side) {
       const port = portA + 20 + (side === 'good' ? 1 : 2);
-      const S = startServer(port, { FORCE_LEADER: '8', FORCE_DEAL: DEAL });
+      const S = startServer(port, { FORCE_LEADER_TEST: '1', FORCE_LEADER: '8', FORCE_DEAL: DEAL });
       stops.push(S.stop);
       await S.ready;
       const u = 'http://127.0.0.1:' + port;
@@ -296,7 +296,7 @@ async function playRound(cs, members, failer) {
 
     {
       const port = portA + 24;
-      const S = startServer(port, { FORCE_LEADER: '8', FORCE_DEAL: DEAL });
+      const S = startServer(port, { FORCE_LEADER_TEST: '1', FORCE_LEADER: '8', FORCE_DEAL: DEAL });
       stops.push(S.stop);
       await S.ready;
       const u = 'http://127.0.0.1:' + port;
@@ -327,7 +327,7 @@ async function playRound(cs, members, failer) {
     }
 
     const portB = portA + 30;
-    const B = startServer(portB, { FORCE_LEADER: '1', FORCE_DEAL: DEAL });
+    const B = startServer(portB, { FORCE_LEADER_TEST: '1', FORCE_LEADER: '1', FORCE_DEAL: DEAL });
     stops.push(B.stop);
     await B.ready;
     const ub = 'http://127.0.0.1:' + portB;
@@ -446,7 +446,7 @@ async function shootStills(portBase) {
 async function shootLiar(cdp, port) {
   const ART = (process.env.OUT || '/workspace/avalon-artifacts');
   const deal = 'liar,pastor,percival,troublemaker,servant,servant,mordred,morgana,merlin,oberon';
-  const srv = startServer(port, { FORCE_LEADER: '3', FORCE_DEAL: deal });
+  const srv = startServer(port, { FORCE_LEADER_TEST: '1', FORCE_LEADER: '3', FORCE_DEAL: deal });
   await srv.ready;
   const url = 'http://127.0.0.1:' + port;
   try {
@@ -549,7 +549,7 @@ async function shootLiar(cdp, port) {
 async function shootThumb(cdp, port, leader, side, file) {
   const ART = (process.env.OUT || '/workspace/avalon-artifacts');
   const stillDeal = 'pastor,merlin,percival,troublemaker,servant,servant,mordred,morgana,liar,oberon';
-  const srv = startServer(port, { FORCE_LEADER: leader, FORCE_DEAL: stillDeal });
+  const srv = startServer(port, { FORCE_LEADER_TEST: '1', FORCE_LEADER: leader, FORCE_DEAL: stillDeal });
   await srv.ready;
   const url = 'http://127.0.0.1:' + port;
   try {

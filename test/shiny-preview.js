@@ -126,7 +126,7 @@ const NEW_ART = ['mordred_casual.webp', 'mordred_casual_t.webp', 'mordred_festiv
     assert(after.holo && after.marker === 'skins' && Math.abs(after.y - before.y) < 2 && !after.shiny, 'replay does not equip, refresh, or jump (' + after.status + ')');
     const shot = await cdp.send('Page.captureScreenshot', { format: 'png', clip: await cdp.eval(`(() => { const e = document.querySelector('.shiny-card').getBoundingClientRect(); return { x: 0, y: Math.max(0, e.top), width: 375, height: Math.min(812, e.height), scale: 1 }; })()`) });
     fs.mkdirSync((process.env.OUT || '/workspace/avalon-artifacts'), { recursive: true });
-    fs.writeFileSync('/opt/cursor/artifacts/shiny-preview-375.png', Buffer.from(shot.data, 'base64'));
+    fs.writeFileSync(path.join(process.env.OUT || '/workspace/avalon-artifacts', 'shiny-preview-375.png'), Buffer.from(shot.data, 'base64'));
     const mordred = await cdp.eval(`(() => { const h = [...document.querySelectorAll('h3')].find(x => x.textContent.includes('莫德雷德')); if (!h) return { missing: true, heads: [...document.querySelectorAll('h3')].map(x => x.textContent) }; const card = h.closest('.card'); return { tiles: [...card.querySelectorAll('[data-a=skin]')].map(s => s.dataset.s), note: card.innerText }; })()`);
     assert(mordred.tiles && mordred.tiles.includes('casual') && mordred.tiles.includes('festive') && !/原圖未收錄/.test(mordred.note || ''), 'Mordred has casual and festive tiles from real art');
     const mordredArt = await cdp.eval(`(() => [...document.querySelectorAll('[data-r=mordred][data-a=skin]')].map(s => ({ id: s.dataset.s, art: getComputedStyle(s.querySelector('.art')).backgroundImage, name: s.querySelector('.rn').textContent })))()`);
@@ -147,14 +147,14 @@ const NEW_ART = ['mordred_casual.webp', 'mordred_casual_t.webp', 'mordred_festiv
     assert(!servant.tiles.some(t => t.id === 'festive_male'), 'no male festive tile');
     await cdp.eval(`document.querySelector('[data-r=servant][data-s=classic_male]').scrollIntoView({ block: 'center' })`);
     const rowShot = await cdp.send('Page.captureScreenshot', { format: 'png', clip: await cdp.eval(`(() => { const e = document.querySelector('[data-r=servant]').closest('.card').getBoundingClientRect(); return { x: 0, y: Math.max(0, e.top), width: 375, height: Math.min(520, e.height), scale: 1 }; })()`) });
-    fs.writeFileSync('/opt/cursor/artifacts/servant-picker-375.png', Buffer.from(rowShot.data, 'base64'));
+    fs.writeFileSync(path.join(process.env.OUT || '/workspace/avalon-artifacts', 'servant-picker-375.png'), Buffer.from(rowShot.data, 'base64'));
     const yBefore = await cdp.eval(`window.scrollY`);
     await cdp.eval(`document.querySelector('[data-r=servant][data-s=classic_male]').click()`);
     await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('.skinprev img')) { clearInterval(t); r(1); } }, 30); setTimeout(() => r(0), 4000); })`);
     const malePrev = await cdp.eval(`(() => { const img = document.querySelector('.skinprev img'); const rn = document.querySelector('.skinprev .rn'); return { src: img.src, name: rn.textContent, lines: rn.getClientRects().length }; })()`);
     assert(malePrev.src.includes('/img/servant_male.webp') && malePrev.name === '亞瑟的忠臣' && malePrev.lines === 1, 'male classic preview keeps one role-name line');
     const maleShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync('/opt/cursor/artifacts/servant-male-preview-375.png', Buffer.from(maleShot.data, 'base64'));
+    fs.writeFileSync(path.join(process.env.OUT || '/workspace/avalon-artifacts', 'servant-male-preview-375.png'), Buffer.from(maleShot.data, 'base64'));
     await cdp.eval(`document.querySelector('#sp-x').click()`);
     const yMale = await cdp.eval(`window.scrollY`);
     assert(Math.abs(yMale - yBefore) < 2, 'closing the male preview restores scroll');
@@ -164,7 +164,7 @@ const NEW_ART = ['mordred_casual.webp', 'mordred_casual_t.webp', 'mordred_festiv
     const morPrev = await cdp.eval(`document.querySelector('.skinprev img').src`);
     assert(morPrev.includes('/img/mordred_festive.webp'), 'Mordred festive preview uses the new full card');
     const morShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync('/opt/cursor/artifacts/mordred-festive-preview-375.png', Buffer.from(morShot.data, 'base64'));
+    fs.writeFileSync(path.join(process.env.OUT || '/workspace/avalon-artifacts', 'mordred-festive-preview-375.png'), Buffer.from(morShot.data, 'base64'));
     await cdp.eval(`document.querySelector('#sp-x').click()`);
   } finally {
     try { chrome.kill('SIGKILL'); } catch {}

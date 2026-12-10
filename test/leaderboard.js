@@ -508,7 +508,7 @@ function walk(v, where) {
     }
     async function shot(name) {
       const png = await cdp.send('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync('/opt/cursor/artifacts/' + name + '.png', Buffer.from(png.data, 'base64'));
+      fs.writeFileSync(path.join(process.env.OUT || '/workspace/avalon-artifacts', name + '.png'), Buffer.from(png.data, 'base64'));
     }
     fs.mkdirSync((process.env.OUT || '/workspace/avalon-artifacts'), { recursive: true });
     await setPhone(375, 812);

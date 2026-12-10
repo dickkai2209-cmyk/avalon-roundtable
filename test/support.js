@@ -557,7 +557,7 @@ async function hook(objType, object, id) {
   const pickerShot = await send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(path.join(OUT, 'support-picker-375.png'), Buffer.from(pickerShot.data, 'base64'));
 
-  const STORE = '/cursor/stores/self/t267-coffee';
+  const STORE = (process.env.OUT || '/workspace/avalon-artifacts');
   fs.mkdirSync(STORE, { recursive: true });
   const saveShot = async (name) => {
     const { data } = await send('Page.captureScreenshot', { format: 'png' });

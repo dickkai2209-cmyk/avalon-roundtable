@@ -217,7 +217,7 @@ function bot(key, name) {
       const num = (k) => Number((info.match(new RegExp(k + ':\\s+(-?\\d+)')) || [])[1]);
       const X = Math.max(0, num('Absolute upper-left X')), Y = Math.max(0, num('Absolute upper-left Y'));
       const W = Math.max(2, num('Width') - (num('Width') % 2)), H = Math.max(2, num('Height') - (num('Height') % 2));
-      ff = sp('ffmpeg', ['-y', '-f', 'x11grab', '-draw_mouse', '0', '-video_size', W + 'x' + H, '-framerate', '12', '-i', (process.env.DISPLAY || ':1') + '+' + X + ',' + Y, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '28', '-preset', 'veryfast', '-movflags', '+faststart', '/opt/cursor/artifacts/team-history-update.mp4'], { stdio: 'ignore' });
+      ff = sp('ffmpeg', ['-y', '-f', 'x11grab', '-draw_mouse', '0', '-video_size', W + 'x' + H, '-framerate', '12', '-i', (process.env.DISPLAY || ':1') + '+' + X + ',' + Y, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '28', '-preset', 'veryfast', '-movflags', '+faststart', path.join(process.env.OUT || '/workspace/avalon-artifacts', 'team-history-update.mp4')], { stdio: 'ignore' });
       await sleep(2200);
     }
     const fin = await bots.find(b => b.st.meId === hold).act('vote', { approve: true });
@@ -277,7 +277,7 @@ function bot(key, name) {
     await sleep(200);
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     fs.mkdirSync((process.env.OUT || '/workspace/avalon-artifacts'), { recursive: true });
-    fs.writeFileSync('/opt/cursor/artifacts/team-history-375.png', Buffer.from(shot.data, 'base64'));
+    fs.writeFileSync(path.join(process.env.OUT || '/workspace/avalon-artifacts', 'team-history-375.png'), Buffer.from(shot.data, 'base64'));
 
     const beforeReload = h.text;
     await evalj(`location.reload()`);

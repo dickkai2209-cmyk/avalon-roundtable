@@ -7,6 +7,7 @@ const QRCode = require('qrcode');
 const { Server } = require('socket.io');
 const db = require('./db');
 const support = require('./support');
+const companions = require('./companions');
 const { build: buildReview } = require('./review');
 const {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME,
@@ -72,6 +73,10 @@ function pubPlayer(p) {
   // Cosmetic flags only. Payment refs and the benefit ledger stay off the room payload.
   if (p.badge) o.badge = true;
   if (p.spotlight) o.spotlight = true;
+  const pet = companions.publicPet(p.pet);
+  if (pet) o.pet = pet;
+  if (p.speechFrame) o.speechFrame = true;
+  if (p.frame && companions.FRAMES.includes(p.frame)) o.frame = p.frame;
   return o;
 }
 function seated(room) { return room.seats.map((p, i) => p && { ...p, seat: i + 1 }).filter(Boolean); }
@@ -115,7 +120,7 @@ function spectatorList(room) {
   return out;
 }
 function newPlayer(pid, d, seat) {
-  return { pid, id: pubId(pid), name: d.name || '騎士', avatar: d.avatar || 'fox', bg: d.bg, fx: d.fx, pendant: d.pendant || 'none', pv: d.pv || 0, ready: false, seat, badge: !!d.badge, spotlight: !!d.spotlight };
+  return { pid, id: pubId(pid), name: d.name || '騎士', avatar: d.avatar || 'fox', bg: d.bg, fx: d.fx, pendant: d.pendant || 'none', pv: d.pv || 0, ready: false, seat, badge: !!d.badge, spotlight: !!d.spotlight, pet: companions.publicPet(d.pet), speechFrame: !!d.speechFrame, frame: companions.FRAMES.includes(d.frame) ? d.frame : '' };
 }
 function applyProfile(p, d) { p.name = d.name; p.avatar = d.avatar; p.bg = d.bg; p.fx = d.fx; p.pendant = d.pendant || 'none'; p.pv = d.pv || 0; p.badge = !!d.badge; p.spotlight = !!d.spotlight; }
 
@@ -212,7 +217,7 @@ async function startGame(room) {
   for (let i = 0; i < players.length; i++) {
     if (raw[i] && cards[i] <= 0) result[i] = { role: raw[i], status: 'insufficient' };
   }
-  const seats = players.map((p, i) => ({ pid: p.pid, id: p.id, name: p.name, avatar: p.avatar, bg: p.bg, fx: p.fx, pendant: p.pendant, pv: p.pv || 0, role: assign[i], badge: !!p.badge, spotlight: !!p.spotlight }));
+  const seats = players.map((p, i) => ({ pid: p.pid, id: p.id, name: p.name, avatar: p.avatar, bg: p.bg, fx: p.fx, pendant: p.pendant, pv: p.pv || 0, role: assign[i], badge: !!p.badge, spotlight: !!p.spotlight, pet: companions.publicPet(p.pet), speechFrame: !!p.speechFrame, frame: companions.FRAMES.includes(p.frame) ? p.frame : '' }));
   const leader = pickFirstLeader(n);
   const lance = !!(room.settings.lancelot && seats.some(s => s.role === 'lancelot_good'));
   room.game = {
@@ -302,6 +307,42 @@ function scoreGame(g) {
   return { scores, mvp: order[0], runnerUp: order[1], highlights: hl };
 }
 
+async function settleCompanions(room, g) {
+  if (!g || g.winner === 'none' || !g.scores) return [];
+  const carriers = g.seats.filter(s => s.pet && s.pet.id).length;
+  const panda = g.seats.some(s => s.pet && s.pet.id === 'panda');
+  const aura = panda ? Math.min(20, Math.max(0, carriers - 1) * 10) : 0;
+  const rewards = [];
+  for (const s of g.seats) {
+    if (!s.pid) continue;
+    const sizes = [];
+    for (const q of g.quests || []) if (q && Array.isArray(q.team) && q.team.includes(s.id)) sizes.push(q.team.length);
+    try {
+      const out = await db.withEconomy(s.pid, async () => {
+        const econ = await db.getEconomy(s.pid);
+        const r = companions.settle(econ, {
+          won: outcomeSide(s.role, g.lanceSwitched) === g.winner,
+          mvp: g.mvp === s.id,
+          evilWin: g.winner === 'evil',
+          aura,
+          teamSizes: sizes,
+        }, Math.random);
+        await db.saveEconomy(s.pid, r.state);
+        return r;
+      });
+      const grant = companions.publicGrant(out && out.grant);
+      rewards.push({ id: s.id, coins: grant.coins, exp: grant.exp, diamonds: grant.diamonds, notes: grant.notes });
+      const econ = await db.getEconomy(s.pid);
+      const pet = companions.publicPetFromState(econ);
+      s.pet = pet;
+      s.speechFrame = !!econ.speechFrame;
+      const lobby = (room.seats || []).find(p => p && p.pid === s.pid);
+      if (lobby) { lobby.pet = pet; lobby.speechFrame = !!econ.speechFrame; }
+    } catch (e) { console.error('pet settle', e.message); }
+  }
+  return rewards;
+}
+
 async function endGame(room, winner, reason) {
   const g = room.game;
   if (!g || g.settled) return;
@@ -329,6 +370,7 @@ async function endGame(room, winner, reason) {
     }),
     pids: g.seats.map(s => s.pid), mvpPid, early,
   };
+  try { g.petRewards = await settleCompanions(room, g); } catch (e) { console.error('pets', e.message); g.petRewards = []; }
   try { await db.saveGame(rec); } catch (e) { console.error('saveGame', e); }
   for (const s of g.seats) db.getVetoCards(s.pid).then(c => { vetoCache.set(s.pid, c); }).catch(() => {});
   setTimeout(() => rooms.has(room.code) && broadcast(room), 800);
@@ -465,13 +507,20 @@ async function act(room, pid, type, data) {
       if (!isHost) return '只有房主可以修改';
       const live = g && g.phase !== 'end';
       const keys = Object.keys(data || {});
-      const onlyMic = keys.length === 1 && keys[0] === 'mic';
-      if (live && !onlyMic) return '遊戲進行中';
+      const onlyLive = keys.every(k => k === 'mic' || k === 'voice');
+      if (live && !onlyLive) return '遊戲進行中';
       if ('mic' in data) {
         room.settings.mic = !!data.mic;
-        if (!room.settings.mic) silenceRoom(room);
+        if (!room.settings.mic) { silenceRoom(room); room.hands = {}; room.voiceGrant = null; }
       }
-      if (onlyMic) return null;
+      if ('voice' in data) {
+        const v = data.voice === 'open' || data.voice === 'hand' || data.voice === 'turn' ? data.voice : '';
+        if (!v) return '無效發言規則';
+        room.settings.voice = v;
+        room.settings.mic = true;
+        if (v !== 'hand') { room.hands = {}; room.voiceGrant = null; }
+      }
+      if (onlyLive) return null;
       if ('board' in data) {
         if (data.board !== 'standard' && data.board !== 'sorcerer' && data.board !== 'unfaithful' && data.board !== 'pastor') return '無效板子';
         room.settings.board = data.board;
@@ -522,7 +571,8 @@ async function act(room, pid, type, data) {
         if (d.pendant) gs.pendant = d.pendant;
         if (d.pv) gs.pv = d.pv;
         gs.badge = !!d.badge; gs.spotlight = !!d.spotlight;
-        room.seats[i] = { pid, id: gs.id, name: gs.name, avatar: gs.avatar, bg: gs.bg, fx: gs.fx, pendant: gs.pendant || 'none', pv: gs.pv || 0, ready: false, seat: i + 1, badge: !!d.badge, spotlight: !!d.spotlight };
+        gs.pet = companions.publicPet(d.pet); gs.speechFrame = !!d.speechFrame; gs.frame = companions.FRAMES.includes(d.frame) ? d.frame : '';
+        room.seats[i] = { pid, id: gs.id, name: gs.name, avatar: gs.avatar, bg: gs.bg, fx: gs.fx, pendant: gs.pendant || 'none', pv: gs.pv || 0, ready: false, seat: i + 1, badge: !!d.badge, spotlight: !!d.spotlight, pet: gs.pet, speechFrame: gs.speechFrame, frame: gs.frame };
         if (room.watchers) delete room.watchers[pid];
         return null;
       }
@@ -672,6 +722,44 @@ async function act(room, pid, type, data) {
       if (!isHost) return '只有房主可以操作';
       if (g && g.phase !== 'end') return '遊戲進行中';
       room.game = null; room.seats.forEach(p => { if (p) p.ready = false; });
+      return null;
+    }
+    case 'password': {
+      if (!isHost) return '只有房主可以設定房間密碼';
+      if (g && g.phase !== 'end') return '遊戲進行中';
+      const pin = String((data && data.pin) || '').replace(/\s/g, '');
+      if (!pin) { delete room.pin; return null; }
+      if (!/^\d{4}$/.test(pin)) return '房間密碼要 4 位數字';
+      room.pin = pin;
+      return null;
+    }
+    case 'cloth': {
+      if (!isHost) return '只有房主可以換桌布';
+      if (g && g.phase !== 'end') return '遊戲進行中';
+      const cloth = String((data && data.cloth) || '');
+      if (!cloth) { room.settings.cloth = ''; return null; }
+      if (cloth !== 'neon' && cloth !== 'camelot') return '沒有這張桌布';
+      const econ = await db.getEconomy(pid);
+      if (!companions.ownsCloth(econ, cloth)) return '你未有這張桌布';
+      room.settings.cloth = cloth;
+      return null;
+    }
+    case 'hand': {
+      if (voiceMode(room) !== 'hand' || !micMode(room)) return '而家唔係舉手控麥';
+      if (!isSeatedPid(room, pid)) return '請先就座';
+      room.hands = room.hands || {};
+      const id = pubId(pid);
+      if (data && data.up) room.hands[id] = true;
+      else { delete room.hands[id]; if (room.voiceGrant === id) room.voiceGrant = null; }
+      return null;
+    }
+    case 'grant': {
+      if (voiceMode(room) !== 'hand' || !micMode(room)) return '而家唔係舉手控麥';
+      const leader = g && g.phase !== 'end' && g.seats[g.leader] ? g.seats[g.leader] : null;
+      if (room.hostPid !== pid && !(leader && leader.pid === pid)) return '只有房主或隊長可以放麥';
+      const id = String((data && data.id) || '');
+      room.voiceGrant = id || null;
+      if (id) muteExcept(room, null);
       return null;
     }
     case 'discover': {
@@ -955,7 +1043,7 @@ function viewFor(room, pid) {
   const v = {
     code: room.code, hostId: pubId(room.hostPid), meId: held ? held.id : pubId(pid), isHost: room.hostPid === pid,
     discovering: room.hostPid === pid && discovery.has(room.code),
-    settings: room.settings, lastEvent: room.lastEvent ? (({ swordPrivate, ...rest }) => rest)(room.lastEvent) : null,
+    settings: ((s) => { const o = Object.assign({}, s || {}); delete o.pin; return o; })(room.settings), lastEvent: room.lastEvent ? (({ swordPrivate, ...rest }) => rest)(room.lastEvent) : null,
     capacity: room.capacity, seated: seated(room).length, readyCount: readyN,
     mySeat: meSeated ? findSeat(room, pid) + 1 : null, myVetoCards: vetoCache.has(pid) ? vetoCache.get(pid) : null,
     myAvoid: (room.avoid && room.avoid[pid]) || null,
@@ -964,6 +1052,10 @@ function viewFor(room, pid) {
     seats: room.seats.map((p, i) => p ? { ...pubPlayer({ ...p, seat: i + 1 }), online: playerOnline(room, p.pid), isHost: p.pid === room.hostPid } : { empty: true, seat: i + 1 }),
     floor: floorView(room),
     says: publicSays(room),
+    locked: !!room.pin,
+    bubbles: companions.publicRoomSlice(room).bubbles,
+    hands: Object.keys(room.hands || {}),
+    voiceGrant: room.voiceGrant || null,
     preset, teamSizes: TEAM_SIZES[room.capacity], evilCount: EVIL_COUNT[room.capacity],
     game: null,
   };
@@ -986,6 +1078,9 @@ function viewFor(room, pid) {
         photoUrl: s.avatar === 'photo' ? `/api/avatar/${s.id}?v=${s.pv || 0}` : `/img/av/${s.avatar || 'fox'}.webp`,
         online: playerOnline(room, s.pid),
         claimable: s.claimable ? true : undefined,
+        pet: companions.publicPet(s.pet) || undefined,
+        speechFrame: s.speechFrame ? true : undefined,
+        frame: companions.FRAMES.includes(s.frame) ? s.frame : undefined,
         role: ended ? s.role : undefined,
         side: ended ? currentSide(s.role, g.lanceSwitched) : undefined,
         winsWith: ended ? outcomeSide(s.role, g.lanceSwitched) : undefined,
@@ -1008,6 +1103,7 @@ function viewFor(room, pid) {
       }),
       sword: g.sword, lanceSwitched: ended ? g.lanceSwitched : undefined, lanceLog: g.lanceLog,
       scores: ended ? g.scores : undefined, mvp: ended ? g.mvp : undefined, runnerUp: ended ? g.runnerUp : undefined, highlights: ended ? g.highlights : undefined,
+      petRewards: ended ? (g.petRewards || []).map(r => Object.assign({ id: r.id }, companions.publicGrant(r))) : undefined,
       startedAt: ended ? g.startedAt : undefined, endedAt: ended ? g.endedAt : undefined,
       review: ended ? (g.review || buildReview({
         players: g.seats.map((s, i) => ({ ...s, seat: i + 1, role: ended ? s.role : undefined, name: s.name, id: s.id })),
@@ -1266,6 +1362,34 @@ app.post('/api/auth/logout', async (req, res) => { await db.deleteSession(bearer
 app.get('/api/me', authUser, async (req, res) => {
   res.json({ user: db.pubUser(req.user), stats: await db.getStats(req.user.id) });
 });
+app.get('/api/companions', authUser, async (req, res) => {
+  const econ = await db.getEconomy(req.user.id);
+  res.set('Cache-Control', 'no-store').json(companions.clientView(econ));
+});
+app.post('/api/companions', authUser, async (req, res) => {
+  const op = String((req.body && req.body.op) || '');
+  const body = req.body || {};
+  try {
+    const out = await db.withEconomy(req.user.id, async () => {
+      const econ = await db.getEconomy(req.user.id);
+      const ctx = { now: Date.now(), rng: Math.random, gm: db.isGM(req.user), vetoCards: await db.getVetoCards(req.user.id) };
+      const r = companions.apply(econ, op, body, ctx);
+      if (r.error) return r;
+      if (r.result && r.result.vetoCard) {
+        const left = await db.addVeto(req.user.id, r.result.vetoCard);
+        vetoCache.set(req.user.id, left);
+      }
+      await db.saveEconomy(req.user.id, r.state);
+      return r;
+    });
+    if (out.error) return res.status(400).json({ error: out.error });
+    await refreshCompanion(req.user.id);
+    res.set('Cache-Control', 'no-store').json({ ok: true, vetoCards: vetoCache.get(req.user.id), result: out.result, ...companions.clientView(out.state) });
+  } catch (e) {
+    console.error('companions', e.message);
+    res.status(400).json({ error: '未能完成' });
+  }
+});
 app.get('/api/support', authUser, (req, res) => {
   const owned = db.parseBenefits(req.user);
   res.set('Cache-Control', 'no-store').json({
@@ -1439,7 +1563,31 @@ async function bindSocketUser(socket, token, guestKey, profile, userId) {
   socket.data.badge = owned.includes('badge');
   socket.data.spotlight = owned.includes('silver');
   socket.data.supportEmote = owned.includes('emote');
+  const econ = companions.normalize(u.economy);
+  socket.data.pet = companions.publicPetFromState(econ);
+  socket.data.speechFrame = !!econ.speechFrame;
+  socket.data.frame = econ.frame || '';
   return u;
+}
+async function refreshCompanion(pid) {
+  if (!pid) return;
+  const econ = await db.getEconomy(pid);
+  const pet = companions.publicPetFromState(econ);
+  const speechFrame = !!econ.speechFrame;
+  const frame = econ.frame || '';
+  for (const s of io.sockets.sockets.values()) if (s.data.pid === pid) {
+    s.data.pet = pet; s.data.speechFrame = speechFrame; s.data.frame = frame;
+  }
+  for (const room of rooms.values()) {
+    let changed = false;
+    const paint = (p) => {
+      if (!p || p.pid !== pid) return;
+      p.pet = pet; p.speechFrame = speechFrame; p.frame = frame; changed = true;
+    };
+    for (const p of room.seats || []) paint(p);
+    if (room.game) for (const p of room.game.seats || []) paint(p);
+    if (changed) broadcast(room);
+  }
 }
 function paintSupport(userId, owned) {
   const list = Array.isArray(owned) ? owned : [];
@@ -1481,6 +1629,10 @@ function silenceRoom(room) {
   io.to(room.code).emit('voice:mode', { on: false });
 }
 function micMode(room) { return !!(room && room.settings && room.settings.mic === true); }
+function voiceMode(room) {
+  const v = room && room.settings && room.settings.voice;
+  return v === 'open' || v === 'hand' || v === 'turn' ? v : 'turn';
+}
 const SAY_MAX = 40;
 const SAY_KEEP = 12;
 function cleanSay(raw) {
@@ -1684,7 +1836,7 @@ function beginFloor(room) {
 function syncFloor(room) {
   if (!room) return;
   const g = room.game;
-  if (!micMode(room) || !g || g.phase !== 'team') { clearFloor(room); return; }
+  if (!micMode(room) || !g || g.phase !== 'team' || voiceMode(room) !== 'turn') { clearFloor(room); return; }
   const key = g.gid + ':' + (g.discuss || 0);
   const cur = floors.get(room.code);
   if (cur && cur.key === key) return;
@@ -1861,11 +2013,13 @@ io.on('connection', (socket) => {
     pidRoom.set(pid, room.code); socket.join(room.code); socket.data.room = room.code; markOnline(room, pid);
     broadcast(room); cb({ room: room.code });
   });
-  socket.on('join', ({ code } = {}, cb = () => {}) => {
+  socket.on('join', ({ code, pin } = {}, cb = () => {}) => {
     socket.data.sent = null; socket.data.lastJ = null;
     const pid = socket.data.pid; if (!pid) return cb({ error: '請先設定暱稱' });
     code = String(code || '').toUpperCase().trim();
     const room = rooms.get(code); if (!room) return cb({ error: `找不到房間 ${code}` });
+    const returning = room.members.has(pid) || isSeatedPid(room, pid);
+    if (room.pin && !returning && String(pin || '') !== room.pin) return cb({ error: '房間密碼不正確', locked: true });
     const cur = pidRoom.get(pid) && rooms.get(pidRoom.get(pid));
     if (cur && cur !== room && cur.game && cur.game.phase !== 'end' && isSeatedPid(cur, pid))
       return cb({ error: '你正在另一局遊戲中', room: cur.code, stillSeated: true });
@@ -1944,6 +2098,18 @@ io.on('connection', (socket) => {
     broadcast(ctx.room);
     cb({ ok: true });
   });
+  socket.on('pet:bubble', ({ text } = {}, cb = () => {}) => {
+    if (typeof cb !== 'function') cb = () => {};
+    if (!allowBurst(socket, 'bub', 4, 8000)) return cb({ error: '氣泡太密，等一陣' });
+    const ctx = voiceCtx(socket);
+    if (!ctx) return cb({ error: '你不在房間中' });
+    if (!isSeatedPid(ctx.room, ctx.pid)) return cb({ error: '觀戰中不能發送' });
+    const clean = companions.publicBubble(text);
+    if (!clean) return cb({ error: '不能發送呢句' });
+    ctx.room.bubbles = (Array.isArray(ctx.room.bubbles) ? ctx.room.bubbles : []).concat({ id: pubId(ctx.pid), text: clean, t: Date.now() }).slice(-8);
+    broadcast(ctx.room);
+    cb({ ok: true });
+  });
   socket.on('voice:mic', ({ on } = {}, cb = () => {}) => {
     if (!allowBurst(socket, 'vm', 8, 10000)) return cb({ error: '操作太頻密' });
     const ctx = voiceCtx(socket);
@@ -1951,9 +2117,11 @@ io.on('connection', (socket) => {
     if (!micMode(ctx.room)) return cb({ error: '麥克風模式未開啟' });
     const want = !!on;
     if (want && !isSeatedPid(ctx.room, ctx.pid)) return cb({ error: '觀戰中不能開咪' });
-    if (want && speechSkipped(ctx.room.game)) return cb({ error: '已連續兩次派隊不通過，現在不能發言' });
+    const mode = voiceMode(ctx.room);
+    if (want && mode === 'turn' && speechSkipped(ctx.room.game)) return cb({ error: '已連續兩次派隊不通過，現在不能發言' });
     const turn = floorActive(ctx.room);
-    if (want && turn && turn.speaker !== pubId(ctx.pid)) return cb({ error: '現在不是你的發言' });
+    if (want && mode === 'turn' && turn && turn.speaker !== pubId(ctx.pid)) return cb({ error: '現在不是你的發言' });
+    if (want && mode === 'hand' && ctx.room.voiceGrant !== pubId(ctx.pid)) return cb({ error: '等房主或隊長放麥' });
     const m = voiceBucket(ctx.room.code);
     if (want) m.set(ctx.pid, { on: true, sid: socket.id });
     else { m.delete(ctx.pid); if (!m.size) voicePub.delete(ctx.room.code); }
@@ -1989,11 +2157,13 @@ io.on('connection', (socket) => {
       if (!v || !v.on || !isSeatedPid(ctx.room, ctx.pid)) return cb({ error: '請先開啟麥克風' });
     }
     const turn = floorActive(ctx.room);
-    if (turn) {
+    const mode = voiceMode(ctx.room);
+    if (mode === 'turn' && turn) {
       const me = pubId(ctx.pid);
       if (kind === 'offer' && me !== turn.speaker) return cb({ error: '現在不是你的發言' });
       if (kind !== 'offer' && me !== turn.speaker && String(msg.to || '') !== turn.speaker) return cb({ error: '現在不是你的發言' });
     }
+    if (mode === 'hand' && kind === 'offer' && pubId(ctx.pid) !== ctx.room.voiceGrant) return cb({ error: '等房主或隊長放麥' });
     const to = String(msg.to || '');
     const target = [...io.sockets.sockets.values()].find(s => s.data.room === ctx.room.code && s.data.pid && pubId(s.data.pid) === to);
     if (!target || target.id === socket.id) return cb({ error: '對方不在這個房間' });

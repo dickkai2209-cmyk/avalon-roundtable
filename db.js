@@ -9,7 +9,7 @@ const JSON_FILE = path.join(DATA_DIR, 'db.json');
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const BCRYPT_ROUNDS = 10;
 // never pull the photo BYTEA on ordinary user lookups (it is served separately via /api/avatar)
-const UCOLS = 'id,username,username_norm,password_hash,guest_key,pub_id,name,avatar,bg,fx,pendant,skins,created_at,updated_at,veto_cards,google_sub,email,support_benefits,support_frames,(photo IS NOT NULL) AS has_photo';
+const UCOLS = 'id,username,username_norm,password_hash,guest_key,pub_id,name,avatar,bg,fx,pendant,skins,created_at,updated_at,veto_cards,google_sub,email,support_benefits,support_frames,economy,(photo IS NOT NULL) AS has_photo';
 const UCOLS_U = UCOLS.split(',').map(c => c.startsWith('(') ? '(u.photo IS NOT NULL) AS has_photo' : 'u.' + c).join(',');
 
 let mode = 'json';
@@ -79,6 +79,7 @@ async function init() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS support_benefits JSONB NOT NULL DEFAULT '[]';
         ALTER TABLE users ADD COLUMN IF NOT EXISTS support_frames JSONB;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS economy JSONB NOT NULL DEFAULT '{}'::jsonb;
         CREATE TABLE IF NOT EXISTS support_payments (
           ref TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -477,6 +478,47 @@ async function getStats(userId) {
   return row;
 }
 
+const economyLocks = new Map();
+async function withEconomy(id, fn) {
+  const prev = economyLocks.get(id) || Promise.resolve();
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const tail = prev.then(() => gate, () => gate);
+  economyLocks.set(id, tail);
+  await prev.catch(() => {});
+  try { return await fn(); }
+  finally { release(); if (economyLocks.get(id) === tail) economyLocks.delete(id); }
+}
+async function getEconomy(id) {
+  const u = await getUser(id);
+  let raw = u && u.economy;
+  if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
+  return require('./companions').normalize(raw);
+}
+async function saveEconomy(id, econ) {
+  const clean = require('./companions').normalize(econ);
+  if (mode === 'pg') await pool.query(`UPDATE users SET economy=$2::jsonb, updated_at=now() WHERE id=$1`, [id, JSON.stringify(clean)]);
+  else {
+    const u = mem.users.find(x => x.id === id);
+    if (u) u.economy = clean;
+    saveJson();
+  }
+  return clean;
+}
+async function addVeto(id, n) {
+  n = Math.max(0, Math.round(Number(n) || 0));
+  const u0 = await getUser(id);
+  if (isGM(u0)) return 999;
+  if (mode === 'pg') {
+    const r = await pool.query(`UPDATE users SET veto_cards = LEAST(COALESCE(veto_cards,0) + $2, 10), updated_at=now() WHERE id=$1 RETURNING veto_cards`, [id, n]);
+    return r.rows[0] ? r.rows[0].veto_cards : 0;
+  }
+  const u = mem.users.find(x => x.id === id);
+  if (!u) return 0;
+  u.veto_cards = Math.min((u.veto_cards == null ? 1 : u.veto_cards) + n, 10);
+  saveJson();
+  return u.veto_cards;
+}
 async function getVetoCards(id) {
   const u = await getUser(id); if (!u) return 0;
   if (isGM(u)) return 999;
@@ -746,5 +788,5 @@ module.exports = {
   createGuest, updateUser, setPhoto, getPhoto,
   validUsername, validPassword, registerOrUpgrade, verifyLogin,
   createSession, deleteSession, saveGame, listHistory, getGame, getStats, leaderboard, leaderboardView, cmpBoard,
-  getVetoCards, consumeVeto, getUserByGoogle, linkGoogle,
+  getVetoCards, consumeVeto, addVeto, getEconomy, saveEconomy, withEconomy, getUserByGoogle, linkGoogle,
 };

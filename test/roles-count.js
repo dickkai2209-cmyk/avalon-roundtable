@@ -39,7 +39,7 @@ assert(app.includes('<td>好人</td><td>3</td><td>4</td><td>4</td><td>5</td><td>
 assert(app.includes('<td>壞人</td><td>2</td><td>2</td><td>3</td><td>3</td><td>3</td><td>4</td><td>4</td><td>5</td>'), 'rules table keeps 5 evil at 12');
 assert(!app.includes('<td>7</td><td>8</td></tr><tr><td>壞人</td>'), 'the 8-good cell for 12 players is gone');
 assert(app.includes('const PD_V = 11'), 'pendant image cache key is 11');
-assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
+assert(html.includes('style.css?v=106') && html.includes('app.js?v=111'), 'style cache is 106 and app cache is 110');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'reserved cache versions stay unused');
 

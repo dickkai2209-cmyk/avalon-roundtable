@@ -149,7 +149,7 @@ async function hook(objType, object, id) {
   assert(!html.includes('tlogo" src="/img/amigos.webp"') && !html.includes('class="tlogo" src="/img/amigos.webp"'), 'Amigos is not the header mark');
   assert(app.includes('class="amigos-mark"') && app.includes('Amigosparty') && app.includes('Teddy Design Limited'), 'Amigos stays a sponsor credit');
   assert(app.includes('旺角霓虹'), 'card-back name 旺角霓虹 is left as venue flavour');
-  assert(html.includes('style.css?v=106') && html.includes('app.js?v=110') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 106, app cache is 110, review cache is 4, and voice stays 5');
+  assert(html.includes('style.css?v=106') && html.includes('app.js?v=111') && html.includes('review.js?v=4') && html.includes('voice.js?v=6'), 'style cache is 106, app cache is 110, review cache is 4, and voice stays 5');
   assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
   assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
   assert(!app.includes("if (profile.pendant === 'coffee') profile.pendant = 'none'"), 'a saved coffee pendant is kept on load');
@@ -196,7 +196,7 @@ async function hook(objType, object, id) {
   assert(!home.includes('support-entry'), 'home has no full-width support button');
   const menuSrc = home.slice(home.indexOf('class="card menu"'), home.indexOf('class="footer"'));
   const labels = [...menuSrc.matchAll(/class="grow">([^<]+)</g)].map(m => m[1]);
-  assert(labels.join(',') === '歷史記錄,數據統計,角色皮膚,排行榜,規則介紹,支持我哋,版本', 'support row sits under 規則介紹 (' + labels.join(',') + ')');
+  assert(labels.join(',') === '歷史記錄,數據統計,角色皮膚,排行榜,規則介紹,支持我哋,版本,系統設置', 'support row stays under 規則介紹 and 系統設置 is added after 版本 (' + labels.join(',') + ')');
   assert(menuSrc.includes('<div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div>'), 'support menu row keeps the coffee emoji and chevron');
   assert(!css.includes('.support-entry'), 'unused support-entry CSS is removed');
 

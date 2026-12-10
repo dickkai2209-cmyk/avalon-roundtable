@@ -14,6 +14,7 @@
   let note = '', noteCls = '';
   const roster = Object.create(null);
   const talking = Object.create(null);
+  const mutedPeers = Object.create(null);
   const pcs = new Map();
   const audios = new Map();
   const meters = new Map();
@@ -184,6 +185,10 @@
       if (next !== prev) { talking[id] = next; changed = true; }
     }
     if (changed) markTalk();
+    document.querySelectorAll('.rt .st').forEach(el => {
+      const id = el.dataset.id;
+      el.classList.toggle('is-talk', !!(id && liveFor(id) && talking[id]));
+    });
   }
   function closePeer(id) {
     const pc = pcs.get(id);
@@ -249,6 +254,7 @@
       document.body.appendChild(audio); audios.set(id, audio);
     }
     if (audio.srcObject !== stream) audio.srcObject = stream;
+    audio.muted = !!mutedPeers[id];
     const p = audio.play();
     if (p && p.catch) p.catch(() => { needsListen = true; setNote('請按「開啟房間聲音」先聽到其他人。', ''); });
     watch(id, stream);
@@ -427,5 +433,12 @@
   function debug() {
     return { mode: modeOn(), micOn, starting, listening, needsListen, note, gumCalls, turn: !!config.turn, iceServers: config.iceServers || [], lastConstraints, videoTracks: localStream ? localStream.getVideoTracks().length : 0, localState: localTrack ? localTrack.readyState : 'none', peers: [...pcs.entries()].map(([id, pc]) => ({ id, conn: pc.connectionState, ice: pc.iceConnectionState, recv: pc.getReceivers().map(s => s.track && { kind: s.track.kind, state: s.track.readyState }) })) };
   }
-  window.AvalonVoice = { attach, sync, paint, toggle, listen, hardOff, roomOff, glyph, presence, afterRender, barHtml, debug, audioStats, stripIcons };
+  function mutePeer(id) {
+    if (!id) return false;
+    mutedPeers[id] = !mutedPeers[id];
+    const audio = audios.get(id);
+    if (audio) audio.muted = !!mutedPeers[id];
+    return !!mutedPeers[id];
+  }
+  window.AvalonVoice = { attach, sync, paint, toggle, listen, hardOff, roomOff, glyph, presence, afterRender, barHtml, debug, audioStats, stripIcons, mutePeer };
 })();

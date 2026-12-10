@@ -238,7 +238,18 @@ body{background:#f5f7fa}
 .hcard b{display:block;font-size:12px;margin-top:2px}
 .hcard em{display:block;font-style:normal;font-size:10px;color:#8b93a7}
 .hcard.SSR{border-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.25),0 6px 18px rgba(224,161,0,.25)}
-.hcard.SR{border-color:#7a5cff;box-shadow:0 0 0 2px rgba(122,92,255,.18)}
+.hcard.SR{border-color:#7a5cff;box-shadow:0 0 0 2px rgba(122,92,255,.18),0 6px 16px rgba(122,92,255,.22)}
+.hcard.R{border-color:#5b8def;box-shadow:0 0 0 2px rgba(91,141,239,.18),0 6px 16px rgba(91,141,239,.22)}
+/* Hatch overlay: self-contained full-screen layer, not the shared modal. */
+.hatch-ov{position:fixed;inset:0;z-index:1200;background:rgba(12,9,24,.72);display:flex;align-items:center;justify-content:center;padding:18px}
+.hatch-card{background:#fff;border-radius:20px;padding:18px 16px 20px;width:100%;max-width:340px;max-height:88vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+/* Split flash and reveal headline take the best rarity's colour: SSR gold, SR purple, R blue. */
+.hatch-ov.rar-SSR .hegg-flash{background:radial-gradient(circle,rgba(255,214,90,.95),rgba(255,170,0,.5) 45%,transparent 70%)}
+.hatch-ov.rar-SR .hegg-flash{background:radial-gradient(circle,rgba(196,181,253,.95),rgba(139,92,246,.5) 45%,transparent 70%)}
+.hatch-ov.rar-R .hegg-flash{background:radial-gradient(circle,rgba(147,197,253,.95),rgba(59,130,246,.5) 45%,transparent 70%)}
+.hatch-best{font-weight:800;font-size:18px;margin:2px 0 4px}
+.hatch-best.rar-SSR{color:#b97f00;text-shadow:0 0 14px rgba(255,190,0,.55)}
+.hatch-best.rar-SR{color:#6d4bd8;text-shadow:0 0 14px rgba(122,92,255,.5)}
 .hatch-sum{font-weight:700;margin:4px 0}
 .rates{margin-top:10px;text-align:left;background:#f7f8fb;border:1px solid #e6e8ef;border-radius:12px;padding:8px 10px}
 .rates summary{cursor:pointer;font-size:13px;font-weight:700}

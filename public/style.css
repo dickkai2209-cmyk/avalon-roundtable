@@ -1820,11 +1820,11 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .pdv>.pov.coffee,
 .crop-ring>.pov.coffee{left:21%;right:auto;top:-46%;bottom:auto;width:58%;height:58%;z-index:4}
 
-/* Hats, crowns, the holly wreath, and wolf ears sit above the portrait.
+/* Hats, crowns, the holly wreath, and newmoon sit above the portrait.
    The lowest pixel of the headwear rests on the top rim; the photo stays clear.
-   newmoon and wolf keep their moon where it was (those bitmaps shift the moon down
-   by the same amount this offset lifts the ears). Wolf's canvas is taller, so its
-   box grows downward and the original circle stays registered. */
+   Wolf ears are the exception: they attach to the head, so the lowest ear
+   pixel sits ~20% into the portrait. The box is shorter (149.8%) and lifted
+   less (-36%) so the moon stays registered at the bottom rim. */
 .av-wrap>.pov.hat,
 .pdv>.pov.hat,
 .crop-ring>.pov.hat{right:auto;bottom:auto;z-index:4}
@@ -1834,7 +1834,7 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .av-wrap>.pov.hat.witch,.pdv>.pov.hat.witch,.crop-ring>.pov.hat.witch{top:-59.62%}
 .av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-60.15%}
 .av-wrap>.pov.hat.newmoon,.pdv>.pov.hat.newmoon,.crop-ring>.pov.hat.newmoon{top:-53.9%}
-.av-wrap>.pov.hat.wolf,.pdv>.pov.hat.wolf,.crop-ring>.pov.hat.wolf{top:-61.19%;height:178.13%}
+.av-wrap>.pov.hat.wolf,.pdv>.pov.hat.wolf,.crop-ring>.pov.hat.wolf{top:-36%;height:149.8%}
 /* Room above the circle so a raised hat is not clipped and does not cover the label of the cell above. */
 .pe-grid:has(.pov.hat),.pdgrid:has(.pov.hat){padding-top:40px;row-gap:34px}
 /* Hat art sticks ~26px above its card. Give every row the same headroom

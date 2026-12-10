@@ -70,10 +70,10 @@ const serverSrc = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=107') && html.includes('app.js?v=113'), 'style cache is 106 and app cache is 110');
+assert(html.includes('style.css?v=109') && html.includes('app.js?v=116'), 'style cache is 109 and app cache is 116');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
-assert(appSrc.includes('const PD_V = 11'), 'pendant image cache key bumped');
+assert(appSrc.includes('const PD_V = 12'), 'pendant image cache key bumped');
 const pendantBranch = appSrc.slice(appSrc.indexOf("if (tab === 'pendant')"), appSrc.indexOf('const photoOn'));
 assert(pendantBranch.includes('class="pe-grid"') && pendantBranch.includes('<div class="pdh">還未拿到</div>') && pendantBranch.includes('pdUnlocked') && !pendantBranch.includes('pdgrid'), 'editor pendant tab keeps .pe-grid and groups locked frames under 還未拿到');
 assert(pendantBranch.includes('不佩戴') && pendantBranch.indexOf('data-pd="none"') < pendantBranch.indexOf('have.map') && pendantBranch.includes('class="lk"') && pendantBranch.includes('pdNeed(x)') && pendantBranch.includes("class=\"ck\""), '不佩戴 stays first and cells keep the lock, requirement, and checkmark');

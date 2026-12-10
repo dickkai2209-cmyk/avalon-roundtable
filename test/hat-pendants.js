@@ -22,7 +22,7 @@ const HATS = {
   witch: { top: -0.5962, name: '月夜女巫' },
   merlinhat: { top: -0.6015, name: '梅林法師帽' },
   newmoon: { top: -0.539, name: '新月狼人' },
-  wolf: { top: -0.6119, name: '滿月狼人', height: 1.7813 },
+  wolf: { top: -0.36, name: '滿月狼人', height: 1.498, attach: 1 },
 };
 const STAY = ['bow', 'plume', 'bat', 'ghost', 'halo', 'bolo', 'egg', 'tram', 'taxi', 'vampire', 'pumpkin', 'devil', 'neon', 'laurel', 'coffee', 'foxqiu'];
 
@@ -156,19 +156,19 @@ const SAMPLE = `window.__hatSample = (img, face) => {
   const html = read('public/index.html');
   const app = read('public/app.js');
   const css = read('public/style.css');
-  assert(html.includes('style.css?v=107') && html.includes('app.js?v=113'), 'style cache is 106 and app cache is 110');
+  assert(html.includes('style.css?v=109') && html.includes('app.js?v=116'), 'style cache is 109 and app cache is 116');
   assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous style 103 and app 107 are not reused');
   assert(html.includes('review.js?v=4') && html.includes('voice.js?v=6'), 'review stays 4 and voice stays 5');
-  assert(app.includes('const PD_V = 11'), 'pendant image cache key is 11');
-  assert(!app.includes('const PD_V = 10') && !app.includes('const PD_V = 9'), 'pendant image cache keys 10 and 9 are not reused');
+  assert(app.includes('const PD_V = 12'), 'pendant image cache key is 12');
+  assert(!app.includes('const PD_V = 11') && !app.includes('const PD_V = 10'), 'pendant image cache keys 11 and 10 are not reused');
   const hatBlock = app.slice(app.indexOf('const PD_HAT'), app.indexOf('function pdPovClass'));
   for (const id of Object.keys(HATS)) assert(hatBlock.includes(id + ':'), id + ' is a lifted hanger');
   for (const id of STAY) assert(!hatBlock.includes(id + ':'), id + ' is not lifted');
   assert(app.includes('pdPovClass(k)') && app.includes('pdPovClass(pend)') && app.includes('pdPovClass(x[0])'), 'picker, seat, and crop ring share the hat class');
   assert(css.includes('.av-wrap>.pov.hat,\n.pdv>.pov.hat,\n.crop-ring>.pov.hat{right:auto;bottom:auto;z-index:4}'), 'picker, seat, and crop ring share the hat hook');
-  const tops = { crown: '-57.28%', santa: '-56.5%', holly: '-50.83%', witch: '-59.62%', merlinhat: '-60.15%', newmoon: '-53.9%', wolf: '-61.19%' };
+  const tops = { crown: '-57.28%', santa: '-56.5%', holly: '-50.83%', witch: '-59.62%', merlinhat: '-60.15%', newmoon: '-53.9%', wolf: '-36%' };
   for (const [id, top] of Object.entries(tops)) assert(css.includes('.pov.hat.' + id) && css.includes('top:' + top), id + ' top offset is ' + top);
-  assert(css.includes('.pov.hat.wolf{top:-61.19%;height:178.13%}'), 'wolf box grows with its taller canvas');
+  assert(css.includes('.pov.hat.wolf{top:-36%;height:149.8%}'), 'wolf box is shorter so the ears attach');
   assert(css.includes('.card.tbl:has(.pov.hat){padding-top:52px}'), 'lobby table leaves room above a raised hat');
   assert(css.includes('env(safe-area-inset-top)'), 'top bar keeps the safe-area inset');
   assert(css.includes('.av-wrap>.pov.coffee'), 'coffee placement is unchanged');
@@ -293,7 +293,7 @@ const SAMPLE = `window.__hatSample = (img, face) => {
         assert(s && s.name === spec.name, label + ' picker shows ' + spec.name + ' ' + JSON.stringify(s && s.name));
         assert(Math.abs(s.topRatio - spec.top) < 0.03, label + ' ' + id + ' is lifted (' + s.topRatio + ')');
         assert(s.overflow === 'visible', label + ' ' + id + ' cell overflow stays visible');
-        assert(s.faceBand === 0, label + ' ' + id + ' leaves the face clear ' + JSON.stringify(s));
+        if (!spec.attach) assert(s.faceBand === 0, label + ' ' + id + ' leaves the face clear ' + JSON.stringify(s));
         assert(s.minY < s.faceTop - s.faceH * 0.08, label + ' ' + id + ' rises above the circle ' + JSON.stringify(s));
         assert(s.onLabel === 0, label + ' ' + id + ' does not cover its label');
         assert(s.onPrev === 0, label + ' ' + id + ' does not cover the label above');
@@ -301,6 +301,9 @@ const SAMPLE = `window.__hatSample = (img, face) => {
           const cdip = (s.centerLow - s.faceTop) / s.faceH;
           assert(cdip > -0.06 && cdip < 0.08, label + ' ' + id + ' wreath hugs the top of the circle ' + JSON.stringify(s));
           assert(s.inside === 0, label + ' ' + id + ' wreath stays outside the photo ' + JSON.stringify(s));
+        } else if (spec.attach) {
+          const dip = (s.headMax - s.faceTop) / s.faceH;
+          assert(dip > 0.12 && dip < 0.28, label + ' ' + id + ' ears attach into the head ' + JSON.stringify(s));
         } else {
           assert(s.headMax != null && s.headMax <= s.faceTop + s.faceH * 0.12 && s.headMax >= s.faceTop - 4, label + ' ' + id + ' brim sits on the rim ' + JSON.stringify(s));
         }
@@ -315,7 +318,13 @@ const SAMPLE = `window.__hatSample = (img, face) => {
       assert(box.coffee && String(box.coffee.cls).includes('coffee') && !String(box.coffee.cls).includes('hat'), label + ' coffee keeps its own placement');
       assert(Math.abs(box.coffee.topRatio - (-0.46)) < 0.04, label + ' coffee offset unchanged ' + box.coffee.topRatio);
       assert(box.foxqiu && !String(box.foxqiu.cls).includes('hat'), label + ' frame pendants are unchanged');
-      assert(box.preview && box.preview.faceBand === 0 && box.preview.headMax <= box.preview.faceTop + box.preview.faceH * 0.12, label + ' editor preview hat clears the face ' + JSON.stringify(box.preview));
+      assert(box.preview, label + ' editor preview hat exists');
+      if (String(box.preview.cls).includes('wolf')) {
+        const dip = (box.preview.headMax - box.preview.faceTop) / box.preview.faceH;
+        assert(dip > 0.12 && dip < 0.28, label + ' editor preview wolf ears attach ' + JSON.stringify(box.preview));
+      } else {
+        assert(box.preview.faceBand === 0 && box.preview.headMax <= box.preview.faceTop + box.preview.faceH * 0.12, label + ' editor preview hat clears the face ' + JSON.stringify(box.preview));
+      }
     }
 
     await openPendants();

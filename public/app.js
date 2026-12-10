@@ -119,7 +119,7 @@ const PENDANTS = [
   ['fairylake', '妖精之湖', 'wins', 12], ['odineye', '奧丁之眼', 'wins', 14],
   ['coffee', '一杯咖啡', 'support', 1],
 ];
-const PD_V = 11;
+const PD_V = 12;
 const pdSrc = (k, back) => `/img/pd/${k}${back ? '_b' : ''}.webp?v=${PD_V}`;
 const MARK_CROWN = `<span class="mark crown" title="隊長"><span class="halo"></span><i class="glint a"></i><i class="glint b"></i><i class="glint c"></i><svg viewBox="0 0 64 44" width="30" height="20" aria-hidden="true"><path d="M6 36 L12 14 L24 26 L32 6 L40 26 L52 14 L58 36 Z" fill="#f6c445" stroke="#a86b08" stroke-width="2.4" stroke-linejoin="round"/><path d="M8 36 h48 v6 h-48 z" fill="#e8a820" stroke="#a86b08" stroke-width="2"/><circle cx="32" cy="12" r="2.6" fill="#fff8dc"/><circle cx="16" cy="18" r="2.2" fill="#fff8dc"/><circle cx="48" cy="18" r="2.2" fill="#fff8dc"/></svg></span>`;
 const MARK_WREATH = `<span class="mark wreath" title="湖中仙女"><span class="glow"></span><svg viewBox="0 0 78 40" width="54" height="26" aria-hidden="true"><path d="M8 34c8-16 18-24 31-24s23 8 31 24" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M8 34c8-16 18-24 31-24s23 8 31 24" fill="none" stroke="#0c7c74" stroke-width="4.2" stroke-linecap="round"/><ellipse cx="16" cy="28" rx="8" ry="4" fill="#b7f3df" stroke="#0c6b5c" stroke-width="1.3" transform="rotate(-32 16 28)"/><ellipse cx="62" cy="28" rx="8" ry="4" fill="#b7f3df" stroke="#0c6b5c" stroke-width="1.3" transform="rotate(32 62 28)"/><ellipse cx="26" cy="16" rx="7" ry="3.3" fill="#7de8c4" stroke="#0c6b5c" stroke-width="1.2" transform="rotate(-52 26 16)"/><ellipse cx="52" cy="16" rx="7" ry="3.3" fill="#7de8c4" stroke="#0c6b5c" stroke-width="1.2" transform="rotate(52 52 16)"/><circle cx="18" cy="22" r="6.2" fill="#fff" stroke="#0c7c74" stroke-width="1.6"/><circle cx="18" cy="22" r="3.1" fill="#ff8fb8"/><circle class="mid" cx="39" cy="8" r="6.6" fill="#fff" stroke="#0c7c74" stroke-width="1.6"/><circle class="mid" cx="39" cy="8" r="3.2" fill="#ff8fb8"/><circle cx="60" cy="22" r="6.2" fill="#fff" stroke="#0c7c74" stroke-width="1.6"/><circle cx="60" cy="22" r="3.1" fill="#ff8fb8"/></svg></span>`;
@@ -1286,7 +1286,7 @@ function openPhotoCrop(bitmap, opts) {
 
 async function editProfile(after, startTab) {
   try { await ensureSession(); } catch (e) {}
-  const d = { ...profile, bg: profile.bg || '#ffffff' }; let tab = (startTab === 'pendant' || startTab === 'fx') ? startTab : 'avatar';
+  const d = { ...profile, bg: profile.bg || '#ffffff' }; let tab = (startTab === 'pendant' || startTab === 'fx' || startTab === 'pets') ? startTab : 'avatar';
   const FX_IC = { none:'—', spot:'💡', gold:'✨', snow:'❄️', spark:'🌟', petals:'🌸', howl:'🐺', fire:'🔥', lightning:'⚡', signs:'🌃', ding:'🚋', harbour:'🎆', ferry:'⛴️', hop:'🐰', waddle:'🐤', ham:'🐹', silver:'✦' };
   const peek = (el) => {
     const avHost = el.querySelector('.pe-av');
@@ -1329,6 +1329,16 @@ async function editProfile(after, startTab) {
     return '/api/avatar/' + d.id + (d.photoStamp ? ('?v=' + encodeURIComponent(d.photoStamp)) : '');
   };
   const bodyHtml = () => {
+    if (tab === 'pets') {
+      const ec = window.__econ;
+      if (!ec || !ec.catalog || !ec.catalog.pets) return `<div class="card center muted">寵物資料載入中…<br>請先去「圓桌夥伴」頁睇一次，之後再返嚟。</div><button type="button" class="btn" data-petgo="1" style="margin-top:10px">去夥伴頁</button>`;
+      const cells = ec.catalog.pets.map(p => {
+        const have = ec.pets && ec.pets[p.id];
+        const on = ec.equipped === p.id;
+        return `<button type="button" class="pdc ${on ? 'sel' : ''} ${have ? '' : 'off'}" data-petpick="${esc(p.id)}" ${have ? '' : 'disabled'}>${on ? '<span class="ck">✓</span>' : ''}<div class="pdv"><img src="/img/pets/${esc(p.art)}.png" alt="" style="width:46px;height:46px;object-fit:contain"></div><b>${esc(p.name)} <span class="rarity ${esc(p.rarity)}">${esc(p.rarity)}</span></b><i>${have ? (on ? '出戰中 · Lv.' + (have.level || 1) : 'Lv.' + (have.level || 1)) : '未擁有'}</i></button>`;
+      }).join('');
+      return `<div class="pe-grid">${cells}</div><p class="tiny muted" style="margin-top:10px">撳一下可以換出戰夥伴，立即生效；想睇詳細數值就去夥伴頁。</p><button type="button" class="btn" data-petgo="1" style="margin-top:10px">去夥伴頁睇詳情</button>`;
+    }
     if (tab === 'fx') {
       return `<div class="pe-fx">${FXS.map(([k,n,need]) => `<button type="button" data-fx="${k}" class="${d.fx===k?'sel':''} ${fxUnlocked(k)?'':'off'}">${FX_IC[k]||''} ${n}${fxUnlocked(k)?'':` 🔒${k==='silver'?'支持':need+'場'}`}</button>`).join('')}</div>`;
     }
@@ -1367,7 +1377,7 @@ async function editProfile(after, startTab) {
           <span class="pe-cnt"><i id="nlen">${Array.from(n).length}</i>/10</span>
         </div>
       </div>
-      <div class="seg pe-tabs"><button type="button" data-t="avatar" class="${tab==='avatar'?'sel':''}">頭像</button><button type="button" data-t="pendant" class="${tab==='pendant'?'sel':''}">掛件</button><button type="button" data-t="fx" class="${tab==='fx'?'sel':''}">入場特效</button></div>
+      <div class="seg pe-tabs"><button type="button" data-t="avatar" class="${tab==='avatar'?'sel':''}">頭像</button><button type="button" data-t="pendant" class="${tab==='pendant'?'sel':''}">掛件</button><button type="button" data-t="fx" class="${tab==='fx'?'sel':''}">入場特效</button><button type="button" data-t="pets" class="${tab==='pets'?'sel':''}">寵物</button></div>
       <div class="pe-body">${bodyHtml()}</div>
       <input id="file" type="file" accept="image/*" hidden>
       <div class="pe-bot"><button type="button" class="btn pe-save" id="ok">保存</button></div>
@@ -1475,6 +1485,13 @@ async function editProfile(after, startTab) {
       const it = k === 'none' ? null : PENDANTS.find(x => x[0] === k);
       pickMsg(it ? it[1] : '不佩戴');
     });
+    $$('[data-petpick]', el).forEach(b => b.onclick = async () => {
+      if (!window.AvalonPets) return toast('夥伴系統未載入', 'bad');
+      await window.AvalonPets.act('equip', { pet: b.dataset.petpick });
+      const body = el.querySelector('.pe-body');
+      if (body && tab === 'pets') { body.innerHTML = bodyHtml(); bindBody(el); }
+    });
+    $$('[data-petgo]', el).forEach(b => b.onclick = () => { closeModal(); go('pets'); });
   };
   openModal('', draw);
 }

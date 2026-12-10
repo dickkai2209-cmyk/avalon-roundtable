@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
-assert(html.includes('style.css?v=107') && html.includes('app.js?v=113') && html.includes('review.js?v=4') && html.includes('voice.js?v=6'), 'style cache is 107, app cache is 113, review stays 4, voice stays 6');
+assert(html.includes('style.css?v=109') && html.includes('app.js?v=116') && html.includes('review.js?v=4') && html.includes('voice.js?v=6'), 'style cache is 107, app cache is 113, review stays 4, voice stays 6');
 assert(!html.includes('app.js?v=109') && !html.includes('style.css?v=106') && !html.includes('style.css?v=105'), 'previous style 106 and app 109 are not reused');
 const roomCss = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
 assert(roomCss.includes('.topbar{position:sticky;top:0;z-index:12;'), 'sticky top bar stacks above seat numerals and mic buttons');

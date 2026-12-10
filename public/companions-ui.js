@@ -118,30 +118,66 @@
   // pops out. The draw itself is decided server-side; the animation only
   // paces the reveal (at least ~1.9s) so a slow network never shortens it
   // and a fast one never leaves the egg hanging.
+  // The hatch runs in its own full-screen overlay, not the shared modal:
+  // the pull is charged server-side even when the shared modal is busy or
+  // unavailable, so the animation and the prize reveal must never depend
+  // on it. Rarity colours the split flash and the reveal headline.
+  const EGG_SRC = '/img/shop/egg.svg?v=2';
   let hatchEl = null;
+  let hatchOv = null;
+  let hatchRevealed = false;
   let hatchTimers = [];
   function hatchHtml(count) {
     return `<div class="hatch">
       <h2>${count === 10 ? '十連孵化' : '單次孵化'}</h2>
       <div class="hatch-body"><div class="hegg shake">
-        <img class="hegg-whole" src="/img/shop/egg.svg" alt="金蛋">
+        <img class="hegg-whole" src="${EGG_SRC}" alt="金蛋">
         <svg class="hegg-cracks" viewBox="0 0 160 150" aria-hidden="true">
           <path d="M62 62 L78 74 L70 88 L86 96 L80 112" />
           <path d="M96 66 L86 78 L98 86" />
           <path d="M70 60 L58 70 L64 82" />
         </svg>
-        <div class="hegg-half top"><img src="/img/shop/egg.svg" alt=""></div>
-        <div class="hegg-half bot"><img src="/img/shop/egg.svg" alt=""></div>
+        <div class="hegg-half top"><img src="${EGG_SRC}" alt=""></div>
+        <div class="hegg-half bot"><img src="${EGG_SRC}" alt=""></div>
         <div class="hegg-flash"></div>
       </div>
       <p class="hatch-txt">孵化中…</p></div>
     </div>`;
   }
   function hatchTimersClear() { hatchTimers.forEach(clearTimeout); hatchTimers = []; }
+  function openHatchOv(count) {
+    closeHatch();
+    const ov = document.createElement('div');
+    ov.className = 'hatch-ov';
+    ov.innerHTML = `<div class="hatch-card">${hatchHtml(count)}</div>`;
+    ov.addEventListener('click', (e) => { if (e.target === ov && hatchRevealed) closeHatch(); });
+    document.body.appendChild(ov);
+    hatchOv = ov;
+    hatchRevealed = false;
+    hatchEl = ov.querySelector('.hatch-card');
+    const egg = hatchEl && hatchEl.querySelector('.hegg');
+    if (egg) {
+      hatchTimers.push(setTimeout(() => egg.classList.add('crack'), 900));
+      hatchTimers.push(setTimeout(() => { egg.classList.remove('shake'); egg.classList.add('split'); }, 1500));
+    }
+  }
   function closeHatch() {
     hatchTimersClear();
-    if (hatchEl && typeof closeModal === 'function') closeModal();
+    if (hatchOv && hatchOv.parentNode) hatchOv.parentNode.removeChild(hatchOv);
+    hatchOv = null;
     hatchEl = null;
+    hatchRevealed = false;
+  }
+  function bestRarity(r) {
+    const rolls = (r.result && r.result.rolls) || [];
+    let best = 'ITEM';
+    for (const x of rolls) {
+      if (x.item) continue;
+      if (x.rarity === 'SSR') return 'SSR';
+      if (x.rarity === 'SR') best = 'SR';
+      else if (x.rarity === 'R' && best !== 'SR') best = 'R';
+    }
+    return best;
   }
   function hatchCard(x, i) {
     if (x.item) {
@@ -160,30 +196,29 @@
     if (!body) return;
     const counts = {};
     rolls.forEach(x => { const k = x.item ? '道具' : x.rarity; counts[k] = (counts[k] || 0) + 1; });
+    const best = bestRarity(r);
     const summary = rolls.length > 1
       ? `<p class="hatch-sum">${['SSR', 'SR', 'R', '道具'].filter(k => counts[k]).map(k => `${k} ×${counts[k]}`).join(' · ')}</p>`
       : '';
-    body.innerHTML = `<div class="hatch-res ${rolls.length > 1 ? 'ten' : 'one'}">${rolls.map((x, i) => hatchCard(x, i)).join('')}</div>${summary}<p class="tiny muted">保底計數 ${r.pity}</p><button class="btn" id="hatch-ok">收好</button>`;
+    const bestLine = best === 'SSR' ? '<p class="hatch-best rar-SSR">✦ SSR 出現！ ✦</p>'
+      : best === 'SR' ? '<p class="hatch-best rar-SR">✦ SR 出現！ ✦</p>' : '';
+    body.innerHTML = `${bestLine}<div class="hatch-res ${rolls.length > 1 ? 'ten' : 'one'}">${rolls.map((x, i) => hatchCard(x, i)).join('')}</div>${summary}<p class="tiny muted">保底計數 ${r.pity}</p><button class="btn" id="hatch-ok">收好</button>`;
+    hatchRevealed = true;
     const b = body.querySelector('#hatch-ok');
-    if (b) b.onclick = () => { if (typeof closeModal === 'function') closeModal(); hatchEl = null; };
+    if (b) b.onclick = () => closeHatch();
   }
   async function hatchPull(data) {
     const count = data && data.count === 10 ? 10 : 1;
     const cost = count === 10 ? 4500 : 500;
     if (econ && econ.coins < cost) throw new Error(count === 10 ? '金幣不足，十連要 4,500' : '金幣不足，單抽要 500');
     const t0 = Date.now();
-    if (typeof openModal === 'function') {
-      openModal(hatchHtml(count), el => { hatchEl = el; });
-      const egg = hatchEl && hatchEl.querySelector('.hegg');
-      if (egg) {
-        hatchTimers.push(setTimeout(() => egg.classList.add('crack'), 900));
-        hatchTimers.push(setTimeout(() => { egg.classList.remove('shake'); egg.classList.add('split'); }, 1500));
-      }
-    }
+    openHatchOv(count);
     try {
       const r = await authed('/api/companions', { method: 'POST', body: JSON.stringify({ op: 'pull', count }) });
       econ = r;
       window.__econ = r;
+      // Colour the split flash by the best rarity drawn, before it fires.
+      if (hatchOv) hatchOv.classList.add('rar-' + bestRarity(r));
       const wait = Math.max(0, 1900 - (Date.now() - t0));
       await new Promise(res => setTimeout(res, wait));
       revealHatch(r);
@@ -270,7 +305,7 @@
       <h2>阿瓦隆神秘聖杯盲盒 <span class="up">機率UP!</span></h2>
       <div class="eggrow">
         <figure><img src="/img/pets/cat.png" alt=""><figcaption>旺角招財貓<div class="rarity SSR">SSR</div></figcaption></figure>
-        <figure class="eggfig"><img class="eggart" src="/img/shop/egg.svg" alt=""></figure>
+        <figure class="eggfig"><img class="eggart" src="${EGG_SRC}" alt=""></figure>
         <figure><img src="/img/pets/dragon.png" alt=""><figcaption>聖杯小龍<div class="rarity SSR">SSR</div></figcaption></figure>
       </div>
       <p class="small">每次抽蛋必得夥伴或道具，10連保底 SR+</p>

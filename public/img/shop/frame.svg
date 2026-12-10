@@ -1,7 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 120">
-  <circle cx="70" cy="60" r="28" fill="none" stroke="#f0c14a" stroke-width="6"/>
-  <circle cx="70" cy="60" r="22" fill="none" stroke="#fff6d2" stroke-width="2"/>
-  <path d="M70 18l4 10h10l-8 6 3 10-9-6-9 6 3-10-8-6h10z" fill="#f2c14a"/>
-  <path d="M28 78l6 3 3 7 3-7 7-3-7-3-3-7-3 7z" fill="#7eb6ff"/>
-  <path d="M108 34l4 2 2 5 2-5 5-2-5-2-2-5-2 5z" fill="#7eb6ff"/>
+  <defs>
+    <linearGradient id="gd" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe992"/>
+      <stop offset=".5" stop-color="#e8b73a"/>
+      <stop offset="1" stop-color="#c9920e"/>
+    </linearGradient>
+    <linearGradient id="gm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe6ff"/>
+      <stop offset="1" stop-color="#3a7bd5"/>
+    </linearGradient>
+  </defs>
+  <!-- laurel branches -->
+  <g fill="url(#gd)" stroke="#a87408" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M34 96 Q22 70 30 44 Q34 32 44 24 L48 30 Q40 38 38 52 Q36 72 44 90 Z"/>
+    <path d="M106 96 Q118 70 110 44 Q106 32 96 24 L92 30 Q100 38 102 52 Q104 72 96 90 Z"/>
+    <path d="M28 78 q-12 -2 -14 -12 q10 -2 16 4z"/>
+    <path d="M30 60 q-12 -4 -12 -14 q10 0 15 7z"/>
+    <path d="M36 42 q-10 -7 -7 -16 q9 3 12 11z"/>
+    <path d="M112 78 q12 -2 14 -12 q-10 -2 -16 4z"/>
+    <path d="M110 60 q12 -4 12 -14 q-10 0 -15 7z"/>
+    <path d="M104 42 q10 -7 7 -16 q-9 3 -12 11z"/>
+  </g>
+  <!-- top and bottom ornaments -->
+  <path d="M70 14 l5 10 h11 l-8 7 3 11 -11 -7 -11 7 3 -11 -8 -7 h11z" fill="url(#gd)" stroke="#a87408" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M70 100 l3.4 7 h7.6 l-5.5 4.6 2 7.4 -7.5 -5 -7.5 5 2 -7.4 -5.5 -4.6 h7.6z" fill="url(#gd)" stroke="#a87408" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- blue gem -->
+  <path d="M70 30 l10 8 -10 14 -10 -14z" fill="url(#gm)" stroke="#2f5fe0" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M64 34 l6 4 6 -4 -6 -2z" fill="#eaf6ff" opacity=".8"/>
+  <!-- sparkles -->
+  <path d="M24 26 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#7eb6ff"/>
+  <path d="M118 30 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6z" fill="#7eb6ff"/>
+  <path d="M112 92 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6z" fill="#ffe27a"/>
 </svg>

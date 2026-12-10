@@ -1,5 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 110">
-  <rect x="18" y="28" width="104" height="58" rx="10" fill="#ffe08a" stroke="#e0b03a" stroke-width="3" transform="rotate(-8 70 57)"/>
-  <circle cx="46" cy="54" r="14" fill="#f6c445" stroke="#c98410" stroke-width="2" transform="rotate(-8 70 57)"/>
-  <text x="78" y="66" font-family="Arial,sans-serif" font-size="28" font-weight="700" fill="#b86a00" transform="rotate(-8 70 57)">x2</text>
+  <defs>
+    <linearGradient id="tk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe9a8"/>
+      <stop offset=".55" stop-color="#f6c445"/>
+      <stop offset="1" stop-color="#e8a91c"/>
+    </linearGradient>
+    <linearGradient id="cn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe992"/>
+      <stop offset="1" stop-color="#f0b429"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-8 70 55)">
+    <rect x="16" y="24" width="108" height="62" rx="12" fill="url(#tk)" stroke="#c98410" stroke-width="3"/>
+    <circle cx="16" cy="46" r="5" fill="#fff"/>
+    <circle cx="16" cy="64" r="5" fill="#fff"/>
+    <circle cx="124" cy="46" r="5" fill="#fff"/>
+    <circle cx="124" cy="64" r="5" fill="#fff"/>
+    <line x1="86" y1="30" x2="86" y2="80" stroke="#c98410" stroke-width="2" stroke-dasharray="4 4"/>
+    <!-- coin stack -->
+    <ellipse cx="52" cy="68" rx="16" ry="5" fill="#d4920a"/>
+    <rect x="36" y="52" width="32" height="14" rx="3" fill="url(#cn)" stroke="#c98410" stroke-width="2"/>
+    <ellipse cx="52" cy="52" rx="16" ry="5" fill="#ffe992" stroke="#c98410" stroke-width="2"/>
+    <ellipse cx="52" cy="46" rx="16" ry="5" fill="url(#cn)" stroke="#c98410" stroke-width="2"/>
+    <text x="52" y="50" font-family="Arial,sans-serif" font-size="11" font-weight="800" fill="#b86a00" text-anchor="middle">$</text>
+    <text x="104" y="66" font-family="Arial,sans-serif" font-size="26" font-weight="800" fill="#8a5200" text-anchor="middle">x2</text>
+  </g>
 </svg>

@@ -743,6 +743,85 @@ function openAbortConfirm() {
     if (cancel.focus) cancel.focus();
   });
 }
+function openDissolveConfirm() {
+  // The old code used the native confirm() here. Inside the room-menu sheet
+  // that dialog never appears in the in-app browser, so the button looked
+  // dead. Use the same in-app confirm sheet as abort/release/seize.
+  if (!S || !S.isHost || (S.game && S.game.phase !== 'end')) return;
+  const ask = { busy: false };
+  openModal(`<div class="actconf dissolve" id="actconf" role="dialog" aria-modal="true" aria-labelledby="dis-title">
+    <h2 id="dis-title">解散房間？</h2>
+    <p class="actconf-note">所有玩家會被移出房間，房間會即時解散。取消不會解散。</p>
+    <div class="actconf-btns"><button type="button" class="btn ghost" id="dis-cancel">取消</button><button type="button" class="btn evil" id="dis-ok">確認解散</button></div>
+  </div>`, (el) => {
+    const cancel = $('#dis-cancel', el);
+    const ok = $('#dis-ok', el);
+    const dismiss = () => { if (ask.busy) return; closeModal(); };
+    cancel.onclick = (e) => { e.preventDefault(); dismiss(); };
+    ok.onclick = async (e) => {
+      e.preventDefault();
+      if (ask.busy || ok.disabled) return;
+      if (!S || !S.isHost || (S.game && S.game.phase !== 'end')) { closeModal(); return; }
+      ask.busy = true; ok.disabled = true; cancel.disabled = true; modalLock = true;
+      await act('dissolve');
+      closeModal();
+    };
+    trapSheetKeys(el, dismiss);
+    if (cancel.focus) cancel.focus();
+  });
+}
+function openEarlyConfirm() {
+  // Same native-confirm problem as dissolve (same menu sheet).
+  if (!S || !S.isHost || !S.game || S.game.phase === 'end') return;
+  const ask = { busy: false };
+  openModal(`<div class="actconf early" id="actconf" role="dialog" aria-modal="true" aria-labelledby="early-title">
+    <h2 id="early-title">提前結束本局？</h2>
+    <p class="actconf-note">所有人身份會公開，今局記錄為「提前結束」，不計勝負、不計分、不派回避卡。取消不會結束。</p>
+    <div class="actconf-btns"><button type="button" class="btn ghost" id="early-cancel">取消</button><button type="button" class="btn evil" id="early-ok">確認結束</button></div>
+  </div>`, (el) => {
+    const cancel = $('#early-cancel', el);
+    const ok = $('#early-ok', el);
+    const dismiss = () => { if (ask.busy) return; closeModal(); };
+    cancel.onclick = (e) => { e.preventDefault(); dismiss(); };
+    ok.onclick = async (e) => {
+      e.preventDefault();
+      if (ask.busy || ok.disabled) return;
+      if (!S || !S.isHost || !S.game || S.game.phase === 'end') { closeModal(); return; }
+      ask.busy = true; ok.disabled = true; cancel.disabled = true; modalLock = true;
+      await act('endearly');
+      closeModal();
+    };
+    trapSheetKeys(el, dismiss);
+    if (cancel.focus) cancel.focus();
+  });
+}
+function openTransferConfirm(p) {
+  // Same native-confirm problem as dissolve (inside the transfer pick sheet).
+  if (!S || !S.isHost || !p) return;
+  const ask = { busy: false };
+  openModal(`<div class="actconf transfer" id="actconf" role="dialog" aria-modal="true" aria-labelledby="trf-title">
+    <h2 id="trf-title">轉讓房主？</h2>
+    <div class="actconf-who">${av(p, 72)}<div class="actconf-meta"><b>${esc(p.name)}</b><span>${p.seat || ''}號</span></div></div>
+    <p class="actconf-note">把房主轉讓給 ${esc(p.name)}？轉讓後你會失去房主權限。</p>
+    <div class="actconf-btns"><button type="button" class="btn ghost" id="trf-cancel">取消</button><button type="button" class="btn" id="trf-ok">確認轉讓</button></div>
+  </div>`, (el) => {
+    const cancel = $('#trf-cancel', el);
+    const ok = $('#trf-ok', el);
+    const dismiss = () => { if (ask.busy) return; closeModal(); };
+    cancel.onclick = (e) => { e.preventDefault(); dismiss(); };
+    ok.onclick = async (e) => {
+      e.preventDefault();
+      if (ask.busy || ok.disabled) return;
+      if (!S || !S.isHost) { closeModal(); return; }
+      ask.busy = true; ok.disabled = true; cancel.disabled = true; modalLock = true;
+      const r = await act('transfer', { id: p.id });
+      closeModal();
+      if (r && r.ok) toast(`已轉讓房主給 ${p.name}`);
+    };
+    trapSheetKeys(el, dismiss);
+    if (cancel.focus) cancel.focus();
+  });
+}
 function openReleaseList() {
   if (!S || !S.isHost) return;
   const live = !!(S.game && S.game.phase !== 'end');
@@ -849,17 +928,17 @@ function openRoomMenu() {
     bind('[data-x=qr]', () => { closeModal(); inviteDialog(); });
     bind('[data-x=home]', () => { closeModal(); go('home'); });
     bind('[data-x=abort]', () => openAbortConfirm());
-    const ee = el.querySelector('[data-x=early]'); if (ee) ee.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (confirm('確定提前結束本局？\n所有人身份會公開，今局記錄為「提前結束」，不計勝負、不計分、不派回避卡。')) { closeModal(); act('endearly'); } };
+    bind('[data-x=early]', () => openEarlyConfirm());
     const tr = el.querySelector('[data-x=tr]'); if (tr) tr.onclick = (e) => {
       e.preventDefault(); e.stopPropagation();
       const others = (S.seats || []).filter(p => p && !p.empty && p.id !== S.meId);
       if (!others.length) return toast('還沒有其他已就座的玩家');
       openModal(`<h2>轉讓房主</h2><div class="small muted center">選擇一位已就座的玩家，房主權限會即時轉移</div><div class="pick">${others.map(p => `<button class="pick-i" data-id="${p.id}">${av(p, 40)}<div><b>${esc(p.name)}</b><div class="tiny muted">${p.seat}號座${p.online ? '' : ' · 離線'}</div></div></button>`).join('')}</div><button class="btn ghost" id="cc">取消</button>`, el3 => {
-        $$('.pick-i', el3).forEach(b => b.onclick = async () => { const p = others.find(o => o.id === b.dataset.id); if (!confirm(`把房主轉讓給 ${p.name}？`)) return; closeModal(); const r = await act('transfer', { id: p.id }); if (r.ok) toast(`已轉讓房主給 ${p.name}`); });
+        $$('.pick-i', el3).forEach(b => b.onclick = () => { const p = others.find(o => o.id === b.dataset.id); if (p) openTransferConfirm(p); });
         $('#cc', el3).onclick = closeModal;
       });
     };
-    const dis = el.querySelector('[data-x=dis]'); if (dis) dis.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (confirm('確定解散房間？所有人將被移出。')) { closeModal(); act('dissolve'); } };
+    bind('[data-x=dis]', () => openDissolveConfirm());
     $('#room-menu-close', el).onclick = (e) => { e.preventDefault(); closeModal(); };
     audioBindControls();
     audioPaint();
@@ -2646,7 +2725,7 @@ function roomTools() {
   const mute = window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted();
   const mine = (S.seats || []).find(p => p && p.id === S.meId);
   const cat = mine && mine.pet && mine.pet.id === 'blackcat';
-  return `<div class="room-tools"><button type="button" class="chip${mute ? ' on' : ''}" data-a="bubblemute">${mute ? '氣泡已靜音' : '靜音氣泡'}</button>${cat ? '<button type="button" class="chip" data-a="bubble" data-t="懷疑眼神">懷疑眼神</button>' : ''}</div>`;
+  return `<div class="room-tools"><button type="button" class="chip" data-a="go" data-v="pets">✦ 夥伴</button><button type="button" class="chip${mute ? ' on' : ''}" data-a="bubblemute">${mute ? '氣泡已靜音' : '靜音氣泡'}</button>${cat ? '<button type="button" class="chip" data-a="bubble" data-t="懷疑眼神">懷疑眼神</button>' : ''}</div>`;
 }
 function voiceDock() {
   if (!S || !S.settings || S.settings.mic !== true) return '';

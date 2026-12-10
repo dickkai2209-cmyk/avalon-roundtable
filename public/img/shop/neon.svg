@@ -1,11 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 110">
   <defs>
-    <linearGradient id="nv" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6a4cff"/>
+    <linearGradient id="cl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset=".55" stop-color="#6d28d9"/>
+      <stop offset="1" stop-color="#3b1470"/>
+    </linearGradient>
+    <linearGradient id="ne" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3de0ff"/>
+      <stop offset=".5" stop-color="#c084fc"/>
       <stop offset="1" stop-color="#ff4fd8"/>
     </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="38%" r="65%">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect x="24" y="22" width="92" height="66" rx="14" fill="#1a1030" stroke="url(#nv)" stroke-width="4"/>
-  <path d="M40 38h22M78 38h22M40 72h18M86 72h14M36 48v14M104 46v16" stroke="#3de0ff" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="70" cy="55" r="8" fill="none" stroke="#ff4fd8" stroke-width="3"/>
+  <ellipse cx="70" cy="56" rx="64" ry="46" fill="url(#gl)"/>
+  <!-- draped table -->
+  <path d="M28 30 L112 30 L120 78 Q121 88 110 88 L30 88 Q19 88 20 78 Z" fill="url(#cl)" stroke="#2a0a54" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M28 30 L112 30 L114 40 L26 40 Z" fill="#a78bfa" opacity=".8"/>
+  <!-- cloth folds -->
+  <path d="M44 40 Q40 62 46 86 M62 40 Q60 62 64 86 M80 40 Q82 62 78 86 M98 40 Q100 62 94 86" fill="none" stroke="#4c1d95" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>
+  <!-- glowing hem -->
+  <path d="M22 78 Q70 92 118 78" fill="none" stroke="url(#ne)" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M28 32 L112 32" stroke="url(#ne)" stroke-width="3" stroke-linecap="round"/>
+  <!-- neon frame corners -->
+  <path d="M36 50 h14 M36 50 v12 M104 50 h-14 M104 50 v12 M36 74 h10 M104 74 h-10" stroke="#3de0ff" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="70" cy="60" r="7" fill="none" stroke="#ff4fd8" stroke-width="2.5"/>
+  <circle cx="70" cy="60" r="2.5" fill="#ff4fd8"/>
+  <!-- sparkles -->
+  <path d="M30 22 l1.8 4.6 4.6 1.8 -4.6 1.8 -1.8 4.6 -1.8 -4.6 -4.6 -1.8 4.6 -1.8z" fill="#fff"/>
+  <path d="M116 18 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6z" fill="#3de0ff"/>
+  <path d="M124 62 l1.4 3.4 3.4 1.4 -3.4 1.4 -1.4 3.4 -1.4 -3.4 -3.4 -1.4z" fill="#ff9de2"/>
 </svg>

@@ -26,9 +26,6 @@
 .hero-pet.jump{animation:petJump .45s ease}
 .hero-pet img{width:100%;height:100%;object-fit:contain}
 .hero-pet .lid{position:absolute;left:22%;right:22%;top:38%;height:18%;background:#f6efe4;border-radius:40%;transform:scaleY(0);transform-origin:center;animation:petBlink 4.8s infinite}
-.call{position:absolute;font-size:11px;color:#5c6478;max-width:108px;line-height:1.25}
-.call b{display:block;color:#1d2333}
-.call.l1{left:0;top:18px}.call.l2{left:0;top:92px}.call.r1{right:0;top:8px;text-align:right}.call.r2{right:0;top:78px;text-align:right}
 .bars{display:grid;gap:8px;margin:8px 0}
 .barline{display:flex;align-items:center;gap:8px;font-size:12px}
 .barline .track{flex:1;height:8px;background:#eef0f4;border-radius:99px;overflow:hidden}
@@ -61,7 +58,7 @@
 .egg{width:78px;height:100px;margin:8px auto 0;border-radius:50% 50% 46% 46%;background:radial-gradient(circle at 35% 30%,#fff6c8,#f2b33d 55%,#d79216);box-shadow:inset 0 -10px 0 rgba(160,90,0,.18)}
 .eggrow figcaption{font-size:12px}
 .rarity{display:inline-block;margin-top:2px;border-radius:8px;padding:1px 6px;font-size:10px;color:#fff}
-.rarity.SSR{background:#e0a100}.rarity.SR{background:#7a5cff}.rarity.R{background:#5b8def}
+.rarity.SSR{background:#e0a100}.rarity.SR{background:#7a5cff}.rarity.R{background:#5b8def}.rarity.ITEM{background:#0d9488}
 .pulls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .pulls button{border:0;border-radius:14px;padding:10px 8px;color:#fff;font-weight:700}
 .pulls .one{background:linear-gradient(140deg,#ffd77a,#f2b33d);color:#3a2706}
@@ -143,7 +140,6 @@
   .mini-pet,.hero-pet,.cycles img,.hero-pet .lid{animation:none !important}
 }
 @media (max-width:390px){
-  .call{font-size:10px;max-width:96px}
   .stage{height:210px}
   .hero-pet{width:148px;height:148px;margin:-74px 0 0 -74px}
 }
@@ -211,3 +207,56 @@ body{background:#f5f7fa}
 .price.gem{background:#eef3ff;color:#3159c5}
 .shop-pity{text-align:center;margin:8px 0 0}
 .card.tbl.cloth-neon{background:#07060f;border-color:#2a2450}
+
+/* Blind-box hatch: the egg shakes, cracks, splits open, then the result pops out. */
+.hatch{text-align:center}
+.hatch h2{margin:2px 0 4px}
+.hegg{position:relative;width:150px;height:172px;margin:14px auto 4px}
+.hegg-whole{width:100%;height:100%;object-fit:contain}
+.hegg.shake .hegg-whole{animation:eggShake .9s ease-in-out}
+.hegg-cracks{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+.hegg-cracks path{fill:none;stroke:#7a4a12;stroke-width:3;stroke-linecap:round;stroke-dasharray:120;stroke-dashoffset:120}
+.hegg.crack .hegg-cracks{opacity:1}
+.hegg.crack .hegg-cracks path{animation:crackDraw .45s ease-out forwards}
+.hegg-half{position:absolute;inset:0;opacity:0;pointer-events:none;transition:transform .45s ease-in,opacity .5s ease-in}
+.hegg-half img{width:100%;height:100%;object-fit:contain}
+.hegg-half.top{clip-path:inset(0 0 50% 0)}
+.hegg-half.bot{clip-path:inset(50% 0 0 0)}
+.hegg.split .hegg-whole{opacity:0}
+.hegg.split .hegg-half{opacity:1}
+.hegg.split .hegg-half.top{transform:translate(-16px,-20px) rotate(-16deg)}
+.hegg.split .hegg-half.bot{transform:translate(16px,20px) rotate(14deg)}
+.hegg-flash{position:absolute;inset:-45%;background:radial-gradient(circle,rgba(255,222,130,.95),rgba(255,222,130,0) 62%);opacity:0;pointer-events:none}
+.hegg.split .hegg-flash{animation:hatchFlash .7s ease-out}
+.hatch-txt{color:#8b93a7;font-size:12px;margin:6px 0 2px}
+.hatch-res{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+.hatch-res.one .hcard{width:170px}
+.hatch-res.ten .hcard{width:calc(20% - 7px);min-width:56px}
+.hcard{background:#fff;border:1px solid #e6e8ef;border-radius:14px;padding:8px 4px 6px;animation:hatchPop .45s cubic-bezier(.2,1.6,.4,1) backwards}
+.hcard img{width:100%;height:64px;object-fit:contain}
+.hatch-res.one .hcard img{height:110px}
+.hcard b{display:block;font-size:12px;margin-top:2px}
+.hcard em{display:block;font-style:normal;font-size:10px;color:#8b93a7}
+.hcard.SSR{border-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.25),0 6px 18px rgba(224,161,0,.25)}
+.hcard.SR{border-color:#7a5cff;box-shadow:0 0 0 2px rgba(122,92,255,.18)}
+.hatch-sum{font-weight:700;margin:4px 0}
+.rates{margin-top:10px;text-align:left;background:#f7f8fb;border:1px solid #e6e8ef;border-radius:12px;padding:8px 10px}
+.rates summary{cursor:pointer;font-size:13px;font-weight:700}
+.rate-row{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:6px}
+.rate-row .grow{flex:1}
+.rate-row b{font-variant-numeric:tabular-nums}
+@keyframes eggShake{0%,100%{transform:rotate(0)}15%{transform:rotate(-7deg) translateY(1px)}35%{transform:rotate(6deg)}55%{transform:rotate(-5deg) translateY(2px)}75%{transform:rotate(4deg)}90%{transform:rotate(-2deg)}}
+@keyframes crackDraw{to{stroke-dashoffset:0}}
+@keyframes hatchFlash{0%{opacity:0;transform:scale(.7)}25%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
+@keyframes hatchPop{0%{opacity:0;transform:scale(.4)}100%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){
+  .hegg.shake .hegg-whole,.hegg.split .hegg-flash,.hcard{animation:none !important}
+}
+
+/* Per-pet detail: EXP bar (blue), boxed bonus, detail sheet. */
+.barline.exp i{background:linear-gradient(90deg,#6f9bff,#3a6ce0)}
+.bonus-box{background:#f2f6ff;border:1px solid #dbe4ff;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.65;text-align:left;color:#1d2b4d;margin:10px 0}
+.pdetail{padding:2px}
+.pd-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.pd-head img{width:72px;height:72px;object-fit:contain}
+.pd-head h2{margin:0;font-size:17px}

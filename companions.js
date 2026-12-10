@@ -75,7 +75,8 @@ function grantExp(pet, amount) {
 }
 
 function blankPet(id) {
-  return { level: 1, exp: 0, hunger: 80, intimacy: 40, stage: 'young', shards: 0, frame: false, id: PETS[id] ? id : id };
+  // Fresh pet: 0 EXP, 100% hunger, 0 intimacy. SR/SSR come only from draws.
+  return { level: 1, exp: 0, hunger: 100, intimacy: 0, stage: 'young', shards: 0, frame: false, id: PETS[id] ? id : id };
 }
 
 function coinPercent(id, stage) {
@@ -100,19 +101,18 @@ function hkStamp(now) {
 }
 
 function starter() {
-  const owl = blankPet('owl');
-  owl.level = 12; owl.exp = 0; owl.hunger = 90; owl.intimacy = 85; owl.stage = 'growth';
+  // New account: 500 coins, 100 diamonds, one random R pet. SR/SSR are
+  // never granted here — they only come from the gacha.
+  const rPets = RARITY_OF.R;
+  const first = rPets[Math.floor(Math.random() * rPets.length) % rPets.length];
   return {
-    coins: 12850,
-    diamonds: 420,
+    coins: 500,
+    diamonds: 100,
     pity: 0,
     pulls: 0,
-    equipped: 'owl',
+    equipped: first,
     pets: {
-      owl,
-      shiba: blankPet('shiba'),
-      cat: blankPet('cat'),
-      blackcat: blankPet('blackcat'),
+      [first]: blankPet(first),
     },
     items: { feed: 8, potion: 0, double: 0, mvp_badge: 0, rename: 0 },
     universal: 0,
@@ -189,13 +189,16 @@ function touchPeriods(s, now) {
   return stamp;
 }
 
-function choosePet(rarity, pick) {
+function choosePet(rarity, pick, rng) {
   const pool = RARITY_OF[rarity];
   if (typeof pick === 'function') {
     const want = pick();
     if (pool.includes(want)) return want;
   }
-  return pool[0];
+  // No scripted pick: draw uniformly from the rarity pool so every pet in
+  // the published pool (both R, both SR, both SSR) can actually appear.
+  const roll = typeof rng === 'function' ? rng() : Math.random();
+  return pool[Math.floor(roll * pool.length) % pool.length];
 }
 
 function givePet(s, id) {
@@ -212,16 +215,55 @@ function undoPet(s, roll) {
   if (roll.granted) delete s.pets[roll.pet];
   else s.pets[roll.pet].shards = Math.max(0, s.pets[roll.pet].shards - 10);
 }
+function undoItem(s, roll) {
+  // The ten-pull guarantee replaces the last roll with an SR pet; an item
+  // roll in that slot is taken back so it is not kept for free.
+  if (!roll || !roll.item) return;
+  if (roll.item === 'royal_feed') s.items.feed = Math.max(0, s.items.feed - roll.qty);
+  else if (roll.item === 'exp_potion') s.items.potion = Math.max(0, s.items.potion - roll.qty);
+  else if (roll.item === 'double_gold') s.items.double = Math.max(0, s.items.double - roll.qty);
+  else if (roll.item === 'universal_shard') s.universal = Math.max(0, s.universal - roll.qty);
+}
 
-function rollOne(s, rng, pick) {
+// The 17% "other items" slice of a single pull. Equal weights; veto packs
+// are skipped while the player already holds 10 veto cards.
+const ITEM_POOL = [
+  { id: 'royal_feed', qty: 3 },
+  { id: 'exp_potion', qty: 1 },
+  { id: 'double_gold', qty: 1 },
+  { id: 'veto_pack', qty: 1 },
+  { id: 'universal_shard', qty: 3 },
+];
+function pickItem(rng, vetoFull) {
+  const pool = ITEM_POOL.filter(it => !(vetoFull && it.id === 'veto_pack'));
+  const roll = typeof rng === 'function' ? rng() : Math.random();
+  return pool[Math.floor(roll * pool.length) % pool.length];
+}
+function giveItem(s, itemId, qty) {
+  if (itemId === 'royal_feed') s.items.feed += qty;
+  else if (itemId === 'exp_potion') s.items.potion += qty;
+  else if (itemId === 'double_gold') s.items.double += qty;
+  else if (itemId === 'universal_shard') s.universal += qty;
+  // veto_pack is not stored here; the pull result carries vetoCard and the
+  // server adds it to the account, same as buying a veto pack.
+}
+
+function rollOne(s, rng, pick, vetoFull) {
   const pityHit = s.pity + 1 >= 50;
   let rarity;
   const x = typeof rng === 'function' ? Number(rng()) : Math.random();
   if (pityHit) rarity = 'SSR';
   else if (x < 0.03) rarity = 'SSR';
-  else if (x < 0.25) rarity = 'SR';
-  else rarity = 'R';
-  const pet = choosePet(rarity, pick);
+  else if (x < 0.33) rarity = 'SR';
+  else if (x < 0.83) rarity = 'R';
+  else {
+    const item = pickItem(rng, vetoFull);
+    giveItem(s, item.id, item.qty);
+    s.pity += 1;
+    s.pulls += 1;
+    return { item: item.id, qty: item.qty, rarity: 'ITEM', pity: false, guaranteed: false, duplicate: false, granted: true };
+  }
+  const pet = choosePet(rarity, pick, rng);
   const got = givePet(s, pet);
   if (rarity === 'SSR') s.pity = 0;
   else s.pity += 1;
@@ -229,25 +271,39 @@ function rollOne(s, rng, pick) {
   return { pet, rarity, pity: pityHit, guaranteed: false, duplicate: got.duplicate, granted: got.granted };
 }
 
-function pull(s, count, rng, pick) {
+function pull(s, count, rng, pick, vetoCards) {
   const ten = count === 10;
   const cost = ten ? 4500 : 500;
   if (s.coins < cost) return { error: ten ? '金幣不足，十連要 4,500' : '金幣不足，單抽要 500' };
   s.coins -= cost;
   const rolls = [];
-  for (let i = 0; i < (ten ? 10 : 1); i++) rolls.push(rollOne(s, rng, pick));
+  let vetoCount = vetoCards || 0;
+  let vetoGranted = 0;
+  for (let i = 0; i < (ten ? 10 : 1); i++) {
+    const r = rollOne(s, rng, pick, vetoCount >= 10);
+    if (r.item === 'veto_pack') { vetoCount += 1; vetoGranted += 1; }
+    rolls.push(r);
+  }
   if (ten && !rolls.some(r => r.rarity === 'SR' || r.rarity === 'SSR')) {
     const last = rolls[rolls.length - 1];
+    if (last.item) {
+      if (last.item === 'veto_pack') vetoGranted -= 1;
+      else undoItem(s, last);
+    }
     undoPet(s, last);
-    const pet = choosePet('SR', null);
+    const pet = choosePet('SR', null, rng);
     const got = givePet(s, pet);
+    delete last.item;
+    delete last.qty;
     last.pet = pet;
     last.rarity = 'SR';
     last.guaranteed = true;
     last.duplicate = got.duplicate;
     last.granted = got.granted;
   }
-  return { state: s, result: { rolls, cost } };
+  const result = { rolls, cost };
+  if (vetoGranted > 0) result.vetoCard = vetoGranted;
+  return { state: s, result };
 }
 
 function spend(s, item) {
@@ -282,8 +338,11 @@ function buy(s, itemId, ctx) {
   else if (item.kind === 'cloth') s.cloths[item.cloth] = true;
   else if (item.kind === 'frame') s.frames[item.frame] = true;
   else if (item.kind === 'starter') {
-    const got = givePet(s, 'owl');
-    result.pet = 'owl';
+    // The starter pack never grants an SR: a random R pet instead, so SR/SSR
+    // only come from draws.
+    const pet = choosePet('R', null, ctx.rng);
+    const got = givePet(s, pet);
+    result.pet = pet;
     result.duplicate = got.duplicate;
   } else if (item.kind === 'veto') {
     result.vetoCard = ctx.gm ? 0 : 1;
@@ -292,8 +351,9 @@ function buy(s, itemId, ctx) {
   return { state: s, result };
 }
 
-function useItem(s, itemId) {
-  const pet = s.equipped && s.pets[s.equipped];
+function useItem(s, itemId, petId) {
+  // Feed/potion target the named pet when owned, otherwise the equipped one.
+  const pet = (petId && s.pets[petId]) || (s.equipped && s.pets[s.equipped]);
   if (itemId === 'royal_feed') {
     if (!pet) return { error: '先裝備一隻夥伴' };
     if (s.items.feed <= 0) return { error: '沒有飼料' };
@@ -351,8 +411,8 @@ function evolve(s, petId) {
   return { state: s, result: { pet: id, stage: 'awaken' } };
 }
 
-function stroke(s) {
-  const pet = s.equipped && s.pets[s.equipped];
+function stroke(s, petId) {
+  const pet = (petId && s.pets[petId]) || (s.equipped && s.pets[s.equipped]);
   if (!pet) return { error: '先裝備一隻夥伴' };
   if (s.daily.pets >= 3) return { state: s, result: { rewarded: false } };
   s.daily.pets += 1;
@@ -382,11 +442,11 @@ function apply(raw, op, body, ctx) {
   touchPeriods(s, ctx.now || Date.now());
   body = body || {};
   let out;
-  if (op === 'pull') out = pull(s, Number(body.count) === 10 ? 10 : 1, ctx.rng, ctx.pick);
+  if (op === 'pull') out = pull(s, Number(body.count) === 10 ? 10 : 1, ctx.rng, ctx.pick, ctx.vetoCards);
   else if (op === 'buy') out = buy(s, body.item, ctx);
-  else if (op === 'use') out = useItem(s, body.item);
+  else if (op === 'use') out = useItem(s, body.item, body.pet);
   else if (op === 'evolve') out = evolve(s, body.pet);
-  else if (op === 'pet') out = stroke(s);
+  else if (op === 'pet') out = stroke(s, body.pet);
   else if (op === 'claim') out = claimDaily(s);
   else if (op === 'equip') out = equip(s, body.pet);
   else if (op === 'frame') {

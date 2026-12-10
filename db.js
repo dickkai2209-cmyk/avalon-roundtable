@@ -490,13 +490,20 @@ async function withEconomy(id, fn) {
   finally { release(); if (economyLocks.get(id) === tail) economyLocks.delete(id); }
 }
 async function getEconomy(id) {
+  const companions = require('./companions');
   const u = await getUser(id);
   let raw = u && u.economy;
   if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
-  return require('./companions').normalize(raw);
+  const empty = !raw || typeof raw !== 'object' || !Object.keys(raw).length;
+  const clean = companions.normalize(raw, id);
+  // Empty rows and the untouched design-mock seed have no stable pet until written.
+  // The pet itself is a function of the user id, so a repeat read before this save
+  // still returns the same R.
+  if (empty || companions.isUntouchedMock(raw)) await saveEconomy(id, clean);
+  return clean;
 }
 async function saveEconomy(id, econ) {
-  const clean = require('./companions').normalize(econ);
+  const clean = require('./companions').normalize(econ, id);
   if (mode === 'pg') await pool.query(`UPDATE users SET economy=$2::jsonb, updated_at=now() WHERE id=$1`, [id, JSON.stringify(clean)]);
   else {
     const u = mem.users.find(x => x.id === id);

@@ -1571,7 +1571,7 @@ async function bindSocketUser(socket, token, guestKey, profile, userId) {
   socket.data.badge = owned.includes('badge');
   socket.data.spotlight = owned.includes('silver');
   socket.data.supportEmote = owned.includes('emote');
-  const econ = companions.normalize(u.economy);
+  const econ = await db.getEconomy(u.id);
   socket.data.pet = companions.publicPetFromState(econ);
   socket.data.speechFrame = !!econ.speechFrame;
   socket.data.frame = econ.frame || '';

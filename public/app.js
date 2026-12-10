@@ -2440,16 +2440,15 @@ function homeHtml() {
     ${equippedPetLine()}
     ${signed ? `<div class="acct"><div class="row between acct-row"><div class="acct-status">已登入${account.google ? '<span class="badge">Google</span>' : ''}</div><button type="button" class="btn sm dark acct-out" data-a="logout">登出</button></div></div>` : ''}
   </div>
-  ${inRoom ? resumeCard() : ''}
-  ${inRoom ? '' : `<div class="bigcards">
+  ${inRoom ? resumeCard() : `<div class="bigcards">
     <div class="bigcard create" data-a="create"><div class="ic">⚔️</div><b>建立房間</b><span>我做房主</span></div>
     <div class="bigcard join" data-a="join"><div class="ic">🛡️</div><b>加入房間</b><span>輸入 4 位房間號</span></div>
-  </div>
+  </div>`}
   <div class="hubtiles">
     <button type="button" class="hub" data-a="go" data-v="pets"><span class="flag new">NEW</span><img src="/img/pets/owl.png" alt=""><b>圓桌夥伴</b><small>寵物系統</small></button>
     <button type="button" class="hub" data-a="go" data-v="bag">${bagCountBadge()}<img src="/img/shop/backpack.svg" alt=""><b>道具背包</b><small>魔法行囊</small></button>
     <button type="button" class="hub" data-a="go" data-v="shop"><span class="flag hot">熱門</span><img src="/img/shop/egg.svg" alt=""><b>聖杯商城</b><small>盲盒抽蛋</small></button>
-  </div>`}
+  </div>
   <div class="card menu home-menu">
     <div class="item" data-a="go" data-v="history"><span class="ic"><img src="/img/home/scroll.svg" alt=""></span><span class="grow">歷史記錄</span><span class="chev">›</span></div>
     <div class="item" data-a="go" data-v="stats"><span class="ic"><img src="/img/home/chart.svg" alt=""></span><span class="grow">數據統計</span><span class="chev">›</span></div>

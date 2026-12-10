@@ -31,10 +31,38 @@ ok(companions.coinPercent('dragon', 'awaken') === 120, 'dragon awaken rate is th
 ok(companions.skillScale('young') === 1 && companions.skillScale('growth') === 1 && companions.skillScale('awaken') === 1.5, 'skill x1.5 only at awaken');
 
 const fresh = companions.normalize(null);
-ok(fresh.coins === 12850 && fresh.diamonds === 420, 'starter balances match the lobby mock');
-ok(fresh.equipped === 'owl' && fresh.pets.owl.level === 12 && fresh.pets.owl.hunger === 90 && fresh.pets.owl.intimacy === 85, 'starter owl is the equipped Lv.12 pet');
-ok(Object.keys(fresh.pets).length === 4, 'starter collection is 4 of the 6 pets');
-ok(fresh.items.feed === 8, 'starter backpack holds 8 feed');
+ok(fresh.coins === 500 && fresh.diamonds === 100, 'starter wallet is 500 coins and 100 diamonds');
+ok(fresh.equipped === 'shiba' && fresh.pets.shiba.level === 1 && fresh.pets.shiba.stage === 'young', 'a read with no user id equips a juvenile 柴犬');
+ok(Object.keys(fresh.pets).length === 1 && !fresh.pets.owl && !fresh.pets.panda && !fresh.pets.cat && !fresh.pets.dragon, 'the free start does not include SR or SSR');
+ok(fresh.items.feed === 8 && fresh.cloths.neon && fresh.cloths.camelot, 'starter feed and tablecloth grants stay');
+ok(companions.starterPetId('same-person') === companions.normalize({}, 'same-person').equipped, 'the same account keeps the same R across reads');
+const seen = new Set();
+for (let i = 0; i < 32; i++) seen.add(companions.starterPetId('acct-' + i));
+ok(seen.has('shiba') && seen.has('blackcat') && seen.size === 2, 'accounts are split across the two R pets only');
+const emptyRead = companions.normalize({}, 'alpha-user');
+ok(emptyRead.equipped === companions.starterPetId('alpha-user') && emptyRead.pets[emptyRead.equipped].level === 1, 'an empty economy object uses that account\'s R');
+const mock = {
+  coins: 12850, diamonds: 420, pity: 0, pulls: 0, equipped: 'owl',
+  pets: {
+    owl: { level: 12, exp: 0, hunger: 90, intimacy: 85, stage: 'growth', shards: 0, frame: false },
+    shiba: companions.blankPet('shiba'),
+    cat: companions.blankPet('cat'),
+    blackcat: companions.blankPet('blackcat'),
+  },
+  items: { feed: 8, potion: 0, double: 0, mvp_badge: 0, rename: 0 },
+  universal: 0, cloths: { neon: true, camelot: true }, frames: {}, frame: '',
+  daily: { day: '', pets: 0, potions: 0, doubles: 0, claimed: false },
+  weekly: { week: '', vetoPacks: 0 }, pendingDouble: 0, speechFrame: false,
+};
+ok(companions.isUntouchedMock(mock), 'the design-mock seed is recognized');
+const moved = companions.normalize(mock, 'alpha-user');
+ok(moved.coins === 500 && moved.diamonds === 100 && moved.equipped === emptyRead.equipped && !moved.pets.owl && !moved.pets.cat, 'an untouched mock seed becomes the new start');
+const played = JSON.parse(JSON.stringify(mock));
+played.pulls = 1; played.pity = 1;
+ok(!companions.isUntouchedMock(played) && companions.normalize(played, 'alpha-user').pets.owl.level === 12, 'a pulled account keeps the pets it already has');
+const earned = JSON.parse(JSON.stringify(mock));
+earned.coins = 13000;
+ok(!companions.isUntouchedMock(earned) && companions.normalize(earned).coins === 13000, 'settlement gold is not reset to 500');
 
 function pay(state, item) {
   return companions.apply(state, 'buy', { item }, { now: Date.parse('2026-12-10T04:00:00Z'), rng: () => 0.5, vetoCards: 1, gm: false });
@@ -91,7 +119,7 @@ feed.coins = 100;
 let bought = pay(feed, 'royal_feed');
 ok(!bought.error && bought.state.coins === 0 && bought.state.items.feed === 9, 'feed costs 100 and stacks on the starter 8');
 let ate = companions.apply(bought.state, 'use', { item: 'royal_feed' }, { now: Date.now(), rng: () => 0.5 });
-ok(ate.state.items.feed === 8 && ate.state.pets.owl.hunger === 100, 'feeding adds 30 hunger and caps at 100');
+ok(ate.state.items.feed === 8 && ate.state.pets[bought.state.equipped].hunger === 100, 'feeding adds 30 hunger and caps at 100');
 
 let potion = companions.normalize(null);
 potion.daily = { day: '2026-12-10', pets: 0, potions: 5, doubles: 0, claimed: false };
@@ -116,7 +144,7 @@ ok(!gmPack.error && gmPack.result.gmVeto === true && gmPack.state.coins === 0, '
 let day = companions.normalize(null);
 const morning = Date.parse('2026-12-10T01:00:00Z');
 let claim = companions.apply(day, 'claim', {}, { now: morning, rng: () => 0.5 });
-ok(!claim.error && claim.state.coins === 12850 + 50 && claim.state.items.feed === 9, 'daily pack gives 50 coins and 1 feed');
+ok(!claim.error && claim.state.coins === 500 + 50 && claim.state.items.feed === 9, 'daily pack gives 50 coins and 1 feed');
 ok(companions.apply(claim.state, 'claim', {}, { now: morning, rng: () => 0.5 }).error, 'daily pack is once per Hong Kong day');
 
 let evo = companions.normalize(null);
@@ -141,24 +169,29 @@ ok(woke.state.pets.owl.frame === true, 'awaken unlocks the pet frame');
 
 let stroke = companions.normalize(null);
 stroke.daily = { day: '2026-12-10', pets: 0, potions: 0, doubles: 0, claimed: true };
-const beforeExp = stroke.pets.owl.exp;
+const strokeId = stroke.equipped;
+const beforeExp = stroke.pets[strokeId].exp;
+const beforeLove = stroke.pets[strokeId].intimacy;
 let pat = companions.apply(stroke, 'pet', {}, { now: Date.parse('2026-12-10T04:00:00Z'), rng: () => 0.5 });
-ok(pat.state.pets.owl.intimacy === 90 && pat.state.pets.owl.exp === beforeExp + 20 && pat.state.daily.pets === 1, 'the first pat gives 5 intimacy and 20 EXP');
+ok(pat.state.pets[strokeId].intimacy === beforeLove + 5 && pat.state.pets[strokeId].exp === beforeExp + 20 && pat.state.daily.pets === 1, 'the first pat gives 5 intimacy and 20 EXP');
 pat.state.daily.pets = 3;
 let dry = companions.apply(pat.state, 'pet', {}, { now: Date.parse('2026-12-10T05:00:00Z'), rng: () => 0.5 });
-ok(!dry.error && dry.state.daily.pets === 3 && dry.state.pets.owl.intimacy === 90, 'the fourth pat the same day gives no stats');
+ok(!dry.error && dry.state.daily.pets === 3 && dry.state.pets[strokeId].intimacy === beforeLove + 5, 'the fourth pat the same day gives no stats');
 
 function settled(state, ctx, rng) {
   return companions.settle(companions.normalize(state), ctx, rng || (() => 0.99));
 }
 let win = companions.normalize(null);
 win.pendingDouble = 0;
+win.equipped = 'owl';
+win.pets.owl = Object.assign(companions.blankPet('owl'), { level: 12, hunger: 90, intimacy: 85, stage: 'growth', exp: 0 });
 let winR = settled(win, { won: true, mvp: false, evilWin: false, aura: 0, teamSizes: [] });
 ok(winR.grant.coins === Math.round(100 * (1 + companions.coinPercent('owl', 'growth') / 100)), 'a win pays base 100 times the equipped growth rate');
 ok(winR.grant.exp === 60 && winR.state.pets.owl.hunger === 80, 'a full pet gains 60 EXP and loses 10 hunger');
 
 let hungry = companions.normalize(null);
-hungry.pets.owl.hunger = 30;
+hungry.equipped = 'owl';
+hungry.pets.owl = Object.assign(companions.blankPet('owl'), { hunger: 30, stage: 'young' });
 let hungryR = settled(hungry, { won: false, mvp: false, evilWin: false, aura: 0, teamSizes: [] });
 ok(hungryR.grant.exp === 17, 'hunger at 30% halves the 35 lose EXP, rounding down');
 
@@ -185,6 +218,8 @@ ok(dragR.grant.exp === Math.round(60 * 2.25), 'awaken multiplies the dragon 1.5 
 
 let doubled = companions.normalize(null);
 doubled.pendingDouble = 1;
+doubled.equipped = 'owl';
+doubled.pets.owl = Object.assign(companions.blankPet('owl'), { level: 12, hunger: 90, intimacy: 85, stage: 'growth', exp: 0 });
 let dubR = settled(doubled, { won: true, mvp: false, evilWin: false, aura: 20, teamSizes: [] }, () => 0.99);
 const rate = companions.coinPercent('owl', 'growth') + 20;
 ok(dubR.grant.coins === Math.round(100 * (1 + rate / 100)) * 2 && dubR.state.pendingDouble === 0, 'aura adds before the double card multiplies the total');
@@ -279,7 +314,7 @@ async function until(f, ms = 8000) {
     ok(made.room, 'host creates a room');
     await until(() => host.st && host.st.code === made.room);
     const pet = host.st.seats.find(s => s && s.pet);
-    ok(pet && pet.pet.id === 'owl' && Object.keys(pet.pet).sort().join() === 'id,level,rarity,stage', 'seat pet is only id, level, rarity, stage');
+    ok(pet && (pet.pet.id === 'shiba' || pet.pet.id === 'blackcat') && pet.pet.level === 1 && pet.pet.stage === 'young' && pet.pet.rarity === 'R' && Object.keys(pet.pet).sort().join() === 'id,level,rarity,stage', 'seat pet is the free juvenile R and hides roles');
     ok((await host.act('password', { pin })).ok, 'host sets a 4-digit room password');
     ok((await host.act('cloth', { cloth: 'neon' })).ok, 'host applies the neon cloth they own');
     await until(() => host.st.settings && host.st.settings.cloth === 'neon' && host.st.locked === true);
@@ -301,9 +336,11 @@ async function until(f, ms = 8000) {
 
     const auth = await fetch(URL + '/api/auth/guest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ guestKey: 'petguest' + Date.now() }) }).then(r => r.json());
     const pull = await fetch(URL + '/api/companions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + auth.token }, body: JSON.stringify({ op: 'pull', count: 1 }) }).then(r => r.json());
-    ok(pull.ok && pull.pulls === 1 && pull.coins === 12850 - 500, 'server pull spends 500 and counts pity');
-    const again = await fetch(URL + '/api/companions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + auth.token }, body: JSON.stringify({ op: 'pull', count: 1 }) }).then(r => r.json());
-    ok(again.pity >= pull.pity || again.pity === 0, 'pity only resets when an SSR lands');
+    ok(pull.ok && pull.pulls === 1 && pull.coins === 0 && (pull.pity === 1 || pull.pity === 0), 'server pull spends the starting 500 coins and counts pity');
+    const againRes = await fetch(URL + '/api/companions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + auth.token }, body: JSON.stringify({ op: 'pull', count: 1 }) });
+    const again = await againRes.json();
+    const saved = await fetch(URL + '/api/companions', { headers: { authorization: 'Bearer ' + auth.token } }).then(r => r.json());
+    ok(againRes.status === 400 && again.error && saved.pity === pull.pity && saved.pulls === 1, 'a second pull is refused and does not reset pity');
 
     const players = [host, guest];
     for (let i = 0; i < 3; i++) players.push(await mk('騎士' + i));

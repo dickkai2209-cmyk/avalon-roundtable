@@ -99,21 +99,76 @@ function hkStamp(now) {
   return { day, week: dt.getUTCFullYear() + '-W' + String(week).padStart(2, '0') };
 }
 
-function starter() {
-  const owl = blankPet('owl');
-  owl.level = 12; owl.exp = 0; owl.hunger = 90; owl.intimacy = 85; owl.stage = 'growth';
+const R_STARTERS = ['shiba', 'blackcat'];
+
+// Same account always draws the same R. An empty id stays on 柴犬 so tests
+// that call normalize(null) do not reshuffle between reads.
+function starterPetId(userId) {
+  const s = String(userId || '');
+  if (!s) return 'shiba';
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return R_STARTERS[(h >>> 0) % R_STARTERS.length];
+}
+
+function petIsYoungBlank(p) {
+  if (!p || typeof p !== 'object') return false;
+  const stage = p.stage === 'growth' || p.stage === 'awaken' ? p.stage : 'young';
+  return (p.level == null || p.level === 1)
+    && (p.exp || 0) === 0
+    && stage === 'young'
+    && (p.shards || 0) === 0
+    && !p.frame
+    && (p.hunger == null || p.hunger === 80)
+    && (p.intimacy == null || p.intimacy === 40);
+}
+
+// The design-mock seed that shipped with the companion launch. Only this exact
+// untouched wallet is replaced. Any pull, spend, settlement, or evolution leaves
+// the row alone.
+function isUntouchedMock(raw) {
+  if (!raw || typeof raw !== 'object' || !Object.keys(raw).length) return false;
+  if (Number(raw.coins) !== 12850 || Number(raw.diamonds) !== 420) return false;
+  if ((Number(raw.pulls) || 0) !== 0 || (Number(raw.pity) || 0) !== 0) return false;
+  if ((Number(raw.pendingDouble) || 0) !== 0 || raw.speechFrame) return false;
+  if ((Number(raw.universal) || 0) !== 0) return false;
+  if (raw.equipped !== 'owl') return false;
+  const pets = raw.pets && typeof raw.pets === 'object' ? raw.pets : null;
+  if (!pets) return false;
+  const ids = Object.keys(pets).filter(id => PETS[id]);
+  if (ids.length !== 4 || ['owl', 'shiba', 'cat', 'blackcat'].some(id => !pets[id])) return false;
+  const owl = pets.owl;
+  if (!owl || Number(owl.level) !== 12 || (Number(owl.exp) || 0) !== 0 || owl.stage !== 'growth') return false;
+  if (Number(owl.hunger) !== 90 || Number(owl.intimacy) !== 85) return false;
+  if ((Number(owl.shards) || 0) !== 0 || owl.frame) return false;
+  if (!['shiba', 'cat', 'blackcat'].every(id => petIsYoungBlank(pets[id]))) return false;
+  const items = raw.items && typeof raw.items === 'object' ? raw.items : {};
+  if (Number(items.feed) !== 8) return false;
+  if ((Number(items.potion) || 0) || (Number(items.double) || 0) || (Number(items.mvp_badge) || 0) || (Number(items.rename) || 0)) return false;
+  const daily = raw.daily && typeof raw.daily === 'object' ? raw.daily : {};
+  if ((Number(daily.pets) || 0) || (Number(daily.potions) || 0) || (Number(daily.doubles) || 0) || daily.claimed) return false;
+  if (daily.day) return false;
+  const weekly = raw.weekly && typeof raw.weekly === 'object' ? raw.weekly : {};
+  if ((Number(weekly.vetoPacks) || 0) !== 0 || weekly.week) return false;
+  const frames = raw.frames && typeof raw.frames === 'object' ? raw.frames : {};
+  if (raw.frame || Object.keys(frames).some(id => frames[id])) return false;
+  const cloths = raw.cloths && typeof raw.cloths === 'object' ? raw.cloths : {};
+  if (!cloths.neon || !cloths.camelot) return false;
+  return true;
+}
+
+function starter(userId) {
+  const id = starterPetId(userId);
   return {
-    coins: 12850,
-    diamonds: 420,
+    coins: 500,
+    diamonds: 100,
     pity: 0,
     pulls: 0,
-    equipped: 'owl',
-    pets: {
-      owl,
-      shiba: blankPet('shiba'),
-      cat: blankPet('cat'),
-      blackcat: blankPet('blackcat'),
-    },
+    equipped: id,
+    pets: { [id]: blankPet(id) },
     items: { feed: 8, potion: 0, double: 0, mvp_badge: 0, rename: 0 },
     universal: 0,
     cloths: { neon: true, camelot: true },
@@ -126,10 +181,11 @@ function starter() {
   };
 }
 
-function normalize(raw) {
+function normalize(raw, userId) {
   if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
-  if (!raw || typeof raw !== 'object' || !Object.keys(raw).length) return starter();
-  const base = starter();
+  if (isUntouchedMock(raw)) raw = null;
+  if (!raw || typeof raw !== 'object' || !Object.keys(raw).length) return starter(userId);
+  const base = starter(userId);
   const s = clone(raw);
   s.coins = clamp(s.coins == null ? base.coins : s.coins, 0, 9999999);
   s.diamonds = clamp(s.diamonds == null ? base.diamonds : s.diamonds, 0, 9999999);
@@ -562,6 +618,6 @@ function ownsCloth(raw, cloth) {
 module.exports = {
   PETS, ITEMS, BUBBLES, CLOTHS, FRAMES, BASE_WIN, BASE_LOSE,
   expToNext, grantExp, blankPet, coinPercent, skillScale, hkStamp,
-  normalize, apply, settle, starter,
+  normalize, apply, settle, starter, starterPetId, isUntouchedMock, R_STARTERS,
   publicPet, publicPetFromState, publicBubble, publicRoomSlice, publicGrant, clientView, ownsCloth,
 };

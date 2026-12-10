@@ -168,8 +168,8 @@ class Page {
     await cdp.eval(`document.querySelector('#backBtn').click()`);
     await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('[data-v="skins"]')) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 4000); })`);
     await cdp.eval(`document.querySelector('[data-v="skins"]').click()`);
-    const skinsReady = await cdp.eval(`new Promise(r => { const t = setInterval(() => { const el = document.querySelector('.card[data-role="sorcerer_evil"] .small'); const n = document.querySelectorAll('.card[data-role]').length; if (n === 13 && el && el.textContent.includes('已玩 3')) { clearInterval(t); r(n); } }, 40); setTimeout(() => r(0), 8000); })`);
-    assert(skinsReady === 13, '角色皮膚 lists the roster, including both 蘭斯洛特 (' + skinsReady + ')');
+    const skinsReady = await cdp.eval(`new Promise(r => { const t = setInterval(() => { const el = document.querySelector('.card[data-role="sorcerer_evil"] .small'); const n = document.querySelectorAll('.card[data-role]').length; if (n === 16 && el && el.textContent.includes('已玩 3')) { clearInterval(t); r(n); } }, 40); setTimeout(() => r(0), 8000); })`);
+    assert(skinsReady === 16, '角色皮膚 lists the roster, including both 蘭斯洛特 and the pastor board (' + skinsReady + ')');
 
     const readSkins = `(() => {
       const cards = [...document.querySelectorAll('.card[data-role]')];
@@ -210,8 +210,12 @@ class Page {
       assert(by.sorcerer_evil.title === '壞人術士' && by.sorcerer_evil.played === '已玩 3 場', tag + ' 壞人術士 skin progress is its own count');
       const slots = (c) => c.skins.map(s => s.id).join(',');
       const order = view.cards.map(c => c.role).join(',');
-      assert(order === 'merlin,percival,servant,unfaithful,assassin,morgana,mordred,oberon,minion,lancelot_good,lancelot_evil,sorcerer_good,sorcerer_evil', tag + ' 蘭斯洛特 sits after 爪牙 and ahead of 術士 (' + order + ')');
+      assert(order === 'merlin,percival,servant,unfaithful,assassin,morgana,mordred,oberon,minion,lancelot_good,lancelot_evil,sorcerer_good,sorcerer_evil,pastor,troublemaker,liar', tag + ' 蘭斯洛特 sits after 爪牙 and ahead of 術士, then the pastor board (' + order + ')');
       assert(slots(by.sorcerer_good) === slots(by.unfaithful) && slots(by.sorcerer_evil) === slots(by.minion) && slots(by.lancelot_good) === slots(by.minion) && slots(by.lancelot_evil) === slots(by.minion), tag + ' 術士 and 蘭斯洛特 slots match the roles without outfit art (' + slots(by.minion) + ')');
+      assert(by.pastor.title === '牧師' && by.troublemaker.title === '搗蛋鬼' && by.liar.title === '騙子', tag + ' the pastor board is named on 角色皮膚');
+      assert(slots(by.pastor) === 'classic,moon,gold,blood' && slots(by.troublemaker) === slots(by.pastor) && slots(by.liar) === slots(by.pastor), tag + ' 牧師、搗蛋鬼、騙子 omit 經典2 (' + slots(by.pastor) + ')');
+      assert(by.pastor.skins[0].bg.includes('/img/pastor.webp') && !by.pastor.skins[0].bg.includes('classic2') && by.pastor.skins.find(s => s.id === 'moon').bg.includes('/img/pastor.webp'), tag + ' 牧師 filter skins use the original card');
+      assert(by.troublemaker.skins.find(s => s.id === 'gold').bg.includes('/img/troublemaker.webp?v=1') && by.liar.skins.find(s => s.id === 'blood').bg.includes('/img/liar.webp?v=1'), tag + ' 搗蛋鬼 and 騙子 filter skins use the original card');
       assert(slots(by.minion) === 'classic,classic2,moon,gold,blood', tag + ' filter skins stay 經典 / 經典2 / 月影 / 鎏金 / 血月');
       for (const key of ['merlin', 'assassin', 'sorcerer_good', 'servant', 'lancelot_evil']) {
         const tile = by[key].skins.find(s => s.id === 'classic2');

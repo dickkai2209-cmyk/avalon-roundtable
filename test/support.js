@@ -149,9 +149,9 @@ async function hook(objType, object, id) {
   assert(!html.includes('tlogo" src="/img/amigos.webp"') && !html.includes('class="tlogo" src="/img/amigos.webp"'), 'Amigos is not the header mark');
   assert(app.includes('class="amigos-mark"') && app.includes('Amigosparty') && app.includes('Teddy Design Limited'), 'Amigos stays a sponsor credit');
   assert(app.includes('旺角霓虹'), 'card-back name 旺角霓虹 is left as venue flavour');
-  assert(html.includes('style.css?v=106') && html.includes('app.js?v=110') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 106, app cache is 110, review cache is 4, and voice stays 5');
-  assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
-  assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
+  assert(html.includes('style.css?v=106') && html.includes('app.js?v=111') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 106, app cache is 111, review cache is 4, and voice stays 5');
+  assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=110') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
+  assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=110'), 'live cache versions are not reused');
   assert(!app.includes("if (profile.pendant === 'coffee') profile.pendant = 'none'"), 'a saved coffee pendant is kept on load');
   assert(app.includes("if (it[2] === 'support') return hasBenefit('coffee')"), 'coffee still unlocks only with the support benefit');
   assert(app.includes('const COFFEE_PLACE = { left: 0.21, top: -0.46, size: 0.58 }'), 'coffee placement is centred on the crown');

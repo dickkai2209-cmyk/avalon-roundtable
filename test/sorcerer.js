@@ -143,7 +143,7 @@ async function until(fn, ms = 8000) {
     cwd: root,
     env: {
       ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0', KEEPALIVE: '0',
-      FORCE_LEADER: '0', FORCE_DEAL: 'merlin,percival,sorcerer_good,morgana,sorcerer_evil',
+      FORCE_LEADER: '0', FORCE_LEADER_TEST: '1', FORCE_DEAL: 'merlin,percival,sorcerer_good,morgana,sorcerer_evil',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

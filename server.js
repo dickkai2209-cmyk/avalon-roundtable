@@ -1183,6 +1183,9 @@ app.put('/api/me', authUser, async (req, res) => {
       const out = buf; // client already centre-crops and resizes to 256x256
       await db.setPhoto(req.user.id, out);
       f.avatar = 'photo';
+    } else if (req.body.avatar === 'photo') {
+      const existing = await db.getPhoto(req.user.id);
+      if (existing && existing.length) f.avatar = 'photo';
     }
     const lockErr = await enforceUnlocks(req.user, f); if (lockErr) return res.status(403).json({ error: lockErr });
     const u = await db.updateUser(req.user.id, f);

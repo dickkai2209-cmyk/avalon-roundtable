@@ -205,7 +205,13 @@ function applyUser(u, stats) {
   const prevPid = LS.getItem('cc.pid');
   account = u; pid = u.id; LS.setItem('cc.pid', pid);
   if (!prevGuest) LS.setItem('cc.guest', prevPid || pid);
-  profile = { id: u.id, name: u.name || profile.name, avatar: u.avatar || profile.avatar, photoUrl: u.photoUrl || null, bg: u.bg || profile.bg, fx: u.fx || profile.fx, pendant: (u.pendant && u.pendant !== 'lion') ? u.pendant : 'none' };
+  let photoStamp = (profile.id && profile.id === u.id) ? (profile.photoStamp || '') : '';
+  if (u.photoUrl) {
+    const m = String(u.photoUrl).match(/[?&]v=([^&]+)/);
+    if (m) photoStamp = m[1];
+  }
+  if (!u.hasPhoto) photoStamp = '';
+  profile = { id: u.id, name: u.name || profile.name, avatar: u.avatar || profile.avatar, photoUrl: u.photoUrl || null, hasPhoto: !!u.hasPhoto, photoStamp, bg: u.bg || profile.bg, fx: u.fx || profile.fx, pendant: (u.pendant && u.pendant !== 'lion') ? u.pendant : 'none' };
   if (u.skins) skinSel = { ...skinSel, ...u.skins };
   if (stats) { myStats = stats; setTimeout(checkAch, 600); }
   saveProfile(); LS.setItem('cc.skins', JSON.stringify(skinSel));
@@ -1174,7 +1180,8 @@ function openPhotoCrop(bitmap, opts) {
   document.addEventListener('keydown', onKey, true);
 }
 
-function editProfile(after, startTab) {
+async function editProfile(after, startTab) {
+  try { await ensureSession(); } catch (e) {}
   const d = { ...profile, bg: profile.bg || '#ffffff' }; let tab = (startTab === 'pendant' || startTab === 'fx') ? startTab : 'avatar';
   const FX_IC = { none:'—', spot:'💡', gold:'✨', snow:'❄️', spark:'🌟', petals:'🌸', howl:'🐺', fire:'🔥', lightning:'⚡', signs:'🌃', ding:'🚋', harbour:'🎆', ferry:'⛴️', hop:'🐰', waddle:'🐤', ham:'🐹', silver:'✦' };
   const peek = (el) => {
@@ -1208,6 +1215,15 @@ function editProfile(after, startTab) {
   };
   const markSel = (root, sel, btn) => { $$(sel, root).forEach(x => { x.classList.toggle('sel', x === btn); const ck = x.querySelector('.ck'); if (x === btn) { if (!ck) x.insertAdjacentHTML('beforeend', '<span class="ck">✓</span>'); } else if (ck) ck.remove(); }); };
   const pickMsg = (name) => toast(`已選擇：${name}，按保存套用`);
+  const choiceSel = '.pe-grid [data-e], .pe-grid [data-prevphoto], .pe-grid [data-upload]';
+  // Session crop wins. A photo already stored on the account stays selectable even when the current avatar is an animal.
+  const editorPhotoSrc = () => {
+    if (d._photo) return d._photo;
+    if (d.avatar && String(d.avatar).startsWith('data:')) return String(d.avatar);
+    if (!d.hasPhoto || !d.id) return '';
+    if (d.photoUrl && String(d.photoUrl).startsWith('/api/avatar/')) return d.photoUrl;
+    return '/api/avatar/' + d.id + (d.photoStamp ? ('?v=' + encodeURIComponent(d.photoStamp)) : '');
+  };
   const bodyHtml = () => {
     if (tab === 'fx') {
       return `<div class="pe-fx">${FXS.map(([k,n,need]) => `<button type="button" data-fx="${k}" class="${d.fx===k?'sel':''} ${fxUnlocked(k)?'':'off'}">${FX_IC[k]||''} ${n}${fxUnlocked(k)?'':` 🔒${k==='silver'?'支持':need+'場'}`}</button>`).join('')}</div>`;
@@ -1223,13 +1239,15 @@ function editProfile(after, startTab) {
         }));
       return `<div class="pe-grid">${cells.join('')}</div>`;
     }
-    const photoOn = d.avatar === 'photo' || (d.avatar && String(d.avatar).startsWith('data:')) || d._forceSub === 'photo';
+    const photoOn = d.avatar === 'photo' || (d.avatar && String(d.avatar).startsWith('data:'));
+    const prevSrc = editorPhotoSrc();
     const avTile = ([k, n]) => `<button type="button" data-e="${k}" class="${k===d.avatar?'sel':''}"><div class="cell" style="background:${d.bg}"><img src="/img/av/${k}.webp" alt=""></div><div class="lb">${n}</div>${k===d.avatar?'<span class="ck">✓</span>':''}</button>`;
-    const photoBtn = `<button type="button" class="${photoOn?'sel':''}" data-upload="1"><div class="cell pe-camcell">📷</div><div class="lb">上載相片</div>${photoOn?'<span class="ck">✓</span>':''}</button>`;
+    const photoBtn = `<button type="button" data-upload="1"><div class="cell pe-camcell">📷</div><div class="lb">上載相片</div></button>`;
+    const prevBtn = prevSrc ? `<button type="button" data-prevphoto="1" class="${photoOn?'sel':''}"><div class="cell pe-photocell" style="background:${esc(d.bg)}"><img src="${esc(prevSrc)}" alt=""></div><div class="lb">已上載相片</div>${photoOn?'<span class="ck">✓</span>':''}</button>` : '';
     const roleKeys = new Set(ROLE_AV.map(([k]) => k));
     const beasts = ANIMALS.filter(([k]) => !roleKeys.has(k));
     const sw = `<div class="swatches">${BGS.map(c => `<button type="button" data-c="${c}" class="${c===d.bg?'sel':''}" style="background:${c}"></button>`).join('')}</div>`;
-    return `${sw}<div class="pe-h">動物</div><div class="pe-grid">${photoBtn}${beasts.map(avTile).join('')}</div><div class="pe-h">角色</div><div class="pe-grid pe-roles">${ROLE_AV.map(avTile).join('')}</div>`;
+    return `${sw}<div class="pe-h">動物</div><div class="pe-grid">${photoBtn}${prevBtn}${beasts.map(avTile).join('')}</div><div class="pe-h">角色</div><div class="pe-grid pe-roles">${ROLE_AV.map(avTile).join('')}</div>`;
   };
   const draw = (el) => {
     const n = d.name || '';
@@ -1266,10 +1284,9 @@ function editProfile(after, startTab) {
         openPhotoCrop(bmp, {
           pendant: d.pendant,
           onConfirm: (data) => {
-            d.avatar = 'photo'; d._photo = data; d.photoUrl = data; d._forceSub = 'photo';
+            d.avatar = 'photo'; d._photo = data; d._photoFresh = true; d.photoUrl = data; d._forceSub = 'photo';
             peek(el);
-            const up = el.querySelector('[data-upload]');
-            if (up) { $$('.pe-grid [data-e], .pe-grid [data-upload]', el).forEach(x => { x.classList.toggle('sel', x === up); const ck = x.querySelector('.ck'); if (x === up) { if (!ck) x.insertAdjacentHTML('beforeend', '<span class="ck">✓</span>'); } else if (ck) ck.remove(); }); }
+            refreshAvatarBody(el);
             pickMsg('上載相片');
           },
           onCancel: () => {}
@@ -1281,18 +1298,37 @@ function editProfile(after, startTab) {
       try {
         await ensureSession();
         const body = { name: n, bg: d.bg, fx: d.fx, pendant: d.pendant, skins: skinSel };
-        if (d._photo && d.avatar === 'photo') body.photo = d._photo;
-        else body.avatar = migrateAvatar(d.avatar) === 'photo' ? undefined : migrateAvatar(d.avatar);
+        const chosen = migrateAvatar(d.avatar);
+        if (chosen === 'photo') {
+          if (d._photoFresh && d._photo) body.photo = d._photo;
+          else if (d.hasPhoto) body.avatar = 'photo';
+        } else body.avatar = chosen;
         const r = await api('/api/me', { method: 'PUT', body: JSON.stringify(body) });
         applyUser(r.user); socket.emit('profile', {}); closeModal(); if (view === 'home' || view === 'room') render(); after && after(); toast('已永久保存', 'ok');
       } catch (e) { toast(e.message || '儲存失敗', 'bad'); }
     };
   };
+  const refreshAvatarBody = (el) => {
+    if (tab !== 'avatar') return;
+    const body = el.querySelector('.pe-body');
+    if (!body) return;
+    const keep = body.scrollTop;
+    body.innerHTML = bodyHtml();
+    bindBody(el);
+    body.scrollTop = keep;
+  };
   const bindBody = (el) => {
     $$('[data-upload]', el).forEach(b => b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); $('#file', el) && $('#file', el).click(); });
+    $$('[data-prevphoto]', el).forEach(b => b.onclick = () => {
+      if (!editorPhotoSrc()) return;
+      d.avatar = 'photo'; d._forceSub = 'photo';
+      markSel(el, choiceSel, b);
+      peek(el);
+      pickMsg('已上載相片');
+    });
     $$('[data-e]', el).forEach(b => b.onclick = () => {
       d.avatar = b.dataset.e; d._forceSub = 'animal';
-      markSel(el, '.pe-grid [data-e], .pe-grid [data-upload]', b);
+      markSel(el, choiceSel, b);
       peek(el);
       const it = ANIMALS.find(x => x[0] === d.avatar);
       pickMsg(it ? it[1] : '頭像');

@@ -1,4 +1,5 @@
 'use strict';
+const crypto = require('crypto');
 const TEAM_SIZES = {
   5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4],
   8: [3, 4, 4, 5, 5], 9: [3, 4, 4, 5, 5], 10: [3, 4, 4, 5, 5],
@@ -51,6 +52,23 @@ function isSorcerer(role) {
 // starts at the first occupied seat in that direction and continues through
 // the occupied seats, leader last, each seat at most once.
 const SPEAK_MS = 90 * 1000;
+// Opening captain, as a 0-based seat index (0 is 1號). Later rounds keep
+// moving one seat clockwise with (leader + 1) % n; this only picks the first.
+// FORCE_LEADER is a 0-based hook for tests. It is ignored unless
+// FORCE_LEADER_TEST=1. A live value of 5 is seat 6 on every table of 6 or
+// more players, because 5 % n stays 5, so every new game and every rematch
+// opened with 6號 as 隊長.
+function pickFirstLeader(n, env = process.env, randomInt = (max) => crypto.randomInt(max)) {
+  const seats = n | 0;
+  if (seats < 1) throw new Error('need at least one seat');
+  const forced = env && env.FORCE_LEADER;
+  const allow = !!(env && env.FORCE_LEADER_TEST === '1');
+  if (allow && forced != null && String(forced) !== '' && Number.isInteger(Number(forced))) {
+    return ((Number(forced) % seats) + seats) % seats;
+  }
+  return randomInt(seats);
+}
+
 function speakOrder(n, leaderIndex, present) {
   const order = [];
   for (let step = 1; step <= n; step++) {
@@ -248,5 +266,5 @@ module.exports = {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME, PRESETS, UNFAITHFUL_PRESETS,
   defaultSettings, boardOf, isSorcerer, presetRoles, currentSide, outcomeSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
   normalizeQuestPlay, resolveQuest, assassinActor,
-  SPEAK_MS, speakOrder,
+  SPEAK_MS, speakOrder, pickFirstLeader,
 };

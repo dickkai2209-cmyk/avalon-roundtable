@@ -200,7 +200,7 @@ assert(ids('派西維爾 iFo 識破莫甘娜 Wson') === 'pe,mg', 'a line that na
 assert(ids('同一輪連續被否決 3 次') === '' && ids('三連勝！好人任務零失誤') === '' && ids('三連敗！壞人全面滲透') === '', 'lines with no player stay text-only');
 assert(app.includes('highlightsHtml') && app.includes('highlightPlayers') && app.includes('hl-faces'), '精彩時刻 renders the seated players beside the existing sentence');
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-assert(html.includes('style.css?v=97') && html.includes('app.js?v=95') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 97, app cache is 95, review cache is 4, and voice stays 5');
+assert(html.includes('style.css?v=99') && html.includes('app.js?v=101') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 99, app cache is 101, review cache is 4, and voice stays 5');
 assert(!html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('style.css?v=92') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89') && !html.includes('review.js?v=3'), 'previous style cache 96, app cache 93, and review cache 3 are not reused');
 const posterFn = app.slice(app.indexOf('async function makePoster'), app.indexOf('async function cardBlob'));
 assert(posterFn.includes('掃碼查看對局回放') && posterFn.includes('HK阿瓦隆') && posterFn.includes('Amigosparty · Teddy Design Limited') && posterFn.includes('/api/qr?text='), 'poster footer keeps the QR, caption, and credits');

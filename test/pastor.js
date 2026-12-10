@@ -48,7 +48,7 @@ assert(sees('liar').sort().join() === 'mordred,morgana' && sees('percival').sort
 
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
-assert(html.includes('app.js?v=104') && html.includes('style.css?v=103'), 'app cache is 104 and style cache is 103');
+assert(html.includes('app.js?v=110') && html.includes('style.css?v=106'), 'app cache is 110 and style cache is 106');
 assert(app.includes('第二個任務開始前') && app.includes('不能再選擇'), 'rules say the liar chooses before quest 2 and then cannot');
 assert(app.includes("boardBtn('pastor', '牧師'") && app.includes('牧師板子只供 10 人') && app.includes('data-pastor-table="1"'), 'picker, refusal and the rules table are in the client');
 assert(app.includes('三人互坑邏輯') && app.includes('概率信息') && app.includes('確定信息'), 'rules intro keeps the probability table');
@@ -316,13 +316,13 @@ async function playRound(cs, members, failer) {
       const leaderC = group.find(c => c.st.meId === group[0].st.game.leaderId);
       await playRound(group, [leaderC, who(group, 'merlin'), who(group, 'percival')], null);
       await until(() => group[0].st.game.phase === 'pastor' && group[0].st.game.round === 0);
-      assert(p.st.game.me.pastorCheck.pending === true && !p.st.game.me.pastorCheck.side, 'pastor has no thumb until the liar commits');
-      assert(l.st.game.me.veil.open && !l.st.game.me.veil.kind, 'the existing choice stays open during the pastor step');
-      assert(group.filter(c => c !== l).every(c => !c.st.game.me.veil) && group.every(c => c.st.game.liarVeil == null), 'no public waiting choice');
-      assert((await p.act('pastorack')).error, 'pastor does not invent a thumb');
-      assert((await l.act('veil', { side: 'evil' })).ok, 'liar commits during the pastor step');
-      await until(() => p.st.game.me.pastorCheck.side === 'evil' && p.st.game.me.pastorCheck.pending === false);
-      assert(group.filter(c => c !== p && c !== l).every(c => !c.st.game.me.pastorCheck && !c.st.game.me.veil), 'the late commit stays private');
+      assert(p.st.game.me.pastorCheck.pending === false && p.st.game.me.pastorCheck.side === 'evil', 'pastor defaults an uncommitted liar to evil, like lady');
+      assert(l.st.game.me.veil.locked && l.st.game.me.veil.side === 'evil' && !l.st.game.me.veil.open, 'the missed choice locks to evil when pastor opens');
+      assert(group.filter(c => c !== l).every(c => !c.st.game.me.veil) && group.every(c => c.st.game.liarVeil == null), 'the default stays off other screens and the public game');
+      assert((await l.act('veil', { side: 'good' })).error, 'liar cannot change after pastor defaults the veil');
+      assert((await p.act('pastorack')).ok, 'pastor can continue after the default');
+      await until(() => group[0].st.game.phase === 'team' && group[0].st.game.round === 1);
+      assert(group.filter(c => c !== p).every(c => !c.st.game.me.pastorCheck), 'pastor result stays private after the default');
       group.forEach(c => c.s.close());
     }
 

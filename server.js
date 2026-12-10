@@ -398,7 +398,11 @@ function shownFor(g, role) {
 }
 function openPastor(g) {
   const target = g.seats.find(s => s.id === g.firstLeaderId) || g.seats[0];
-  const shown = shownFor(g, target.role);
+  let shown = shownFor(g, target.role);
+  if (shown == null && target.role === 'liar') {
+    lockLiarVeil(g);
+    shown = 'evil';
+  }
   const pastor = g.seats.find(s => s.role === 'pastor');
   g.phase = 'pastor';
   g.pastor = {

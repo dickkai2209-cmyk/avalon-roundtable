@@ -59,7 +59,7 @@ function pairName(k) {
   if (k === 'sorcerer_evil') return '壞人術士';
   return '';
 }
-const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2 };
+const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2, liar: 1, troublemaker: 1 };
 // Replaced sorcerer files keep ?v=2. New 經典2 files are `{role}_classic2` and use ?v=1.
 const artV = (r) => ROLE_IMG_V[r] || (String(r).endsWith('_classic2') ? 1 : 0);
 const img = (r) => `/img/${r}.webp` + (artV(r) ? `?v=${artV(r)}` : '');

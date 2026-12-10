@@ -2521,7 +2521,7 @@ function questPickHtml(canFail, magicRole) {
   }
   const fail = canFail
     ? `<button type="button" class="qcard ng" data-a="quest" data-v="0" aria-label="任務失敗"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button>`
-    : `<button type="button" class="qcard ng locked" data-a="quest" data-v="0" aria-disabled="true" aria-label="任務失敗，不可選擇"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"><span class="qlock" aria-hidden="true"><b>不可按</b></span></button>`;
+    : `<button type="button" class="qcard ng locked" data-a="quest" data-v="0" aria-disabled="true" aria-label="任務失敗，不可選擇"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button>`;
   const note = canFail ? '' : '<div class="small muted center qpick-note">你只能出「成功」</div>';
   return `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick">${ok}${fail}</div>${note}`;
 }
@@ -3030,7 +3030,7 @@ function rulesSection(tab) {
         <div class="rej" style="margin-top:6px">否決 ${[1, 2, 3, 4, 5].map(i => `<i class="${i <= s.rejects ? 'on' : ''}">${i}</i>`).join('')}</div>
         ${roundTable(DEMO_SEATS.slice(0, 5), { cls: x => s.team.includes(x.id) ? 'team' : '', marks: x => (s.team.includes(x.id) ? MARK_RING : '') + (x.id === s.leader ? `<span class="mfront">${MARK_CROWN}</span>` : ''), center: s.center || '' })}
         ${s.votes ? rulesDemo('round-vote', '組隊投票', rulesVotePopup(s.round, s.team, demoRoster(5)), '全員投完先一齊公開。') + `<div class="vcards" id="dv">${DEMO_SEATS.slice(0, 5).map((p, i) => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${s.votes[i] ? 'y' : 'n'}">${s.votes[i] ? '✓' : '✕'}</div></div></div><div class="nm">${p.name}</div></div>`).join('')}</div>` : ''}
-        ${s.qcards && !(s.quests && s.quests.length) ? rulesDemo('round-quest', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住，不可按。') : ''}
+        ${s.qcards && !(s.quests && s.quests.length) ? rulesDemo('round-quest', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住。') : ''}
         ${s.qcards ? `<div class="qcards" id="dq">${s.qcards.map(c => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${c ? 'y' : 'n'}"><img src="/img/${c ? 'q_success' : 'q_fail'}_t.webp?v=2" alt="${c ? '成功' : '失敗'}"></div></div></div></div>`).join('')}</div>` : ''}
         <div class="cap"><b>${s.t}</b><span class="small">${s.d}</span></div>
         <div class="dots">${DEMO.map((_, i) => `<i class="${i === demoStep ? 'on' : ''}"></i>`).join('')}</div>
@@ -3040,7 +3040,7 @@ function rulesSection(tab) {
       ${[5, 6, 7, 8, 9, 10].map(n => `<tr><td><b>${n}人</b></td>${TEAM_SIZES[n].map((x, i) => `<td class="${n >= 7 && i === 3 ? 'two' : ''}">${x}${n >= 7 && i === 3 ? '*' : ''}</td>`).join('')}</tr>`).join('')}</table>
       <p class="small">* 紅色格：7 人或以上的第 4 輪是「保護輪」，需要 <b>2 張失敗</b>才算任務失敗。</p>
       <h4>🃏 任務卡</h4><p>隊員秘密交出「成功」或「失敗」卡。<b>好人只能出成功</b>，壞人可以選擇。卡片洗勻後公開，只知道失敗張數，不知道是誰出的。</p>
-      ${rulesDemo('quest-good', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住，標明不可按。')}`);
+      ${rulesDemo('quest-good', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住。')}`);
     case 'win': return P_(`<h4>🛡️ 好人勝利</h4><p>完成 3 個任務，<b>而且</b>刺客最後沒有刺中梅林。</p>
       <h4>🗡️ 壞人勝利（任一）</h4><ul><li>3 個任務失敗</li><li>同一輪連續 5 次組隊被否決</li><li>好人完成 3 個任務後，刺客成功刺中梅林</li></ul>
       <h4>🗳️ 投票規則</h4><p>贊成票<b>超過半數</b>才通過，平票算否決。每次否決，隊長交給下一位，否決計數 +1；任務出發後計數歸零。</p>
@@ -4660,18 +4660,16 @@ document.addEventListener('click', async (e) => {
     case 'propose': { const r = await act('propose', { team: [...selected] }); if (r.ok) selected = new Set(); return; }
     case 'vote': hideVoteRemind(); return act('vote', { approve: el.dataset.v === '1' });
     case 'quest': {
-      hideVoteRemind();
       const meNow = S.game && S.game.me;
       if (el.dataset.v === 'magic') {
+        hideVoteRemind();
         if (!meNow || !meNow.canMagic) { toast('只有術士可以出魔法牌', 'bad'); return; }
         return act('quest', { card: 'magic' });
       }
       const success = el.dataset.v === '1';
       const canFail = !!(meNow && meNow.canFail);
-      if (!success && (el.getAttribute('aria-disabled') === 'true' || !canFail)) {
-        toast('你只能出「成功」', 'bad');
-        return;
-      }
+      if (!success && (el.getAttribute('aria-disabled') === 'true' || !canFail)) return;
+      hideVoteRemind();
       return act('quest', { success, card: success ? 'success' : 'fail' });
     }
     case 'votego': return focusVoteControls();
@@ -4701,10 +4699,7 @@ document.addEventListener('click', async (e) => {
       const v = el.dataset.v || '';
       if (rd === 'noop') return;
       if (rd === 'qpick') {
-        if (el.getAttribute('aria-disabled') === 'true' || el.classList.contains('locked')) {
-          toast('你只能出「成功」');
-          return;
-        }
+        if (el.getAttribute('aria-disabled') === 'true' || el.classList.contains('locked')) return;
         const host = el.closest('[data-demo]');
         const note = host && host.querySelector('[data-qpick-status]');
         if (note) note.textContent = v === 'magic' ? '示範已選：魔法' : '示範已選：成功';

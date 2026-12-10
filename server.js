@@ -424,11 +424,15 @@ function lockLiarVeil(g) {
   if (g.liarVeil.side !== 'good' && g.liarVeil.side !== 'evil') g.liarVeil.side = 'evil';
   g.liarVeil.locked = true;
 }
-function advanceRound(room) {
+function passLeader(g) {
+  g.leader = (g.leader + 1) % g.n;
+}
+// Round and team-building open after any pastor or lady step. The crown has
+// already moved, so this must not step it again.
+function openNextTeam(room) {
   const g = room.game;
   if (g.round === 0) lockLiarVeil(g);
   g.round++;
-  g.leader = (g.leader + 1) % g.n;
   openDiscussion(g);
 }
 function shownFor(g, role) {
@@ -454,6 +458,10 @@ function openPastor(g) {
 function continueAfterQuest(room) {
   const g = room.game;
   const queue = inspectionQueue(pastorDue(g), ladyDue(g));
+  // Same clockwise step as a rejected proposal. The crown moves with the
+  // published result. Pastor and Lady do not choose the next leader, and
+  // acknowledging either check must not step the crown a second time.
+  passLeader(g);
   if (queue[0] === 'pastor') {
     g.pastorThenLady = queue.includes('lady');
     openPastor(g);
@@ -463,7 +471,7 @@ function continueAfterQuest(room) {
     g.phase = 'lady';
     return;
   }
-  advanceRound(room);
+  openNextTeam(room);
 }
 function leavePastor(room) {
   const g = room.game;
@@ -477,7 +485,7 @@ function leavePastor(room) {
     g.phase = 'lady';
     return;
   }
-  advanceRound(room);
+  openNextTeam(room);
 }
 function finishLady(room, holderId, targetIdx, side) {
   const g = room.game;
@@ -487,7 +495,7 @@ function finishLady(room, holderId, targetIdx, side) {
   g.ladyUsed.push(t.id);
   g.lady = targetIdx;
   room.lastEvent = { seq: ++room.eventSeq, type: 'lady', holder: holderId, target: t.id };
-  advanceRound(room);
+  openNextTeam(room);
 }
 
 async function act(room, pid, type, data) {
@@ -863,7 +871,7 @@ async function act(room, pid, type, data) {
             await endGame(room, 'evil', '連續 5 次組隊被否決，壞人勝利');
             room.lastEvent = { ...room.lastEvent, prev: rec };
           } else {
-            g.leader = (g.leader + 1) % g.n;
+            passLeader(g);
             g.team = [];
             openDiscussion(g);
           }

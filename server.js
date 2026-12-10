@@ -1331,7 +1331,7 @@ const presenceGone = new Map();
 const PRESENCE_GRACE_MS = Number(process.env.PRESENCE_GRACE_MS) > 0 ? Number(process.env.PRESENCE_GRACE_MS) : 4000;
 const SPEAK_TURN_MS = Number(process.env.SPEAK_MS) > 0 ? Number(process.env.SPEAK_MS) : SPEAK_MS;
 let floorSerial = 1;
-const DISCOVER_RADIUS_KM = 5;
+const DISCOVER_RADIUS_KM = 15;
 const DISCOVER_TTL_MS = Number(process.env.DISCOVER_TTL_MS) > 0 ? Number(process.env.DISCOVER_TTL_MS) : 15 * 60 * 1000;
 const DISCOVER_MAX = 12;
 function voiceBucket(code) { let m = voicePub.get(code); if (!m) { m = new Map(); voicePub.set(code, m); } return m; }
@@ -1593,7 +1593,7 @@ function haversineKm(a, b) {
   const s1 = Math.sin(dLat / 2) ** 2, s2 = Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s1 + s2)));
 }
-function distanceLabel(km) { if (km <= 0.5) return '約 500 公尺內'; if (km <= 1) return '約 1 公里內'; if (km <= 2) return '約 2 公里內'; return '約 5 公里內'; }
+function distanceLabel(km) { if (km <= 0.5) return '約 500 公尺內'; if (km <= 1) return '約 1 公里內'; if (km <= 2) return '約 2 公里內'; if (km <= 5) return '約 5 公里內'; if (km <= 10) return '約 10 公里內'; return '約 15 公里內'; }
 function hostPublic(room) {
   const p = findPlayer(room, room.hostPid);
   let sock = null;

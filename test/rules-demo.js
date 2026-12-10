@@ -18,8 +18,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=97') && html.includes('app.js?v=95'), 'style cache is 97 and app cache is 95');
-assert(!html.includes('style.css?v=96') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93'), 'previous style 96 and app 93 are not reused');
+assert(html.includes('style.css?v=97') && html.includes('app.js?v=97'), 'style cache stays 97 and app cache is 97');
+assert(!html.includes('style.css?v=98') && !html.includes('style.css?v=96') && !html.includes('app.js?v=96') && !html.includes('app.js?v=95') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93'), 'style stays 97 and app caches 95 and 96 are not reused');
 assert(html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'review and voice caches stay put');
 assert(appSrc.includes('function rulesLadyDemo') && appSrc.includes('data-lady-view') && appSrc.includes('lady-reveal'), 'lady demo is in the rules helpers');
 assert(appSrc.includes('data-sword-view="holder"') && appSrc.includes('data-sword-view="room"') && appSrc.includes('不再計入魔法'), 'sword demo keeps the original card private and drops magic from the count');
@@ -28,6 +28,8 @@ assert(appSrc.includes('rulesQuestPopup(false, who)') && appSrc.includes('data-m
 assert(appSrc.includes('data-night=') && appSrc.includes('data-uf-branch'), 'unfaithful demo has the night view and the assassination branch');
 assert(appSrc.includes("rulesDemo('quest-good'") && appSrc.includes("rulesDemo('round-vote'") && appSrc.includes("rulesDemo('identity'") && appSrc.includes('rulesMerlinSlay'), 'core pages gain identity, vote, mission, and assassination demos');
 assert(appSrc.includes('questAskHtml(g, me)') && appSrc.includes('voteAskHtml({ round, team }, roster)'), 'demos call the live vote and mission builders');
+const demoPick = appSrc.slice(appSrc.indexOf("if (rd === 'qpick')"), appSrc.indexOf("if (rd === 'lady')"));
+assert(demoPick.includes('aria-disabled') && demoPick.includes('locked') && !demoPick.includes('toast') && !demoPick.includes('你只能出') && !appSrc.includes('不可按'), 'the rules demo reuses the fail card with no 不可按 label and a silent tap');
 const grid = appSrc.slice(appSrc.indexOf("case 'sides'"), appSrc.indexOf("case 'knows'"));
 assert(grid.includes('ROSTER.map') && grid.includes('data-a="rolepeek"'), '陣營 grid is still the roster peek');
 assert(!grid.includes('lancelot_good'), '蘭斯洛特 stays out of the 陣營 grid');
@@ -301,12 +303,13 @@ class CDP {
     const mission = await cdp.eval(`(() => {
       const d = document.querySelector('[data-demo="quest-good"]');
       const locked = d.querySelector('.qcard.ng');
-      return { ok: !!d.querySelector('.qcard.ok'), locked: locked.classList.contains('locked'), aria: locked.getAttribute('aria-disabled'), badge: locked.querySelector('.qlock').textContent, label: d.querySelector('.rules-demo-kicker').textContent };
+      return { ok: !!d.querySelector('.qcard.ok'), locked: locked.classList.contains('locked'), aria: locked.getAttribute('aria-disabled'), badge: locked.querySelector('.qlock') ? locked.querySelector('.qlock').textContent : '', pill: /不可按/.test(d.innerText || ''), note: (d.querySelector('.qpick-note') || {}).textContent || '', label: d.querySelector('.rules-demo-kicker').textContent };
     })()`);
-    assert(mission.ok && mission.locked && mission.aria === 'true' && mission.badge.includes('不可按') && mission.label.includes('示範'), 'a good player sees Failure locked');
+    assert(mission.ok && mission.locked && mission.aria === 'true' && !mission.badge && !mission.pill && mission.note.includes('你只能出「成功」') && mission.label.includes('示範'), 'a good player sees Failure locked, with no 不可按 pill');
+    const before = await cdp.eval(`document.querySelector('[data-demo="quest-good"] [data-qpick-status]').textContent`);
     await click('[data-demo="quest-good"] .qcard.ng');
-    const toast = await cdp.eval(`document.querySelector('#toast').textContent`);
-    assert(toast.includes('你只能出「成功」'), 'the locked fail card does not submit (' + toast + ')');
+    const afterFail = await cdp.eval(`(() => { const t = document.querySelector('#toast'); return { toast: t && !t.classList.contains('hidden') ? t.textContent : '', status: document.querySelector('[data-demo="quest-good"] [data-qpick-status]').textContent }; })()`);
+    assert(!afterFail.toast && afterFail.status === before, 'the locked fail card does nothing (' + JSON.stringify(afterFail) + ')');
     await click('[data-demo="quest-good"] .qcard.ok');
     const status = await cdp.eval(`document.querySelector('[data-demo="quest-good"] [data-qpick-status]').textContent`);
     assert(status.includes('成功'), 'success is only a demo pick (' + status + ')');

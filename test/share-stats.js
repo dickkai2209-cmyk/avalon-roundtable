@@ -69,7 +69,7 @@ class CDP {
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
   const dbSrc = fs.readFileSync(path.join(__dirname, '../db.js'), 'utf8');
-  assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
+  assert(html.includes('style.css?v=107') && html.includes('app.js?v=113'), 'style cache is 106 and app cache is 110');
   assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
   assert(app.includes('好人場數') && app.includes('壞人場數') && app.includes('抽得最多的角色') && app.includes('勝率最高的角色'), 'the share card names both camps, the most-drawn role, and the highest win rate');
   assert(!app.includes('胜率'), 'the win-rate label stays in Traditional Chinese');

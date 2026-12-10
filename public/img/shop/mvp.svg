@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <circle cx="60" cy="64" r="28" fill="#f6c445" stroke="#e0a100" stroke-width="3"/>
+  <path d="M60 22l6 16h16l-12 10 5 16-15-10-15 10 5-16-12-10h16z" fill="#fff6d0"/>
+  <text x="60" y="72" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#8a5a00">MVP</text>
+</svg>

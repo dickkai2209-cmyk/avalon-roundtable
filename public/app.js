@@ -38,8 +38,16 @@ const SERVANT_MALE = [
   { id: 'casual_male', n: '日常便服 · 男', need: 0, art: 'servant_casual_male' },
 ];
 const skinById = (id) => SKINS.find(k => k.id === id) || SERVANT_MALE.find(k => k.id === id);
+// 牧師、搗蛋鬼、騙子 only have the original card. 經典2 has no file, so that
+// variant stays off. 月影 / 鎏金 / 血月 are filters on the original card.
+const SKIN_OMIT = {
+  pastor: ['classic2'],
+  troublemaker: ['classic2'],
+  liar: ['classic2'],
+};
 const skinsFor = (role) => {
-  const base = SKINS.filter(s => !s.outfit || OUTFIT_ROLES.includes(role));
+  const omit = SKIN_OMIT[role] || [];
+  const base = SKINS.filter(s => (!s.outfit || OUTFIT_ROLES.includes(role)) && !omit.includes(s.id));
   if (role !== 'servant') return base;
   const out = [];
   for (const s of base) {
@@ -53,7 +61,8 @@ const ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'assassin', '
 // 數據統計 and the rules camp grid. 術士 is a pair that this list left out. 不忠僕從 is already in ROLE_ORDER.
 const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']).concat(['pastor', 'troublemaker', 'liar']);
 // 角色皮膚. 蘭斯洛特 has classic art and no outfit set, so 日常便服 / 節日盛裝 stay on OUTFIT_ROLES.
-const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil']);
+// 牧師、搗蛋鬼、騙子 are listed here too. skinsFor drops 經典2 for them.
+const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil', 'pastor', 'troublemaker', 'liar']);
 function pairName(k) {
   if (k === 'sorcerer_good') return '好人術士';
   if (k === 'sorcerer_evil') return '壞人術士';
@@ -206,7 +215,7 @@ function checkAch() { // one-time unlock celebration for 10次MVP
 }
 const refreshStats = () => api('/api/stats').then(s => { myStats = s; checkAch(); return s; }).catch(() => myStats);
 const rolePlayed = (r) => isGM() ? 1e9 : (((myStats.roles || {})[r] || {}).played || 0);
-const skinOf = (role) => { const s = skinById(skinSel[role]); const played = rolePlayed(role); return s && played >= s.need ? s.id : 'classic'; };
+const skinOf = (role) => { const s = skinById(skinSel[role]); const played = rolePlayed(role); const id = s && played >= s.need ? s.id : 'classic'; return (SKIN_OMIT[role] || []).includes(id) ? 'classic' : id; };
 function applyUser(u, stats) {
   if (!u) return;
   const prevGuest = LS.getItem('cc.guest');
@@ -443,6 +452,7 @@ ensureSession().then(() => {
     }
   }
   if (view === 'home' || view === 'support') render();
+  if (window.AvalonPets) AvalonPets.load();
 }).catch(() => {}); // start auth in parallel with the socket handshake
 // polling-first then upgrade: measured faster first connect through Render/Cloudflare (≈2 RTT vs ≈4 RTT for a direct WS handshake)
 const socket = io({ transports: ['polling', 'websocket'], query: { diff: '1' } });
@@ -477,6 +487,7 @@ if (window.AvalonVoice) AvalonVoice.attach(socket, {
   seated: () => !!(S && S.mySeat && !S.spectating),
   inRoom: () => !!(S && S.code),
   mode: () => !!(S && S.settings && S.settings.mic === true),
+  voiceMode: () => (S && S.settings && S.settings.voice) || 'turn',
 });
 let wakeT = setTimeout(() => { if (!socket.connected) $('#wake').classList.remove('hidden'); }, 2500);
 socket.on('connect', () => { clearTimeout(wakeT); $('#wake').classList.add('hidden'); });
@@ -862,7 +873,11 @@ const modalQueue = [];
 function queueModal(fn) { if ($('#modal').classList.contains('hidden')) fn(); else modalQueue.push(fn); }
 function modalQueueNext() { const f = modalQueue.shift(); if (f) setTimeout(f, 120); }
 $('#backBtn').onclick = () => go(view === 'detail' && viewArg && viewArg.from ? viewArg.from : 'home');
-function go(v, arg) { view = v; viewArg = arg || null; window.scrollTo(0, 0); render(); }
+function go(v, arg) {
+  const modal = $('#modal');
+  if (modal && !modal.classList.contains('hidden')) closeModal();
+  view = v; viewArg = arg || null; window.scrollTo(0, 0); render();
+}
 const people = () => (S && S.game ? S.game.seats : (S ? (S.seats || []).filter(s => !s.empty) : []));
 const P = (id, list) => (list || people()).find(x => x && x.id === id) || { name: '?', avatar: 'fox', bg: '#555' };
 function photoSrc(p) {
@@ -1411,9 +1426,17 @@ async function createRoom() {
   if (r.room) { clearHeld(); go('room'); }
   else if (r.stillSeated) go('home');
 }
-async function joinRoom(code) {
+function askRoomPin(code) {
+  openModal(`<h2>房間密碼</h2><input class="inp" id="pin" maxlength="4" inputmode="numeric" placeholder="4 位數字" aria-label="房間密碼"><p class="tiny muted">呢間房設了密碼。斷線重連如果本身已在房內，唔使再輸入。</p><button class="btn" id="ok">進入</button>`, (el) => {
+    const goPin = () => joinRoom(code, $('#pin', el).value.trim());
+    $('#ok', el).onclick = goPin;
+    $('#pin', el).onkeydown = (e) => { if (e.key === 'Enter') goPin(); };
+  });
+}
+async function joinRoom(code, pin) {
   await ensureSession();
-  const r = await emit('join', { code });
+  const r = await emit('join', { code, pin });
+  if (r && r.locked && !r.room) return askRoomPin(code);
   if (r.room) { closeModal(); waitingRoom = null; go('room'); if (r.spectating) toast('已進入觀戰'); }
   else if (r.stillSeated) { closeModal(); go('home'); }
   else if (r.error && heldRoom && heldRoom.code === String(code || '').toUpperCase() && /找不到/.test(r.error)) { clearHeld(); render(); }
@@ -1475,12 +1498,12 @@ function requestPosition() {
   });
 }
 function joinDialog() {
-  openModal(`<h2>加入房間</h2><input class="inp code-inp" id="cd" maxlength="4" placeholder="····" autocomplete="off" aria-label="4 位房間號">
+  openModal(`<h2>加入房間</h2><input class="inp code-inp" id="cd" maxlength="4" placeholder="····" autocomplete="off" aria-label="4 位房間號"><input class="inp" id="pin" maxlength="4" inputmode="numeric" placeholder="密碼（沒有就留空）" aria-label="房間密碼" style="margin-top:8px">
   <p class="muted small center">輸入同枱朋友的 4 位房間號，或用相機掃描他們的二維碼。未就座的玩家在遊戲進行中會以觀戰進入；你自己的座位會保留。</p><button class="btn" id="ok">進入圓桌</button>
   <button type="button" class="btn ghost" id="near">搜尋附近房間</button>
   <p class="tiny muted center">搜尋半徑 15 公里。要按一下先會問位置。</p><div id="nearbox"></div>`, (el) => {
     const cd = $('#cd', el); setTimeout(() => cd.focus(), 60);
-    const go2 = () => { const c = cd.value.trim().toUpperCase(); if (c.length !== 4) return toast('房間號為 4 位'); joinRoom(c); };
+    const go2 = () => { const c = cd.value.trim().toUpperCase(); if (c.length !== 4) return toast('房間號為 4 位'); joinRoom(c, ($('#pin', el).value || '').trim()); };
     $('#ok', el).onclick = go2; cd.onkeydown = (e) => { if (e.key === 'Enter') go2(); };
     const box = $('#nearbox', el), nearBtn = $('#near', el);
     const runNear = async () => {
@@ -1626,7 +1649,10 @@ function presetCard(pr) {
 function skinArt(role, skin = 'classic') {
   if (role === 'servant' && skin === 'classic_male') return 'servant_male';
   if (role === 'servant' && skin === 'casual_male') return 'servant_casual_male';
-  if (skin === 'classic2') return `${role}_classic2`;
+  if (skin === 'classic2') {
+    if ((SKIN_OMIT[role] || []).includes('classic2')) return role;
+    return `${role}_classic2`;
+  }
   let art = ROLE_ART[role] || role;
   if (OUTFIT_ROLES.includes(role) && (skin === 'casual' || skin === 'festive')) art = `${role}_${skin}`;
   return art;
@@ -1701,9 +1727,16 @@ function roundTable(seats, o = {}) {
     const mic = (window.AvalonVoice && AvalonVoice.glyph(s.id)) || '';
     const pres = (window.AvalonVoice && AvalonVoice.presence(!!s.online)) || '';
     const speakCls = (S && S.settings && S.settings.mic === true && S.floor && S.floor.speaker === s.id) ? ' is-speak' : '';
+    const goldSay = s.speechFrame ? ' gold-say' : '';
+    const petHtml = s.pet && s.pet.id ? `<span class="mini-pet" data-pet="${esc(s.pet.id)}"><img src="/img/pets/${esc(s.pet.id)}.png" alt=""></span>` : '';
+    const lastBub = (S && Array.isArray(S.bubbles) ? S.bubbles : []).filter(b => b && b.id === s.id).slice(-1)[0];
+    const bubOn = !(window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted());
+    const bubHtml = lastBub && bubOn ? `<span class="pet-bub${s.frame === 'lady_bubble' ? ' lady' : ''}">${esc(lastBub.text)}</span>` : '';
     const pickArt = String(cls).includes('gold-pick') ? PICK_FLAG + PICK_STARS : '';
-    return `<div class="st ${cls}${speakCls}" style="${pos}" data-sid="${s.id}" data-id="${s.id}" data-seat="${seatNo}" ${actAttr}>
-      <div class="mk">${o.marker ? o.marker(s, i) : ''}</div>${o.marks ? o.marks(s, i) : ''}${av(s, avSize, palSide, ownLook, hostRelease)}${pickArt}${mic}${pres}${o.badge ? o.badge(s, i) : ''}${o.label ? o.label(s, i) : ''}<div class="st-meta"><div class="nm">${esc(s.name)}</div>${o.sub ? `<div class="st-pills">${o.sub(s, i)}</div>` : ''}</div></div>`;
+    const face = av(s, avSize, palSide, ownLook, hostRelease);
+    const facePet = petHtml ? face.replace(/<\/span>$/, petHtml + '</span>') : face;
+    return `<div class="st ${cls}${speakCls}${goldSay}" style="${pos}" data-sid="${s.id}" data-id="${s.id}" data-seat="${seatNo}" ${actAttr}>
+      <div class="mk">${o.marker ? o.marker(s, i) : ''}</div>${o.marks ? o.marks(s, i) : ''}${facePet}${bubHtml}${pickArt}${mic}${pres}${o.badge ? o.badge(s, i) : ''}${o.label ? o.label(s, i) : ''}<div class="st-meta"><div class="nm">${esc(s.name)}</div>${o.sub ? `<div class="st-pills">${o.sub(s, i)}</div>` : ''}</div></div>`;
   }).join('');
   return `<div class="rt">${o.emote ? '<button class="emote-btn" data-a="emote" aria-label="表情"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="11" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="10.3" r="1.2" fill="currentColor"/><circle cx="13.8" cy="10.3" r="1.2" fill="currentColor"/><path d="M7.6 14q3.4 3.2 6.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M19.5 2.5v5M17 5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' : ''}<div class="table"><div class="ctr">${o.center || ''}</div></div>${nums.join('')}${st}</div>`;
 }
@@ -2214,7 +2247,8 @@ function seatLookKey(wrap) {
   const pals = [...wrap.querySelectorAll('[data-pal]')].map(n => n.getAttribute('data-pal') || '').join(',');
   const povs = [...wrap.querySelectorAll('img.pov')].map(n => n.getAttribute('src') || '').join(',');
   const coffee = wrap.querySelector('svg.coffee') ? '1' : '';
-  return [wrap.className, wrap.getAttribute('data-a') || '', face && face.getAttribute('style') || '', img && img.getAttribute('src') || '', img && img.getAttribute('width') || '', pals, povs, coffee].join('|');
+  const pet = wrap.querySelector('.mini-pet img');
+  return [wrap.className, wrap.getAttribute('data-a') || '', face && face.getAttribute('style') || '', img && img.getAttribute('src') || '', img && img.getAttribute('width') || '', pals, povs, coffee, pet && pet.getAttribute('src') || ''].join('|');
 }
 function setHTML(el, html) {
   if (el._html === html) return false;
@@ -2237,7 +2271,7 @@ function render() {
   if (view === 'room' && !inRoom && !waitingRoom) view = 'home';
   if (window.AvalonAudio) AvalonAudio.scene(view === 'room' && S && S.code && S.game && S.game.phase !== 'end' ? 'game' : 'lobby');
   $('#backBtn').classList.toggle('hidden', view === 'home');
-  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜' };
+  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
   const inRoomView = !!(view === 'room' && inRoom);
   const liveGame = !!(inRoomView && S.game && S.game.phase !== 'end');
   const bar = document.querySelector('.topbar');
@@ -2279,8 +2313,19 @@ function render() {
   const titleEl = $('#topTitle');
   if (view === 'room' && inRoom) {
     titleEl.innerHTML = `圓桌 <button type="button" class="top-code" data-a="copycode" title="複製房間號">${esc(S.code)}</button>`;
+  } else if (view === 'shop') {
+    titleEl.innerHTML = '<span class="tstack"><b>聖杯商城</b><small>盲盒抽蛋</small></span>';
   } else {
     titleEl.textContent = titles[view] || 'HK阿瓦隆';
+  }
+  const pills = $('#topPills');
+  if (pills) {
+    const pillHtml = view === 'home' ? currencyPills(false) : view === 'shop' ? currencyPills(true) : '';
+    if (pills._html !== pillHtml) { pills._html = pillHtml; pills.innerHTML = pillHtml; }
+  }
+  if (bar) {
+    bar.classList.toggle('homebar', view === 'home');
+    bar.classList.toggle('shopbar', view === 'shop');
   }
   if (view !== 'home' && view !== 'room') app._html = null;
   if (view === 'home') setHTML(app, homeHtml());
@@ -2340,7 +2385,12 @@ function render() {
   }
   else if (view === 'detail') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadDetail(viewArg.gid); }
   else if (view === 'support') { app.innerHTML = supportHtml(); }
+  else if (view === 'pets' || view === 'bag' || view === 'shop') {
+    if (window.AvalonPets) AvalonPets.mount(app, view);
+    else app.innerHTML = '<div class="card center muted">載入中…</div>';
+  }
 }
+window.render = render;
 function resumeCard() {
   const liveS = S && S.code ? S : null;
   const code = liveS ? liveS.code : (heldRoom && heldRoom.code);
@@ -2356,30 +2406,57 @@ function resumeCard() {
     : (spectating && playing ? '<button type="button" class="btn ghost" data-a="leave">離開此房間</button>' : '');
   return `<div class="card resume-card" data-held="${esc(code)}"><div class="resume-copy"><span class="code">${esc(code)}</span>${liveS && liveS.isHost ? '<span class="badge host">房主</span>' : ''}${sub}</div><button type="button" class="btn" data-a="toroom">返回房間</button>${leaveBtn}</div>`;
 }
+function equippedPetLine() {
+  const e = window.__econ;
+  if (!e || !e.equipped || !e.pets || !e.pets[e.equipped]) return '';
+  const meta = ((e.catalog && e.catalog.pets) || []).find(p => p.id === e.equipped);
+  const art = meta && meta.art ? meta.art : e.equipped;
+  return `<div class="petline">出戰中：${esc(meta ? meta.name : '夥伴')} Lv.${e.pets[e.equipped].level} <img src="/img/pets/${esc(art)}.png" alt=""></div>`;
+}
+function bagCountBadge() {
+  const e = window.__econ;
+  if (!e || !e.items) return '';
+  const n = Object.values(e.items).reduce((s, v) => s + (Number(v) || 0), 0);
+  return n > 0 ? `<span class="flag count">x${n}</span>` : '';
+}
+function currencyPills(plus) {
+  const e = window.__econ;
+  const coins = e ? Number(e.coins).toLocaleString('en-US') : '…';
+  const gems = e ? Number(e.diamonds).toLocaleString('en-US') : '…';
+  const plusGold = plus ? '<button type="button" data-a="curplus" aria-label="金幣說明">+</button>' : '';
+  const plusGem = plus ? '<button type="button" data-a="curplus" aria-label="鑽石說明">+</button>' : '';
+  return `<div class="curbar"><span class="cur gold"><i aria-hidden="true"></i><b>${coins}</b>${plusGold}</span><span class="cur gem"><i aria-hidden="true"></i><b>${gems}</b>${plusGem}</span></div>`;
+}
 function homeHtml() {
   const inRoom = (S && S.code) || (heldRoom && heldRoom.code);
   const vc = account ? account.vetoCards : null;
-  return `  <div class="card prof-head">
+  const signed = account && (account.username || account.google);
+  return `<div class="card prof-head">
     <div class="prof-row">
-    <div class="row" data-a="profile" style="cursor:pointer;flex:1;min-width:0">${av(profile, 60)}
-      <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div><div class="skel" style="width:80px;margin-top:6px"></div>'}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">回避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/10'}</div>` : ''}</div></div>
+    <div class="row home-id" data-a="profile" style="cursor:pointer;flex:1;min-width:0">${av(profile, 64)}
+      <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div>'}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">迴避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/10'}</div>` : ''}</div></div>
     <div class="prof-actions"><button type="button" class="btn sm ghost pa" data-a="profile">✎ 編輯檔案</button><button type="button" class="btn sm ghost pa" data-a="ptab" data-t="pendant">🎀 頭像掛件</button></div>
     </div>
-    <div class="acct">${account && (account.username || account.google) ? `<div class="row between acct-row"><div class="acct-status">已登入${account.google ? '<span class="badge">Google</span>' : ''}</div><button type="button" class="btn sm dark acct-out" data-a="logout">登出</button></div>` : `<div class="tiny muted">目前是訪客。註冊或用 Google 登入後，資料永久保存、換機也能找回。</div><div class="btns"><button class="btn sm" data-a="register">註冊帳號</button><button class="btn sm ghost" data-a="login">登入</button></div>`}</div>
+    ${equippedPetLine()}
+    ${signed ? `<div class="acct"><div class="row between acct-row"><div class="acct-status">已登入${account.google ? '<span class="badge">Google</span>' : ''}</div><button type="button" class="btn sm dark acct-out" data-a="logout">登出</button></div></div>` : ''}
   </div>
   ${inRoom ? resumeCard() : ''}
   ${inRoom ? '' : `<div class="bigcards">
     <div class="bigcard create" data-a="create"><div class="ic">⚔️</div><b>建立房間</b><span>我做房主</span></div>
     <div class="bigcard join" data-a="join"><div class="ic">🛡️</div><b>加入房間</b><span>輸入 4 位房間號</span></div>
+  </div>
+  <div class="hubtiles">
+    <button type="button" class="hub" data-a="go" data-v="pets"><span class="flag new">NEW</span><img src="/img/pets/owl.png" alt=""><b>圓桌夥伴</b><small>寵物系統</small></button>
+    <button type="button" class="hub" data-a="go" data-v="bag">${bagCountBadge()}<img src="/img/shop/backpack.svg" alt=""><b>道具背包</b><small>魔法行囊</small></button>
+    <button type="button" class="hub" data-a="go" data-v="shop"><span class="flag hot">熱門</span><img src="/img/shop/egg.svg" alt=""><b>聖杯商城</b><small>盲盒抽蛋</small></button>
   </div>`}
-  <div class="card menu" style="margin-top:14px">
-    <div class="item" data-a="go" data-v="history"><span class="ic">📜</span><span class="grow">歷史記錄</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="stats"><span class="ic">📊</span><span class="grow">數據統計</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="skins"><span class="ic">🎴</span><span class="grow">角色皮膚</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="board"><span class="ic">🏆</span><span class="grow">排行榜</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="rules"><span class="ic">📖</span><span class="grow">規則介紹</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div>
-    <div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>
+  <div class="card menu home-menu">
+    <div class="item" data-a="go" data-v="history"><span class="ic"><img src="/img/home/scroll.svg" alt=""></span><span class="grow">歷史記錄</span><span class="chev">›</span></div>
+    <div class="item" data-a="go" data-v="stats"><span class="ic"><img src="/img/home/chart.svg" alt=""></span><span class="grow">數據統計</span><span class="chev">›</span></div>
+    <div class="item" data-a="go" data-v="skins"><span class="ic"><img src="/img/home/skin.svg" alt=""></span><span class="grow">角色皮膚</span><span class="chev">›</span></div>
+    <div class="item" data-a="go" data-v="board"><span class="ic"><img src="/img/home/trophy.svg" alt=""></span><span class="grow">排行榜</span><span class="chev">›</span></div>
+    <div class="item" data-a="go" data-v="rules"><span class="ic"><img src="/img/home/book.svg" alt=""></span><span class="grow">規則介紹</span><span class="chev">›</span></div>
+    <div class="item" data-a="sys"><span class="ic"><img src="/img/home/gear.svg" alt=""></span><span class="grow">系統設置</span><span class="chev">›</span></div>
   </div>
   <div class="footer"><span class="credit">HK阿瓦隆 · by Amigosparty · v3.1</span><br><span class="credit2 sponsor">${AMIGOS} Amigosparty · Teddy Design Limited</span><br><span class="credit2"><a href="/privacy" target="_blank" rel="noopener">私隱政策</a> · <a href="/terms" target="_blank" rel="noopener">使用條款</a></span></div>`;
 }
@@ -2561,13 +2638,41 @@ function cfgSheetHtml() {
 function lobbyOwnLook() {
   return !!(view === 'room' && S && !S.game && !S.spectating && S.mySeat);
 }
+function clothName() {
+  const c = S && S.settings && S.settings.cloth;
+  return c === 'neon' || c === 'camelot' ? c : '';
+}
+function roomTools() {
+  const mute = window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted();
+  const mine = (S.seats || []).find(p => p && p.id === S.meId);
+  const cat = mine && mine.pet && mine.pet.id === 'blackcat';
+  return `<div class="room-tools"><button type="button" class="chip${mute ? ' on' : ''}" data-a="bubblemute">${mute ? '氣泡已靜音' : '靜音氣泡'}</button>${cat ? '<button type="button" class="chip" data-a="bubble" data-t="懷疑眼神">懷疑眼神</button>' : ''}</div>`;
+}
+function voiceDock() {
+  if (!S || !S.settings || S.settings.mic !== true) return '';
+  const mode = S.settings.voice || 'turn';
+  const label = mode === 'open' ? '自由麥' : mode === 'hand' ? '舉手控麥' : '順序麥';
+  const modes = [['open', '自由麥'], ['turn', '順序麥'], ['hand', '舉手控麥']];
+  const switches = S.isHost ? `<div class="voice-modes">${modes.map(([k, n]) => `<button type="button" data-a="voice" data-v="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : `<div class="tiny muted">發言規則：${label}</div>`;
+  let hands = '';
+  if (mode === 'hand') {
+    const up = (S.hands || []).includes(S.meId);
+    const canGrant = S.isHost || (S.game && S.game.phase !== 'end' && S.game.leaderId === S.meId);
+    hands = `<div class="hands"><button type="button" class="btn sm ${up ? 'ghost' : ''}" data-a="hand" data-up="${up ? '0' : '1'}">${up ? '放下手' : '舉手'}</button>${canGrant ? (S.hands || []).map(id => `<button type="button" class="btn sm ghost" data-a="grant" data-id="${esc(id)}">放麥 ${esc(id.slice(0, 4))}</button>`).join('') + '<button type="button" class="btn sm ghost" data-a="grant" data-id="">收回</button>' : ''}</div>`;
+  }
+  return `<div class="voice-dock" data-voice="${mode}"><div class="row between"><b>麥克風 · ${label}</b><button type="button" class="btn sm voice-main" data-a="mic">${mode === 'hand' ? '開麥' : '開／關麥'}</button></div><div class="tiny muted">瀏覽器會做回音消除同降噪。未有付費 TURN，部分網絡未必接通。</div>${switches}${hands}</div>`;
+}
+function clothDock() {
+  if (!S || !S.isHost || (S.game && S.game.phase !== 'end')) return '';
+  return `<div class="voice-dock"><b>桌布</b><div class="voice-modes"><button type="button" data-a="cloth" data-cloth="" class="${!clothName() ? 'on' : ''}">淺色桌</button><button type="button" data-a="cloth" data-cloth="neon" class="${clothName() === 'neon' ? 'on' : ''}">霓虹桌布</button><button type="button" data-a="cloth" data-cloth="camelot" class="${clothName() === 'camelot' ? 'on' : ''}">金紋桌布</button><button type="button" data-a="setpin">房間密碼</button></div><div class="tiny muted">桌布蓋滿方形房間卡，上面沒有字。</div></div>`;
+}
 function lobbyHtml() {
   const n = S.capacity, x = S.seated, s = S.settings, host = S.isHost;
   const me = (S.seats || []).find(p => p && p.id === S.meId);
   const vc = S.myVetoCards == null ? (account && account.vetoCards) : S.myVetoCards;
   const specBar = S.spectating ? `<div class="specbar">👁 觀戰中${(S.spectators||[]).length ? ' · ' + S.spectators.length + ' 人' : ''}</div>${(S.spectators||[]).length ? `<div class="speclist">${S.spectators.map(p => `<span class="spec-i">${av(p,22)}<i>${esc(p.name)}</i></span>`).join('')}</div>` : ''}` : ((S.spectators||[]).length ? `<div class="speclist">${S.spectators.map(p => `<span class="spec-i">${av(p,22)}<i>${esc(p.name)}</i></span>`).join('')}</div>` : '');
   return `${roomHead()}${(window.AvalonVoice && AvalonVoice.barHtml()) || ''}${specBar}
-  <div class="card tbl">${roundTable(S.seats, {
+  <div class="card tbl${clothName() ? ' cloth-' + clothName() : ''}">${roomTools()}${roundTable(S.seats, {
       seatClick: 'seat', emote: true, lobbyLook: lobbyOwnLook(), hostRelease: !!host,
       marker: p => (p.ready ? '✅' : ''),
       cls: p => (p.isHost || p.id === S.hostId ? 'host' : ''),
@@ -2582,7 +2687,7 @@ function lobbyHtml() {
   <div class="bottombar">${avoidBtn()}
     ${host ? `<button class="btn" data-a="start" ${x === n && !(s.board === 'sorcerer' && S.preset && S.preset.sorcererFit && S.preset.sorcererFit !== 'ok') && !(s.board === 'pastor' && n !== 10) ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
-  </div>${micSayHtml()}`;
+  </div>${clothDock()}${voiceDock()}${micSayHtml()}`;
 }
 function voteAskHtml(g, list) {
   return `<div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 組隊投票</div>
@@ -2758,8 +2863,9 @@ function gameHtml() {
     center,
   });
   const micCard = S.isHost ? `<div class="card micmode"><div class="toggle"><div class="grow"><b>麥克風模式</b><div class="muted small">${S.settings && S.settings.mic ? '已開啟。每人要自己點頭像右下角。' : '未開啟。頭像上不會顯示咪。'}</div></div><button type="button" class="sw ${S.settings && S.settings.mic ? 'on' : ''}" data-a="tg" data-k="mic" aria-label="麥克風模式"></button></div></div>` : '';
+  const reward = ended ? petRewardHtml(g) : '';
   return `${(window.AvalonVoice && AvalonVoice.barHtml()) || ''}${floorCard}${!me ? '<div class="specbar" data-spec="live">👁 觀戰中 · 唔會看到隱藏身分</div>' : ''}<div class="card">${trackHtml(g)}</div>
-  <div class="card${pickLive ? ' pick-live' : ''}" style="padding:42px 10px 40px">${table}</div>
+  <div class="card room-card tbl${clothName() ? ' cloth-' + clothName() : ''}${pickLive ? ' pick-live' : ''}" style="padding:42px 10px 40px">${roomTools()}${table}</div>
   <div class="card thist" id="teamhist">${teamHistoryHtml(g)}${ended ? '' : markLegend()}</div>
   ${micCard}
   ${ladyChainHtml(g.ladyLog, g.seats, ended) ? `<div class="card">${ladyChainHtml(g.ladyLog, g.seats, ended)}</div>` : ''}
@@ -2768,7 +2874,13 @@ function gameHtml() {
   ${ended ? `<div id="detail">${detailHtml(liveRecord(g))}</div>` : ''}
   ${ended ? `<div class="end-next">${S.isHost ? '<button type="button" class="btn" data-a="lobby">🔁 再來一局（保留座位）</button>' : '<p class="end-wait">等待房主開新一局（座位保留）</p>'}</div>` : ''}
   ${me && !ended ? `<button type="button" class="myrole-fab" data-a="role" aria-label="我的身份"><span class="mini-back" style="background-image:url(${thumb(cardBackOf())})"></span><span>我的身份</span></button>` : ''}
-  ${micSayHtml()}${actionPop}`;
+  ${reward}${voiceDock()}${micSayHtml()}${actionPop}`;
+}
+function petRewardHtml(g) {
+  const row = (g.petRewards || []).find(r => r && r.id === S.meId);
+  if (!row) return '';
+  const notes = (row.notes || []).map(n => `<span>${esc(n)}</span>`).join('');
+  return `<div class="card pet-reward"><b>夥伴結算</b><div>金幣 +${row.coins || 0} · EXP +${row.exp || 0}${row.diamonds ? ' · 鑽石 +' + row.diamonds : ''}</div><div>${notes}</div></div>`;
 }
 function floorClock(msLeft) {
   const sec = Math.max(0, Math.ceil(msLeft / 1000));
@@ -2776,6 +2888,7 @@ function floorClock(msLeft) {
 }
 function floorBar() {
   if (!S || !S.game || S.game.phase !== 'team' || !S.settings || S.settings.mic !== true) return '';
+  if ((S.settings.voice || 'turn') !== 'turn') return '';
   const f = S.floor;
   if (!f || f.status === 'select') return f && f.status === 'select' ? '' : (S.isHost ? '<div class="card floorbar"><button type="button" class="btn sm" data-a="floorrestart">開始發言</button></div>' : '');
   const who = (S.game.seats || []).find(s => s.id === f.speaker);
@@ -4589,6 +4702,21 @@ document.addEventListener('click', async (e) => {
     case 'profile': return editProfile();
     case 'ptab': return editProfile(null, el.dataset.t);
     case 'about': return openModal(`<h2>關於</h2><div class="center">${LOGO}<div class="name" style="margin-top:6px">HK阿瓦隆</div><div class="small muted">版本 3.1 · 網頁版阿瓦隆多人遊戲</div><div class="small" style="margin-top:10px">by <b class="gold">Amigosparty</b></div><div class="tiny muted sponsor">${AMIGOS} Design by Teddy Design Limited</div><div class="tiny muted" style="margin-top:8px">原創美術 · 角色立繪、動物頭像、掛件皆為本作原創</div></div><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+    case 'curplus': return toast('金幣同鑽石只可以喺遊戲裡面獲得，唔會跳去付款');
+    case 'sys': {
+      const guest = !(account && (account.username || account.google));
+      const auth = guest ? '<div class="item" data-a="login"><span class="ic">🔑</span><span class="grow">登入</span><span class="chev">›</span></div><div class="item" data-a="register"><span class="ic">✎</span><span class="grow">註冊帳號</span><span class="chev">›</span></div>' : '';
+      return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+    }
+    case 'petact': return window.AvalonPets && AvalonPets.act(el.dataset.op, el.dataset);
+    case 'bubblemute': if (window.AvalonPets) AvalonPets.toggleBubbles(); return render();
+    case 'bubble': return emit('pet:bubble', { text: el.dataset.t || '加油' });
+    case 'voice': return act('settings', { voice: el.dataset.v });
+    case 'hand': return act('hand', { up: el.dataset.up !== '0' });
+    case 'grant': return act('grant', { id: el.dataset.id || '' });
+    case 'cloth': return act('cloth', { cloth: el.dataset.cloth || '' });
+    case 'setpin': return openModal(`<h2>房間密碼</h2><input class="inp" id="pin" maxlength="4" inputmode="numeric" placeholder="4 位數字，留空就取消"><p class="tiny muted">只會存在伺服器。其他玩家的畫面只會知道這間房有沒有鎖。</p><button class="btn" id="ok">儲存</button>`, el2 => { $('#ok', el2).onclick = async () => { const r = await act('password', { pin: $('#pin', el2).value.trim() }); if (r && r.ok) closeModal(); }; });
+    case 'mutepeer': e.stopPropagation(); if (window.AvalonVoice && AvalonVoice.mutePeer) AvalonVoice.mutePeer(el.dataset.id); return;
     case 'supportpay': return startSupport();
     case 'cfg': cfgOpen = true; openModal(cfgSheetHtml()); cfgOpen = true; return;
     case 'cfgclose': return closeModal();
@@ -4735,6 +4863,7 @@ document.addEventListener('click', async (e) => {
       }
       const p = (S.seats||[]).find(x => x && x.id === id); if (!p) return;
       return openModal(`<h2>騎士名片</h2><div class="center namecard">${av(p,56)}<div class="name">${esc(p.name)}${p.badge ? '<span class="supb">支持者</span>' : ''}</div><div class="small muted">座位 ${p.seat}${p.isHost?' · 房主':''}${p.online?'':' · 離線'}</div></div>
+        ${S.settings && S.settings.mic ? `<button type="button" class="btn ghost" data-a="mutepeer" data-id="${esc(id)}">靜音這位玩家</button>` : ''}
         ${S.isHost?`<div class="btns"><button class="btn ghost" data-x="stand">請他離座</button><button class="btn ghost" data-x="tr">轉讓房主</button></div><button class="btn dark" data-x="kick" style="color:#ff8b9c">移出房間</button>`:''}
         <button class="btn" id="ok">關閉</button>`, el2 => {
           const bind = (sel, fn) => { const b=el2.querySelector(sel); if (b) b.onclick = fn; };

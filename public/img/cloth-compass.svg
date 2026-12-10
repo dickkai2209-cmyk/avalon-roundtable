@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <filter id="g" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#1a1448"/>
+      <stop offset="1" stop-color="#070814" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="100" cy="100" r="78" fill="url(#core)"/>
+  <g filter="url(#g)" fill="none" stroke-linejoin="round">
+    <path d="M100 8l14 62-14 8-14-8z" fill="#39e7ff" stroke="#bff8ff" stroke-width="1"/>
+    <path d="M100 192l14-62-14-8-14 8z" fill="#39e7ff" stroke="#bff8ff" stroke-width="1"/>
+    <path d="M8 100l62-14 8 14-8 14z" fill="#39e7ff" stroke="#bff8ff" stroke-width="1"/>
+    <path d="M192 100l-62-14-8 14 8 14z" fill="#39e7ff" stroke="#bff8ff" stroke-width="1"/>
+    <path d="M32 32l40 22 8 8-22-40z" fill="#7af3ff" opacity=".9"/>
+    <path d="M168 32l-40 22-8 8 22-40z" fill="#7af3ff" opacity=".9"/>
+    <path d="M32 168l40-22 8-8-22 40z" fill="#7af3ff" opacity=".9"/>
+    <path d="M168 168l-40-22-8-8 22 40z" fill="#7af3ff" opacity=".9"/>
+    <path d="M100 46l16 38 38 16-38 16-16 38-16-38-38-16 38-16z" fill="#ff4fd8" opacity=".92" stroke="#ffd0f2" stroke-width="1"/>
+    <circle cx="100" cy="100" r="34" stroke="#39e7ff" stroke-width="2" opacity=".85"/>
+    <circle cx="100" cy="100" r="22" stroke="#ff4fd8" stroke-width="1.6" opacity=".8"/>
+  </g>
+</svg>

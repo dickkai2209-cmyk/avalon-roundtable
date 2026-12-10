@@ -149,7 +149,7 @@ async function hook(objType, object, id) {
   assert(!html.includes('tlogo" src="/img/amigos.webp"') && !html.includes('class="tlogo" src="/img/amigos.webp"'), 'Amigos is not the header mark');
   assert(app.includes('class="amigos-mark"') && app.includes('Amigosparty') && app.includes('Teddy Design Limited'), 'Amigos stays a sponsor credit');
   assert(app.includes('旺角霓虹'), 'card-back name 旺角霓虹 is left as venue flavour');
-  assert(html.includes('style.css?v=106') && html.includes('app.js?v=110') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 106, app cache is 110, review cache is 4, and voice stays 5');
+  assert(html.includes('style.css?v=107') && html.includes('app.js?v=113') && html.includes('review.js?v=4') && html.includes('voice.js?v=6'), 'style cache is 106, app cache is 110, review cache is 4, and voice stays 5');
   assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
   assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
   assert(!app.includes("if (profile.pendant === 'coffee') profile.pendant = 'none'"), 'a saved coffee pendant is kept on load');
@@ -194,10 +194,13 @@ async function hook(objType, object, id) {
   assert(!ui.includes('¥') && !ui.includes('请开发者') && !ui.includes('头像挂件'), 'support UI is Traditional Chinese and not CNY');
   const home = app.slice(app.indexOf('function homeHtml'), app.indexOf('function supportIcon'));
   assert(!home.includes('support-entry'), 'home has no full-width support button');
-  const menuSrc = home.slice(home.indexOf('class="card menu"'), home.indexOf('class="footer"'));
+  assert(!home.includes('目前是訪客') && !home.includes('data-v="support"'), 'home drops the guest banner and the support row');
+  const menuSrc = home.slice(home.indexOf('class="card menu home-menu"'), home.indexOf('class="footer"'));
   const labels = [...menuSrc.matchAll(/class="grow">([^<]+)</g)].map(m => m[1]);
-  assert(labels.join(',') === '歷史記錄,數據統計,角色皮膚,排行榜,規則介紹,支持我哋,版本', 'support row sits under 規則介紹 (' + labels.join(',') + ')');
-  assert(menuSrc.includes('<div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div>'), 'support menu row keeps the coffee emoji and chevron');
+  assert(labels.join(',') === '歷史記錄,數據統計,角色皮膚,排行榜,規則介紹,系統設置', 'home menu is the six tiles (' + labels.join(',') + ')');
+  const sys = app.slice(app.indexOf("case 'sys'"), app.indexOf("case 'petact'"));
+  assert(sys.includes('<div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div>'), 'settings keeps the support row');
+  assert(sys.includes('>版本<'), 'settings keeps the version row');
   assert(!css.includes('.support-entry'), 'unused support-entry CSS is removed');
 
   assert(support.UNIT_AMOUNT === 1500 && support.CURRENCY === 'hkd' && support.LABEL === 'HK$15', 'amount is HK$15');
@@ -486,7 +489,7 @@ async function hook(objType, object, id) {
   const openSupport = async (w, h) => {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: APP });
-    const ready = await evalj(`new Promise(r => { const t=setInterval(()=>{ const title=document.querySelector('#topTitle'); const img=document.querySelector('.tlogo.merlin'); const row=document.querySelector('.card.menu [data-a="go"][data-v="support"]'); if(title && title.textContent==='HK阿瓦隆' && img && img.complete && img.naturalWidth>0 && row && !document.querySelector('.support-entry')){ clearInterval(t); r(1);} }, 40); setTimeout(()=>r(0), 8000); })`);
+    const ready = await evalj(`new Promise(r => { const t=setInterval(()=>{ const title=document.querySelector('#topTitle'); const img=document.querySelector('.tlogo.merlin'); const row=document.querySelector('.home-menu [data-a="sys"]'); const sup=document.querySelector('.home-menu [data-v="support"]'); if(title && title.textContent==='HK阿瓦隆' && img && img.complete && img.naturalWidth>0 && row && !sup && !document.querySelector('.support-entry')){ clearInterval(t); r(1);} }, 40); setTimeout(()=>r(0), 8000); })`);
     assert(ready === 1, w + ' home header is ready');
     return evalj(`(() => { const img=document.querySelector('.tlogo.merlin'); const title=document.querySelector('#topTitle'); const ir=img.getBoundingClientRect(); const tr=title.getBoundingClientRect(); return { src: img.getAttribute('src'), title: title.textContent, w: Math.round(ir.width), h: Math.round(ir.height), overlap: !(ir.right < tr.left || tr.right < ir.left) }; })()`);
   };
@@ -504,10 +507,13 @@ async function hook(objType, object, id) {
     assert(head.src.includes('logo-merlin') && head.title === 'HK阿瓦隆' && head.w >= 24 && head.h >= 24, w + ' header is Merlin + HK阿瓦隆');
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(OUT, 'header-' + w + '.png'), Buffer.from(data, 'base64'));
-    const menu = await evalj(`(() => { const items=[...document.querySelectorAll('.card.menu .item .grow')].map(el => el.textContent.trim()); const row=document.querySelector('.card.menu [data-a="go"][data-v="support"]'); const rules=items.indexOf('規則介紹'); const sup=items.indexOf('支持我哋'); const ver=items.indexOf('版本'); return { items, blue: !!document.querySelector('.support-entry'), coffee: row && row.querySelector('.ic') ? row.querySelector('.ic').textContent : '', chev: !!(row && row.querySelector('.chev')), orderOk: rules >= 0 && sup === rules + 1 && ver === sup + 1 }; })()`);
-    assert(!menu.blue && menu.orderOk && menu.coffee === '☕' && menu.chev, w + ' menu has 支持我哋 under 規則介紹 and no blue button ' + JSON.stringify(menu));
+    const menu = await evalj(`(() => { const items=[...document.querySelectorAll('.home-menu .item .grow')].map(el => el.textContent.trim()); const rules=items.indexOf('規則介紹'); const sys=items.indexOf('系統設置'); return { items, blue: !!document.querySelector('.support-entry'), sup: items.includes('支持我哋'), ver: items.includes('版本'), orderOk: rules >= 0 && sys === rules + 1 }; })()`);
+    assert(!menu.blue && !menu.sup && !menu.ver && menu.orderOk, w + ' home menu ends at 系統設置 ' + JSON.stringify(menu));
     await fullShot('home-menu-' + w + '.png', w);
-    await evalj(`document.querySelector('.card.menu [data-a="go"][data-v="support"]').click()`);
+    await evalj(`document.querySelector('.home-menu [data-a="sys"]').click()`);
+    const opened = await evalj(`new Promise(r => { const t=setInterval(()=>{ const row=document.querySelector('#sheet [data-a="go"][data-v="support"]'); if(row && row.querySelector('.ic') && row.querySelector('.ic').textContent==='☕' && row.querySelector('.chev')){ clearInterval(t); r(1);} }, 30); setTimeout(()=>r(0), 4000); })`);
+    assert(opened === 1, w + ' settings keeps the support row');
+    await evalj(`document.querySelector('#sheet [data-a="go"][data-v="support"]').click()`);
     const shown = await evalj(supportReady(`document.body.innerText.includes('購買會隨機解鎖六款圓框掛件')`));
     assert(shown.includes('HK$15 支持') && shown.includes('一杯咖啡') && shown.includes('支持者表情') && shown.includes('購買會隨機解鎖六款圓框掛件') && shown.includes('購買前不會公布是哪六款') && !shown.includes('去廣告') && !shown.includes('¥') && !shown.includes('已有'), w + ' support screen offers six charms before purchase');
     const icon = await evalj(`(() => { const el = document.querySelector('.support-ic .pov.coffee'); const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return { pos: cs.position, w: Math.round(r.width), h: Math.round(r.height) }; })()`);
@@ -529,9 +535,11 @@ async function hook(objType, object, id) {
   const shootAfter = async (w, h) => {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await send('Page.navigate', { url: APP });
-    const ready = await evalj(`new Promise(r => { const t=setInterval(()=>{ const name=document.querySelector('.prof-head .name'); const row=document.querySelector('.card.menu [data-a="go"][data-v="support"]'); if(name && name.textContent.includes('舊支持') && name.textContent.includes('支持者') && row && !document.querySelector('.support-entry')){ clearInterval(t); r({ok:1});} }, 40); setTimeout(()=>r({ok:0, token:(localStorage.getItem('cc.token')||'').slice(0,8), text:(document.body.innerText||'').slice(0,280)}), 8000); })`);
+    const ready = await evalj(`new Promise(r => { const t=setInterval(()=>{ const name=document.querySelector('.prof-head .name'); const row=document.querySelector('.home-menu [data-a="sys"]'); if(name && name.textContent.includes('舊支持') && name.textContent.includes('支持者') && row && !document.querySelector('.home-menu [data-v="support"]') && !document.querySelector('.support-entry')){ clearInterval(t); r({ok:1});} }, 40); setTimeout(()=>r({ok:0, token:(localStorage.getItem('cc.token')||'').slice(0,8), text:(document.body.innerText||'').slice(0,280)}), 8000); })`);
     assert(ready && ready.ok === 1, w + ' paid home is ready ' + JSON.stringify(ready));
-    await evalj(`document.querySelector('.card.menu [data-a="go"][data-v="support"]').click()`);
+    await evalj(`document.querySelector('.home-menu [data-a="sys"]').click()`);
+    await evalj(`new Promise(r => { const t=setInterval(()=>{ if(document.querySelector('#sheet [data-a="go"][data-v="support"]')){ clearInterval(t); r(1);} }, 30); setTimeout(()=>r(0), 4000); })`);
+    await evalj(`document.querySelector('#sheet [data-a="go"][data-v="support"]').click()`);
     const shown = await evalj(supportReady(`document.body.innerText.includes('你抽到的六款圓框掛件')`));
     assert(shown.includes('你抽到的六款圓框掛件') && shown.includes('再次支持不會重新抽取') && shown.includes('一杯咖啡') && shown.includes('已有'), w + ' support screen names the six after purchase');
     const marks = await evalj(`(() => [...document.querySelectorAll('.support-charm')].map(el => ({ id: el.dataset.frame, mark: (el.querySelector('em')||{}).textContent || '' })))()`);

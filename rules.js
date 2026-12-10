@@ -1,5 +1,4 @@
 'use strict';
-const crypto = require('crypto');
 const TEAM_SIZES = {
   5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4],
   8: [3, 4, 4, 5, 5], 9: [3, 4, 4, 5, 5], 10: [3, 4, 4, 5, 5],
@@ -7,12 +6,17 @@ const TEAM_SIZES = {
 };
 const EVIL_COUNT = { 5: 2, 6: 2, 7: 3, 8: 3, 9: 3, 10: 4, 11: 4, 12: 5 };
 const ROLE_SIDE = {
-  merlin: 'good', percival: 'good', servant: 'good', unfaithful: 'good', lancelot_good: 'good', sorcerer_good: 'good',
-  assassin: 'evil', morgana: 'evil', mordred: 'evil', oberon: 'evil', minion: 'evil', lancelot_evil: 'evil', sorcerer_evil: 'evil',
+  merlin: 'good', percival: 'good', servant: 'good', unfaithful: 'good', lancelot_good: 'good', sorcerer_good: 'good', pastor: 'good', troublemaker: 'good',
+  assassin: 'evil', morgana: 'evil', mordred: 'evil', oberon: 'evil', minion: 'evil', lancelot_evil: 'evil', sorcerer_evil: 'evil', liar: 'evil',
 };
 const ROLE_NAME = {
-  merlin: '梅林', percival: '派西維爾', servant: '亞瑟的忠臣', unfaithful: '不忠僕從', lancelot_good: '蘭斯洛特（正）', sorcerer_good: '術士',
-  assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '莫德雷德的爪牙', lancelot_evil: '蘭斯洛特（邪）', sorcerer_evil: '術士',
+  merlin: '梅林', percival: '派西維爾', servant: '亞瑟的忠臣', unfaithful: '不忠僕從', lancelot_good: '蘭斯洛特（正）', sorcerer_good: '術士', pastor: '牧師', troublemaker: '搗蛋鬼',
+  assassin: '刺客', morgana: '莫甘娜', mordred: '莫德雷德', oberon: '奧伯倫', minion: '莫德雷德的爪牙', lancelot_evil: '蘭斯洛特（邪）', sorcerer_evil: '術士', liar: '騙子',
+};
+// Fixed 10-player 牧師 board. There is no separate 刺客; 莫甘娜 keeps the knife.
+const PASTOR_PRESET = {
+  good: ['merlin', 'pastor', 'percival', 'troublemaker', 'servant', 'servant'],
+  evil: ['mordred', 'morgana', 'liar', 'oberon'],
 };
 // Fixed 不忠僕從版 lineups. 9 and 10 only.
 const UNFAITHFUL_PRESETS = {
@@ -38,6 +42,7 @@ function defaultSettings(n) {
 function boardOf(settings) {
   if (settings && settings.board === 'sorcerer') return 'sorcerer';
   if (settings && settings.board === 'unfaithful') return 'unfaithful';
+  if (settings && settings.board === 'pastor') return 'pastor';
   return 'standard';
 }
 
@@ -52,23 +57,6 @@ function isSorcerer(role) {
 // starts at the first occupied seat in that direction and continues through
 // the occupied seats, leader last, each seat at most once.
 const SPEAK_MS = 90 * 1000;
-// Opening captain, as a 0-based seat index (0 is 1號). Later rounds keep
-// moving one seat clockwise with (leader + 1) % n; this only picks the first.
-// FORCE_LEADER is a 0-based hook for tests. It is ignored unless
-// FORCE_LEADER_TEST=1. A live value of 5 is seat 6 on every table of 6 or
-// more players, because 5 % n stays 5, so every new game and every rematch
-// opened with 6號 as 隊長.
-function pickFirstLeader(n, env = process.env, randomInt = (max) => crypto.randomInt(max)) {
-  const seats = n | 0;
-  if (seats < 1) throw new Error('need at least one seat');
-  const forced = env && env.FORCE_LEADER;
-  const allow = !!(env && env.FORCE_LEADER_TEST === '1');
-  if (allow && forced != null && String(forced) !== '' && Number.isInteger(Number(forced))) {
-    return ((Number(forced) % seats) + seats) % seats;
-  }
-  return randomInt(seats);
-}
-
 function speakOrder(n, leaderIndex, present) {
   const order = [];
   for (let step = 1; step <= n; step++) {
@@ -80,6 +68,10 @@ function speakOrder(n, leaderIndex, present) {
 }
 
 function presetRoles(n, settings = {}) {
+  if (boardOf(settings) === 'pastor') {
+    if (n !== 10) return { good: [], evil: [], overflow: true, pastorFit: 'count' };
+    return { good: PASTOR_PRESET.good.slice(), evil: PASTOR_PRESET.evil.slice(), overflow: false, morganaAssassin: true };
+  }
   if (settings.board === 'unfaithful') {
     const fixed = UNFAITHFUL_PRESETS[n];
     if (!fixed) return { good: [], evil: [], overflow: true };
@@ -144,6 +136,24 @@ function currentSide(role, switched) {
   if (role === 'lancelot_good') return 'evil';
   if (role === 'lancelot_evil') return 'good';
   return ROLE_SIDE[role];
+}
+
+// What an inspection shows. 搗蛋鬼 is good, but every check must display evil.
+// 騙子 shows the side they committed before quest 2. With no commitment yet,
+// null means the check has nothing to display. Everyone else shows the true side.
+function inspectedSide(role, switched, liarSide) {
+  if (role === 'troublemaker') return 'evil';
+  if (role === 'liar') return liarSide === 'good' || liarSide === 'evil' ? liarSide : null;
+  return currentSide(role, switched);
+}
+
+// Pastor is specifically after quest 1. Lady stays on quests 2–4. If both were
+// due on the same step, the pastor check finishes before Lady opens.
+function inspectionQueue(pastorDue, ladyDue) {
+  const q = [];
+  if (pastorDue) q.push('pastor');
+  if (ladyDue) q.push('lady');
+  return q;
 }
 
 // Camp on the card stays good. Wins and losses follow the evil team.
@@ -250,6 +260,7 @@ function knowledge(seats, seat, switched) {
     if (o.pid === seat.pid) continue;
     const os = ROLE_SIDE[o.role];
     // Merlin misses Mordred and the evil sorcerer. The good-camp 不忠僕從 still reads as evil.
+    // 搗蛋鬼 is good and is not marked. 騙子 is evil and is marked.
     const merlinMark = (os === 'evil' && o.role !== 'sorcerer_evil') || o.role === 'unfaithful';
     if (role === 'merlin' && merlinMark && o.role !== 'mordred') out.push({ id: o.id, label: '壞人' });
     else if (role === 'percival' && (o.role === 'merlin' || o.role === 'morgana')) out.push({ id: o.id, label: '梅林或莫甘娜' });
@@ -263,8 +274,8 @@ function knowledge(seats, seat, switched) {
 }
 
 module.exports = {
-  TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME, PRESETS, UNFAITHFUL_PRESETS,
+  TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME, PRESETS, UNFAITHFUL_PRESETS, PASTOR_PRESET,
   defaultSettings, boardOf, isSorcerer, presetRoles, currentSide, outcomeSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
-  normalizeQuestPlay, resolveQuest, assassinActor,
-  SPEAK_MS, speakOrder, pickFirstLeader,
+  normalizeQuestPlay, resolveQuest, assassinActor, inspectedSide, inspectionQueue,
+  SPEAK_MS, speakOrder,
 };

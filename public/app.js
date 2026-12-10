@@ -20,6 +20,9 @@ const ROLE = {
   lancelot_evil: { n: '蘭斯洛特（邪）', en: 'LANCELOT (EVIL)', side: 'evil', d: '你知道正義蘭斯洛特是誰。忠誠牌可能讓你們互換陣營。' },
   sorcerer_good: { n: '術士', en: 'SORCERER', side: 'good', d: '你沒有額外資訊。任務只可以出成功或魔法，不能出失敗。' },
   sorcerer_evil: { n: '術士', en: 'SORCERER', side: 'evil', d: '你認得到其他壞人，但睇唔到奧伯倫。任務只可以出成功或魔法，不能出失敗。' },
+  pastor: { n: '牧師', en: 'PASTOR', side: 'good', d: '你是好人。第 1 個任務結束後，你私下查看首位隊長的顯示陣營。結果只是線索，你可以選擇講不講。' },
+  troublemaker: { n: '搗蛋鬼', en: 'TRICKSTER', side: 'good', d: '你是好人，梅林不會把你看成壞人。任何查驗都必須把你顯示為壞人。' },
+  liar: { n: '騙子', en: 'LIAR', side: 'evil', d: '你是壞人，梅林看得到你。第二個任務開始前，先私下揀查驗顯示好人還是壞人。之後不能再改。對方只看到你選的結果。' },
 };
 // [key, name, unlock type, need]
 const CARDBACKS = [['cardback', '經典', 'free', 0], ['cardback_xmas', '聖誕', 'free', 0], ['cardback_sakura', '櫻花', 'games', 2], ['cardback_halloween', '萬聖節', 'games', 3], ['cardback_lny', '農曆新年', 'games', 6],
@@ -48,7 +51,7 @@ const skinsFor = (role) => {
 };
 const ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'assassin', 'morgana', 'mordred', 'oberon', 'minion'];
 // 數據統計 and the rules camp grid. 術士 is a pair that this list left out. 不忠僕從 is already in ROLE_ORDER.
-const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']);
+const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']).concat(['pastor', 'troublemaker', 'liar']);
 // 角色皮膚. 蘭斯洛特 has classic art and no outfit set, so 日常便服 / 節日盛裝 stay on OUTFIT_ROLES.
 const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil']);
 function pairName(k) {
@@ -56,7 +59,7 @@ function pairName(k) {
   if (k === 'sorcerer_evil') return '壞人術士';
   return '';
 }
-const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2 };
+const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2, liar: 1, troublemaker: 1 };
 // Replaced sorcerer files keep ?v=2. New 經典2 files are `{role}_classic2` and use ?v=1.
 const artV = (r) => ROLE_IMG_V[r] || (String(r).endsWith('_classic2') ? 1 : 0);
 const img = (r) => `/img/${r}.webp` + (artV(r) ? `?v=${artV(r)}` : '');
@@ -163,12 +166,12 @@ function pdPalHtml(k, side, hit) {
   return `<span class="pd-pal pd-pal-${kind}${flip}" data-pal="${kind}"${pe}>${PD_PAL_SVG[kind]}</span>`;
 }
 const PD_IMG = Object.fromEntries(PENDANTS.map(x => [x[0], 1]));
-const PHASE = { team: '組隊', vote: '投票', sword: '授予王者之劍', quest: '任務', swordflip: '王者之劍', lady: '湖中仙女', assassin: '刺殺梅林', end: '遊戲結束' };
+const PHASE = { team: '組隊', vote: '投票', sword: '授予王者之劍', quest: '任務', swordflip: '王者之劍', lady: '湖中仙女', pastor: '牧師查驗', assassin: '刺殺梅林', end: '遊戲結束' };
 const TEAM_SIZES = { 5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4], 8: [3, 4, 4, 5, 5], 9: [3, 4, 4, 5, 5], 10: [3, 4, 4, 5, 5], 11: [3, 4, 4, 5, 5], 12: [3, 4, 5, 5, 5] };
 const LOGO = `<img class="logo merlin" src="/img/logo-merlin.webp" alt="" width="88" height="88" decoding="async">`;
 const AMIGOS = `<img class="amigos-mark" src="/img/amigos.webp" alt="Amigos' Party" width="22" height="18" decoding="async">`;
 const ROLE_ART = {};
-const RN = { merlin:'梅林', percival:'派西維爾', servant:'忠臣', unfaithful:'不忠僕從', lancelot_good:'蘭斯洛特（正）', sorcerer_good:'術士', assassin:'刺客', morgana:'莫甘娜', mordred:'莫德雷德', oberon:'奧伯倫', minion:'爪牙', lancelot_evil:'蘭斯洛特（邪）', sorcerer_evil:'術士' };
+const RN = { merlin:'梅林', percival:'派西維爾', servant:'忠臣', unfaithful:'不忠僕從', lancelot_good:'蘭斯洛特（正）', sorcerer_good:'術士', pastor:'牧師', troublemaker:'搗蛋鬼', assassin:'刺客', morgana:'莫甘娜', mordred:'莫德雷德', oberon:'奧伯倫', minion:'爪牙', lancelot_evil:'蘭斯洛特（邪）', sorcerer_evil:'術士', liar:'騙子' };
 
 // ================= identity =================
 const LS = window.localStorage;
@@ -1605,6 +1608,7 @@ function openAvoidSheet() {
 }
 function presetCard(pr) {
   if (!pr) return '';
+  if (pr.pastorFit === 'count') return '<div class="preset-warn" data-pastor="count">牧師板子只供 10 人</div>';
   const g = (pr.good||[]).map(k => RN[k]||k);
   const e = (pr.evil||[]).map(k => RN[k]||k);
   const gc = g.filter(x=>x==='忠臣').length, ec = e.filter(x=>x==='爪牙').length;
@@ -1864,6 +1868,9 @@ const ROLE_INFO = {
   sorcerer_good: '你沒有額外資訊，同忠臣一樣。任務只可以出成功或魔法，不能出失敗。魔法張數是單數時，會把該輪結果對調。',
   sorcerer_evil: '你知道其他壞人（奧伯倫除外）。梅林看不到你。任務只可以出成功或魔法，不能出失敗。魔法張數是單數時，會把該輪結果對調。',
   unfaithful: '你是好人陣營，任務只能出成功。你看得到刺客，其他壞人看不到你，你也看不到他們。梅林會把你顯示為壞人；湖中仙女看到的是好人。勝負跟壞人走。若刺客指認中你，你不參與討論，直接代替他開刀。',
+  pastor: '你是好人。第 1 個任務結束後，你私下查看首位隊長顯示的陣營。如果首位隊長是你自己，就查你自己。結果只有你看到，你可以選擇講不講。這是線索，不是證明。',
+  troublemaker: '你是好人，任務只能出成功。梅林不會把你看成壞人。牧師或湖中仙女查你時，一定顯示為壞人。勝負跟好人走。',
+  liar: '你是壞人，梅林看得到你。第二個任務開始前，先私下揀查驗顯示好人還是壞人。未揀會當成壞人。第二個任務開始之後不能再改。對方只看到拇指。勝負跟壞人走。',
 };
 function showRole(first) {
   const g = S && S.game; const me = g && g.me; if (!me) return;
@@ -1871,6 +1878,7 @@ function showRole(first) {
   const seatNo = (id) => g.seats.findIndex(s => s.id === id) + 1;
   const mates = (me.knows || []).map(k => { const p = P(k.id, g.seats); const hot = k.label.includes('壞') || k.label === '刺客'; return `<div class="mate">${av(p, 40)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">${esc(k.label)}</div></div><span class="seatpill ${hot ? 'e' : ''}">${seatNo(k.id)}號</span></div>`; }).join('');
   const ladyMine = (g.ladyLog || []).filter(l => l.side && l.holder === S.meId).map(l => { const p = P(l.target, g.seats); return `<div class="mate">${av(p, 34)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">第 ${l.round + 1} 輪後查驗</div></div><span class="seatpill ${l.side === 'evil' ? 'e' : ''}">${seatNo(l.target)}號 · ${l.side === 'good' ? '好人' : '壞人'}</span></div>`; }).join('');
+  const pastorMine = me.pastorCheck && me.pastorCheck.side ? (() => { const p = P(me.pastorCheck.targetId, g.seats); const good = me.pastorCheck.side === 'good'; return `<div class="mate">${av(p, 34)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">第 1 輪後 · 首位隊長${me.pastorCheck.self ? '（你自己）' : ''}</div></div><span class="seatpill ${good ? '' : 'e'}">${good ? '👍 好人' : '👎 壞人'}</span></div>`; })() : '';
   const special = !['servant', 'minion'].includes(me.role);
   const sk = skinOf(me.role);
   const art = skinArt(me.role, sk);
@@ -1884,6 +1892,7 @@ function showRole(first) {
       <div class="rinfo">${ROLE_INFO[me.role] || r.d || ''}${me.role === 'assassin' && g.settings && g.settings.board === 'unfaithful' ? '<br>本局你可以先指認不忠僕從，也可以跳過，直接刺殺。指中就由他立刻開刀；指錯你仍然可以刺殺，人選不會公開。' : ''}${g.lanceSwitched !== undefined && me.side !== r.side ? '<br><b>注意：蘭斯洛特已互換陣營</b>' : ''}${me.canAssassinate && me.role === 'morgana' ? '<br><b>這一局由你負責刺殺梅林。</b>' : ''}</div>
       ${mates ? `<div class="matepanel"><div class="mp-h">${side === 'evil' ? '可看到的隊友' : '可看到的人物'}</div>${mates}</div>` : ''}
       ${ladyMine ? `<div class="matepanel"><div class="mp-h">🌊 湖中仙女查驗結果</div>${ladyMine}</div>` : ''}
+      ${pastorMine ? `<div class="matepanel"><div class="mp-h">牧師查驗 · 只有你看到</div>${pastorMine}</div>` : ''}
     </div>
     <div class="cover" id="cov">翻開前請確認旁邊沒有人偷看</div>
     ${!first && me.canAssassinate && !['end', 'assassin'].includes(g.phase) ? '<button class="btn evil big" id="early">🗡️ 提前刺殺</button>' : ''}
@@ -2500,17 +2509,20 @@ function expStatus(s) {
 function boardKey(s) {
   if (s && s.board === 'sorcerer') return 'sorcerer';
   if (s && s.board === 'unfaithful') return 'unfaithful';
+  if (s && s.board === 'pastor') return 'pastor';
   return 'standard';
 }
 function boardLabel(s) {
   const key = boardKey(s);
-  return key === 'sorcerer' ? '術士' : key === 'unfaithful' ? '不忠僕從版' : '標準版';
+  return key === 'sorcerer' ? '術士' : key === 'unfaithful' ? '不忠僕從版' : key === 'pastor' ? '牧師' : '標準版';
 }
 function cfgSheetHtml() {
   if (!S) return '';
   const n = S.capacity, s = S.settings, host = S.isHost; const dis = host ? '' : 'disabled';
   const board = boardKey(s);
   const locked = board === 'unfaithful';
+  const pastorLock = board === 'pastor';
+  const fixed = locked || pastorLock;
   const tg = (k, title, desc, icon, lock) => `<div class="toggle${lock ? ' is-lock' : ''}">${icon || ''}<div class="grow"><b>${title}</b><div class="muted small">${desc}</div></div><button class="sw ${s[k] && !lock ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis || lock ? 'disabled' : ''}></button></div>`;
   const boardBtn = (id, title, desc) => `<button type="button" class="boardpick ${board === id ? 'sel' : ''}" data-a="pickboard" data-b="${id}" ${dis} aria-pressed="${board === id ? 'true' : 'false'}"><b>${title}</b><span>${desc}</span></button>`;
   return `<h2>${boardLabel(s)} · ${n} 人局設定</h2>${host ? '' : '<div class="center small muted">由房主設定，所有人即時同步</div>'}
@@ -2519,13 +2531,14 @@ function cfgSheetHtml() {
       ${boardBtn('standard', '標準版', '5–12 人，可調人數、湖中仙女、王者之劍同蘭斯洛特')}
       ${boardBtn('sorcerer', '術士', '5 人起，一對術士換走一位忠臣同一位爪牙')}
       ${boardBtn('unfaithful', '不忠僕從版', '只供 9 或 10 人 · 陣容固定')}
+      ${boardBtn('pastor', '牧師', '只供 10 人 · 陣容固定 · 第 1 個任務後私下查驗')}
     </div>
     <div class="small muted" style="margin-top:6px">玩家人數</div>
     <div class="nums">${[5,6,7,8,9,10,11,12].map(k => {
       const off = locked && k !== 9 && k !== 10;
       return `<button data-a="cap" data-n="${k}" class="${k === n ? 'sel' : ''}" ${dis || off ? 'disabled' : ''} title="${off ? '不忠僕從版未有此人數' : ''}">${k}</button>`;
     }).join('')}</div>
-    ${locked ? '<div class="tiny muted">不忠僕從版只供 9 或 10 人。5–8 人同 11–12 人未有此陣容，所以不能選。</div>' : '<p class="tiny muted">標準版沿用而家嘅角色表。術士板由 5 人起。不忠僕從版只供 9 或 10 人。</p>'}
+    ${locked ? '<div class="tiny muted">不忠僕從版只供 9 或 10 人。5–8 人同 11–12 人未有此陣容，所以不能選。</div>' : pastorLock ? '<div class="tiny muted" data-pastor="hint">牧師板子只供 10 人。其他人數不會改陣容，開始遊戲會被拒絕。</div>' : '<p class="tiny muted">標準版沿用而家嘅角色表。術士板由 5 人起。不忠僕從版只供 9 或 10 人。牧師板子只供 10 人。</p>'}
     ${presetCard(S.preset)}
     <div class="tiny muted" style="margin-top:6px">任務人數：${(S.teamSizes || []).join(' / ')}${n >= 7 ? '（第 4 輪需 2 張失敗）' : ''}　減少人數時，多出座位上的玩家會自動離座</div>
     ${tg('lady', '湖中仙女', '第 2–4 個任務後查驗一人陣營（8 人以上預設開啟）', `<img src="${thumb('lady')}" alt="">`)}
@@ -2533,8 +2546,8 @@ function cfgSheetHtml() {
     ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${S.discovering ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${S.discovering ? '已開放 · 約 15 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
     ${tg('veto', '允許使用回避卡', '投票時可用一張回避卡退出隊伍，不計否決（每贏一局得 1 張，上限 10）')}
     ${tg('excalibur', '王者之劍', '隊長把劍交給隊員，任務後可翻轉一張任務卡')}
-    ${tg('lancelot', '蘭斯洛特', locked ? '不忠僕從版陣容已固定，不能同時加入蘭斯洛特' : '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）', '', locked)}
-    ${locked ? '<div class="tiny muted" style="margin-top:8px">不忠僕從版陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。</div>' : `<div class="adv"><button class="btn ghost sm" data-a="adv" ${dis}>${s.advanced ? '收起進階角色調整' : '進階：自行調整角色（選用）'}</button></div>
+    ${tg('lancelot', '蘭斯洛特', locked ? '不忠僕從版陣容已固定，不能同時加入蘭斯洛特' : pastorLock ? '牧師板子陣容已固定，不能同時加入蘭斯洛特' : '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）', '', fixed)}
+    ${locked ? '<div class="tiny muted" style="margin-top:8px">不忠僕從版陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。</div>' : pastorLock ? '<div class="tiny muted" style="margin-top:8px">牧師板子陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。第 1 個任務後由牧師私下查驗首位隊長。</div>' : `<div class="adv"><button class="btn ghost sm" data-a="adv" ${dis}>${s.advanced ? '收起進階角色調整' : '進階：自行調整角色（選用）'}</button></div>
     ${s.advanced ? `<div class="small muted" style="margin-top:8px">進階模式會改寫上方預設陣容</div>${[['percival','派西維爾'],['morgana','莫甘娜'],['mordred','莫德雷德'],['oberon','奧伯倫']].map(([k, nm]) => `<div class="toggle"><div class="grow"><b>${nm}</b></div><button class="sw ${s[k] ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis}></button></div>`).join('')}` : ''}`}
     <button class="btn" data-a="cfgclose" style="margin-top:12px">完成</button>`;
 }
@@ -2562,7 +2575,7 @@ function lobbyHtml() {
     <div class="xps">${expStatus(s)}</div>
   </div>
   <div class="bottombar">${avoidBtn()}
-    ${host ? `<button class="btn" data-a="start" ${x === n && !(s.board === 'sorcerer' && S.preset && S.preset.sorcererFit && S.preset.sorcererFit !== 'ok') ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
+    ${host ? `<button class="btn" data-a="start" ${x === n && !(s.board === 'sorcerer' && S.preset && S.preset.sorcererFit && S.preset.sorcererFit !== 'ok') && !(s.board === 'pastor' && n !== 10) ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
   </div>${micSayHtml()}`;
 }
@@ -2592,6 +2605,19 @@ function questAskHtml(g, me) {
     <h2 id="actpop-title">秘密選擇你的任務卡</h2>
     ${two}
     ${questPickHtml(!!me.canFail, me.canMagic ? me.role : '')}`;
+}
+function liarChoiceHtml(veil) {
+  const side = veil.side === 'good' || veil.side === 'evil' ? veil.side : '';
+  const good = side === 'good';
+  if (!veil.open) {
+    return `<div class="card veil-card" data-veil="locked" data-side="${side || 'evil'}"><div class="phase">查驗顯示已鎖定</div><div class="pastor-result ${good ? 'good' : 'evil'}"><div class="thumb">${good ? '👍' : '👎'}</div><b>${good ? '好人' : '壞人'}</b></div><p class="small muted">第二個任務已經開始。之後的查驗都會顯示這個結果。只有你看到。</p></div>`;
+  }
+  return `<div class="card veil-card" data-veil="open" data-side="${side}"><div class="phase">被查時顯示</div><p class="small muted">第二個任務開始前，先揀查驗要顯示 👍 好人 或 👎 壞人。未揀會當成壞人。開始之後不能再改。只有你看到。</p><div class="veil-pick"><button type="button" class="btn good${side === 'good' ? ' sel' : ''}" data-a="veil" data-side="good" aria-pressed="${side === 'good' ? 'true' : 'false'}">👍 好人</button><button type="button" class="btn evil${side === 'evil' ? ' sel' : ''}" data-a="veil" data-side="evil" aria-pressed="${side === 'evil' ? 'true' : 'false'}">👎 壞人</button></div>${side ? `<p class="small" data-veil-current="1">目前選擇：${good ? '👍 好人' : '👎 壞人'}。第二個任務開始前仍可更改。</p>` : ''}</div>`;
+}
+function pastorResultHtml(g, check) {
+  const good = check.side === 'good';
+  const who = P(check.targetId, g.seats);
+  return `<div class="pastor-result ${check.side}" data-pastor="result" data-side="${check.side}" data-self="${check.self ? '1' : '0'}"><div class="thumb">${good ? '👍' : '👎'}</div><b>${good ? '好人' : '壞人'}</b><div class="small">${check.self ? '你是首位隊長，所以查的是你自己' : esc(who.name || '首位隊長')}</div><p class="small muted">只有你看到。這是線索，不是確定信息。你可以選擇講不講。</p></div><button type="button" class="btn" data-a="pastorack">知道了</button>`;
 }
 function ladyResumeHtml(p) {
   return `<div class="lady-resume" role="region" aria-label="湖中仙女查驗">
@@ -2653,10 +2679,18 @@ function gameHtml() {
     else panel = `<div class="phase">任務進行中</div><div>${g.team.map(id => chip(id)).join('')}</div>${g.twoFailRound === g.round ? '<div class="small result-evil" style="margin-top:6px">本輪需 2 張失敗才算任務失敗</div>' : ''}<div class="center muted" style="margin-top:10px">${onTeam ? '你已交卡，等待其他隊員…' : '等待隊員秘密出卡…'}</div>`;
   } else if (g.phase === 'lady') {
     center = `<b>湖中仙女</b>${esc(P(g.ladyId).name)} 查驗中`;
-    const picked = isLady && selCount === 1 ? P([...selected][0]) : null;
-    panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選圓桌上的一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${picked ? esc(picked.name) : '無'}</div>`
+    const waiting = !!(me && me.ladyPending);
+    const picked = isLady && !waiting && selCount === 1 ? P([...selected][0]) : null;
+    if (waiting) panel = `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted" data-lady-pending="1">查驗尚未完成。結果只會給你看。</div>`;
+    else panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選圓桌上的一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${picked ? esc(picked.name) : '無'}</div>`
       : `<div class="phase">🌊 湖中仙女</div><div class="small muted">${chip(g.ladyId)} 正在選擇查驗對象</div>`;
     if (picked) actionPop = ladyResumeHtml(picked);
+  } else if (g.phase === 'pastor') {
+    center = `<b>牧師查驗</b>結果不公開`;
+    const check = me && me.pastorCheck;
+    if (check && check.pending) panel = `<div class="phase">牧師查驗</div><div class="small muted" data-pastor="pending">結果還沒給你。只有你會看到，而且只是線索。</div>`;
+    else if (check && check.side) panel = `<div class="phase">牧師查驗</div>${pastorResultHtml(g, check)}`;
+    else panel = `<div class="phase">牧師查驗</div><div class="small muted">牧師正在私下查驗首位隊長。結果不會公開。</div>`;
   } else if (g.phase === 'assassin') {
     const amA = me && me.role === 'assassin'; const as = g.seats.find(s => s.assassin);
     const choosing = g.servantHunt === 'choose';
@@ -2687,8 +2721,10 @@ function gameHtml() {
   center += sayLinesHtml();
   const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (S.floor && S.floor.status === 'select'));
   if (!actionPop && teamOpen && selCount === need && !teamAskOff) actionPop = teamAskHtml(g);
-  const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (g.phase === 'lady' && isLady && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
+  const ladyPicking = g.phase === 'lady' && isLady && !(me && me.ladyPending);
+  const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (ladyPicking && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
   const ended = g.phase === 'end';
+  const veilCard = !ended && me && me.veil ? liarChoiceHtml(me.veil) : '';
   const liveMark = (s) => {
     if (ended) return '';
     const front = (s.id === g.leaderId ? MARK_CROWN : '')
@@ -2722,6 +2758,7 @@ function gameHtml() {
   <div class="card thist" id="teamhist">${teamHistoryHtml(g)}${ended ? '' : markLegend()}</div>
   ${micCard}
   ${ladyChainHtml(g.ladyLog, g.seats, ended) ? `<div class="card">${ladyChainHtml(g.ladyLog, g.seats, ended)}</div>` : ''}
+  ${veilCard}
   ${panel ? `<div class="card${pickLive ? ' pick-ready' : ''}${g.phase === 'vote' ? ' vote-panel' : ''}">${panel}</div>` : ''}
   ${ended ? `<div id="detail">${detailHtml(liveRecord(g))}</div>` : ''}
   ${ended ? `<div class="end-next">${S.isHost ? '<button type="button" class="btn" data-a="lobby">🔁 再來一局（保留座位）</button>' : '<p class="end-wait">等待房主開新一局（座位保留）</p>'}</div>` : ''}
@@ -2946,7 +2983,7 @@ function openSkinPreview(role, skinId) {
 // ================= rules =================
 let rulesTab = 'overview', wkRole = 'merlin', wkReveal = false, demoStep = 0;
 let rulesLady = 'ask', rulesSword = 'give', rulesLance = -1, rulesSorc = 'pick', rulesUf = 'choose';
-const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展'], ['sorcerer', '術士'], ['unfaithful', '不忠僕從']];
+const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展'], ['sorcerer', '術士'], ['unfaithful', '不忠僕從'], ['pastor', '牧師']];
 const DEMO_SEATS = [['亞瑟', '🦁', '#ffe08a'], ['桂妮薇', '🦢', '#f7c1c8'], ['高文', '🐻', '#bfe3c9'], ['凱', '🦊', '#ffcfa6'], ['貝德維爾', '🦉', '#bcd6ff'], ['崔斯坦', '🐺', '#d9c6ff'], ['加拉哈德', '🐰', '#c8eef0'], ['伊索德', '🐱', '#f3d9a4']]
   .map(([name, avatar, bg], i) => ({ id: 'd' + i, name, avatar, bg }));
 const WK_ROLES = ['merlin', 'percival', 'servant', 'servant', 'assassin', 'morgana', 'mordred', 'oberon'];
@@ -2962,7 +2999,7 @@ function rulesSeg(rd, cur, opts) {
   return `<div class="rules-seg" role="group">${opts.map(([v, n]) => `<button type="button" data-a="ruledemo" data-rd="${rd}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur) ? 'true' : 'false'}">${n}</button>`).join('')}</div>`;
 }
 function rulesFaces(roles) {
-  return `<div class="rules-faces${roles.length === 1 ? ' one' : ''}">${roles.map(role => `<div class="flip on" data-role="${role}"><div class="in"><div class="face back"></div><div class="face front">${roleFace(role)}</div></div></div>`).join('')}</div>`;
+  return `<div class="rules-faces${roles.length === 1 ? ' one' : ''}${roles.length > 2 ? ' many' : ''}">${roles.map(role => `<div class="flip on" data-role="${role}"><div class="in"><div class="face back"></div><div class="face front">${roleFace(role)}</div></div></div>`).join('')}</div>`;
 }
 function rulesIdCard(role) {
   const r = ROLE[role] || {};
@@ -3136,7 +3173,7 @@ function rulesSection(tab) {
       ${rulesLanceDemo()}
       <p class="small">本版本已實作王者之劍、蘭斯洛特與 11–12 人局，可在開局前於房間設定開啟。</p>`);
     case 'sorcerer': return P_(`<h4>🔮 術士板 <span class="badge ok">本 App 已支援</span></h4>
-      <p>開房時可以揀「標準版」、「術士」或「不忠僕從版」。標準版嘅角色表同任務計法維持不變。術士板由 5 人局起，每次都係一對加入：一位好人陣營嘅術士，一位壞人陣營嘅術士。</p>
+      <p>開房時可以揀「標準版」、「術士」、「不忠僕從版」或「牧師」。標準版嘅角色表同任務計法維持不變。術士板由 5 人局起，每次都係一對加入：一位好人陣營嘅術士，一位壞人陣營嘅術士。</p>
       <p>好人術士換走一位忠臣。壞人術士換走一位爪牙。如果嗰個人數原本冇爪牙，壞人術士就改為換走刺客，刺殺由莫甘娜負責。湖中仙女、王者之劍同蘭斯洛特仍然可以一齊開。進階角色如果裝唔下一對術士，開局會被拒絕並講明原因，唔會悄悄拿掉術士。</p>
       <h4>術士可以做咩</h4>
       <p><b>好人術士</b>冇額外資訊，要靠發言同投票。任務只可以交「成功」或「魔法」，交唔到「失敗」。</p>
@@ -3157,6 +3194,24 @@ function rulesSection(tab) {
       <p>勝負跟壞人走。壞人贏，不忠僕從算勝；好人贏，他算負。結算、海報同歷史都照這個計，身份卡依然是好人陣營。</p>
       <h4>刺殺</h4><p>好人完成三個任務後，刺客可以先<b>指認不忠僕從</b>，也可以跳過，直接刺殺梅林。指中的話，僕從叛變，不參與討論，立刻由他開刀。指錯的話，僕從保持好人，刺客仍然可以照常刺殺，而且不會向全房公開猜了誰。</p>
       ${rulesUfHunt()}`);
+    case 'pastor': return P_(`<h4>牧師板 <span class="badge ok">本 App 已支援</span></h4>
+      <p>只供 <b>10 人</b>。其他人數不會悄悄換成另一套陣容，開始遊戲會被拒絕，並講明「牧師板子只供 10 人」。湖中仙女同王者之劍仍然可以一齊開。蘭斯洛特同自行調整角色會關掉，因為名單已經固定。</p>
+      <h4>10 人陣容</h4>
+      <p>藍方 6：梅林、牧師、派西維爾、搗蛋鬼、忠臣 × 2。<br>紅方 4：莫德雷德、莫甘娜、騙子、奧伯倫。沒有獨立刺客，這一局由莫甘娜負責刺殺。</p>
+      ${rulesFaces(['pastor', 'troublemaker', 'liar'])}
+      <h4>牧師</h4>
+      <p>好人。第 1 個任務結束後，私下查看<b>首位隊長</b>的顯示陣營。之後隊長輪替，不會改查驗對象。如果首位隊長就是牧師自己，可以查自己。結果只有牧師看到，不會自動公布。牧師可以自己決定講不講。結果是線索，不是證明。</p>
+      <h4>搗蛋鬼</h4>
+      <p>好人，任務只能出成功，勝負跟藍方。梅林開局<b>不會</b>把搗蛋鬼看成壞人。任何查驗都必須把搗蛋鬼顯示為壞人：牧師看到 👎，湖中仙女也看到壞人。</p>
+      <h4>騙子</h4>
+      <p>壞人，勝負跟紅方。梅林開局會把騙子看成壞人。第二個任務開始前，騙子要私下先揀查驗顯示 👍 好人 或 👎 壞人，期間可以改。第二個任務開始之後不能再選擇。未揀就會鎖定為壞人。牧師同湖中仙女都用這個已選定的結果，不會再問一次。對方只看到拇指，不會看到這是你揀的。其他人被查就顯示真正陣營。</p>
+      <h4>三人互坑邏輯</h4>
+      <table class="pastor-logic" data-pastor-table="1"><tr><th>牧師查到</th><th>可能的情況</th></tr>
+        <tr><td>👎 壞人</td><td>搗蛋鬼（被迫謊稱）、騙子（主動撒謊）、莫德雷德、其他真壞人</td></tr>
+        <tr><td>👍 好人</td><td>普通好人、騙子（選擇說真話）</td></tr>
+      </table>
+      <p>所以牧師的查驗結果只是「概率信息」，不是「確定信息」。</p>
+      <p class="small">湖中仙女仍然在第 2、3、4 個任務之後。兩次查驗不會合併，也不會把其中一次的結果顯示給另一次的人。</p>`);
   }
   return '';
 }
@@ -3893,7 +3948,7 @@ function shareSheet(r) {
 // Equal rates take more games, then the latest `at`, then SHARE_ROLE_ORDER.
 // Keys missing from that order lose the last tie-break. Missing win counts are
 // skipped, so a rate is never invented from a played-only row.
-const SHARE_ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'lancelot_good', 'sorcerer_good', 'assassin', 'morgana', 'mordred', 'oberon', 'minion', 'lancelot_evil', 'sorcerer_evil'];
+const SHARE_ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'lancelot_good', 'sorcerer_good', 'assassin', 'morgana', 'mordred', 'oberon', 'minion', 'lancelot_evil', 'sorcerer_evil', 'pastor', 'troublemaker', 'liar'];
 function campPlayed(roles) {
   let good = 0, evil = 0;
   for (const [k, v] of Object.entries(roles || {})) {
@@ -4620,12 +4675,14 @@ document.addEventListener('click', async (e) => {
     case 'logout': return doLogout();
     case 'pickboard': {
       const b = el.dataset.b;
-      return act('settings', { board: b === 'unfaithful' ? 'unfaithful' : b === 'sorcerer' ? 'sorcerer' : 'standard' });
+      const board = b === 'unfaithful' || b === 'sorcerer' || b === 'pastor' ? b : 'standard';
+      return act('settings', { board });
     }
     case 'cap': return act('capacity', { n: Number(el.dataset.n) });
     case 'board': {
       const b = el.dataset.b;
-      return act('settings', { board: b === 'unfaithful' ? 'unfaithful' : b === 'sorcerer' ? 'sorcerer' : 'standard' });
+      const board = b === 'unfaithful' || b === 'sorcerer' || b === 'pastor' ? b : 'standard';
+      return act('settings', { board });
     }
     case 'sit': {
       const seat = Number(el.dataset.seat); const gen = ++sitGen; sitPend = seat;
@@ -4760,6 +4817,8 @@ document.addEventListener('click', async (e) => {
     case 'votego': return focusVoteControls();
     case 'voteremind-x': return hideVoteRemind();
     case 'lady': return openActConfirm('lady');
+    case 'pastorack': return act('pastorack');
+    case 'veil': return act('veil', { side: el.dataset.side === 'evil' ? 'evil' : 'good' });
     case 'identify': return openActConfirm('identify');
     case 'skipidentify': { if (!confirm('跳過指認，直接由你刺殺梅林？指認是可選的，跳過不會失去刺殺。')) return; return act('skipidentify'); }
     case 'assassinate': return openActConfirm('assassinate');

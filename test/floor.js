@@ -15,7 +15,7 @@ const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log(
 function boot(port, env) {
   const data = '/tmp/av-floor-' + port + '-' + process.pid;
   fs.mkdirSync(data, { recursive: true });
-  const srv = track(spawn(process.execPath, ['server.js'], { cwd: ROOT, detached: true, env: { ...process.env, PORT: String(port), DATA_DIR: data, DATABASE_URL: '', PURGE_TEST_DATA: '0', KEEPALIVE: '0', FORCE_LEADER: '0', ...env }, stdio: ['ignore', 'pipe', 'pipe'] }));
+  const srv = track(spawn(process.execPath, ['server.js'], { cwd: ROOT, detached: true, env: { ...process.env, PORT: String(port), DATA_DIR: data, DATABASE_URL: '', PURGE_TEST_DATA: '0', KEEPALIVE: '0', FORCE_LEADER: '0', ...env, FORCE_LEADER_TEST: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }));
   let log = ''; srv.stdout.on('data', d => { log += d; }); srv.stderr.on('data', d => { log += d; });
   return (async () => {
     const t0 = Date.now();

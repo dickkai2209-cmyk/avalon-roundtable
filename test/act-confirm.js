@@ -9,7 +9,7 @@ const PORT = 3461;
 const CDP = 9483;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/actconf-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 function get(url) {

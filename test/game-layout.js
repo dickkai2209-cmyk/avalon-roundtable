@@ -9,7 +9,7 @@ const PORT = 3462;
 const CDP = 9485;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/layout-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 function get(url) {
@@ -529,9 +529,9 @@ function bot(key, name) {
     await asUser(people[bots.indexOf(leader)]);
     await quiet();
     text = await pageText();
-    assert(text.includes('你是隊長') && !!await evalj(`!!document.querySelector('[data-a="propose"]')`), 'the leader still has team controls');
+    assert(text.includes('你是隊長') && text.includes('在圓桌上點選'), 'the leader still has team controls');
     assert(!text.includes('我的身份卡'), 'the leader also has no duplicate identity card');
-    await evalj(`document.querySelector('[data-a="propose"]').scrollIntoView({ block: 'center' })`);
+    await evalj(`(document.querySelector('.phase') || document.body).scrollIntoView({ block: 'center' })`);
     await shot('layout-leader-375.png');
 
     const g = leader.st.game;

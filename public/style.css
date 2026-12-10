@@ -146,8 +146,6 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .flip.on .in{transform:rotateY(180deg)}
 .flip .face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:18px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.6)}
 .flip .back{background:url(/img/cardback.webp) center/cover;border:3px solid var(--gold)}
-.flip .back .hint{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:var(--gold2);font-size:13px;text-shadow:0 1px 3px #000;animation:blink 1.6s infinite}
-@keyframes blink{50%{opacity:.4}}
 .flip .front{transform:rotateY(180deg)}
 .rc{position:relative;width:100%;height:100%;border-radius:18px;overflow:hidden;border:3px solid var(--gold);background:#0b1230}
 .rc.good{border-color:#7fb0ff}.rc.evil{border-color:#ff7d90}
@@ -168,7 +166,7 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .cover{font-size:12px;color:var(--gold);text-align:center;margin-top:8px}
 /* vote / quest cards */
 .vcards{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
-.vc{width:58px;text-align:center;font-size:11px}
+.vc{width:58px;min-width:0;text-align:center;font-size:11px}
 .vc .c{perspective:600px;width:46px;height:62px;margin:0 auto}
 .vc .ci{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .6s}
 .vc.on .ci{transform:rotateY(180deg)}
@@ -176,7 +174,8 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .vc .f.b{background:url(/img/cardback_t.webp) center/cover;border:1px solid var(--gold)}
 .vc .f.y{transform:rotateY(180deg);background:linear-gradient(180deg,#6ea4ff,#2f63c9);color:#fff;border:2px solid #cfe0ff}
 .vc .f.n{transform:rotateY(180deg);background:linear-gradient(180deg,#f2697c,#b52b41);color:#fff;border:2px solid #ffd0d7}
-.vc .nm{margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.vc .nm{margin-top:4px;color:var(--muted);line-height:1.25;white-space:normal;overflow-wrap:anywhere;word-break:break-word;overflow:hidden}
+.vc .nm .seatno{font-weight:800;white-space:nowrap;color:#1d2333}
 .qcards{display:flex;gap:10px;justify-content:center;margin:16px 0}
 .qcards .vc .c{width:62px;height:88px}
 .qcards .vc{width:66px}
@@ -349,7 +348,6 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .btn.big{font-size:18px;padding:16px;margin-top:14px}
 .rv-h{text-align:center;color:var(--gold2);letter-spacing:4px;font-size:15px;margin-bottom:10px}
 .reveal .face.back{background-size:cover;background-position:center;border:5px solid #d8b25e;border-radius:22px}
-.reveal .face.back .hint{position:absolute;bottom:14px;left:0;right:0;text-align:center;background:rgba(0,0,0,.45);padding:6px;font-size:14px}
 .rt .st.evil-tint .av{box-shadow:0 0 0 3px #d23a52}.rt .st.evil-tint .av img{filter:sepia(.4) hue-rotate(-30deg) saturate(1.6)}
 .qrows{margin-top:10px;display:grid;gap:6px}.qrow{display:flex;align-items:center;gap:8px;font-size:13px}.qrow .qm{flex:1;display:flex;gap:4px;flex-wrap:wrap}
 .myrole-fab{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:6px;padding:6px 10px 6px 6px;border-radius:14px;background:rgba(11,18,48,.88);border:1px solid var(--gold);color:var(--gold2);font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.5);backdrop-filter:blur(6px)}
@@ -848,6 +846,8 @@ img,canvas,svg,video{max-width:100%}
 .pe-grid .lb{font-size:11px;color:#5d6472;font-weight:600}
 .pe-grid .ck{position:absolute;right:4px;top:4px;width:16px;height:16px;border-radius:50%;background:#3b82f6;color:#fff;font-size:10px;line-height:16px;font-weight:800}
 .pe-camcell{background:#f1f3f8 !important;font-size:22px;color:#8a90a2}
+.pe-grid .pe-photocell img{width:100%;height:100%;object-fit:cover}
+.pe-grid button[data-prevphoto] .lb{font-size:10px;white-space:nowrap;letter-spacing:0}
 .pe-grid button.off{opacity:.7}
 .pe-grid button.off .pov{filter:grayscale(1);opacity:.48}.pe-grid button.off .pdcirc,.pe-grid button.off .pdcirc img{filter:none;opacity:1}.pe-grid button.off .cell{filter:grayscale(1);opacity:.7}
 .pe-grid .pdv{position:relative;z-index:1;width:56px;height:56px;margin:0 auto 4px}
@@ -1551,7 +1551,12 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
 .settle-foot .btn + .btn{border-left:1px solid #e6e9ef}
 .settle-foot .btn.ghost{background:transparent;color:#2f6fe0;border:0;border-left:1px solid #e6e9ef}
 .settle-foot .btn:disabled{opacity:.4}
-.settle-foot .btn:focus-visible,.settle-x:focus-visible,.endsum-act:focus-visible,.endsum-link:focus-visible{outline:3px solid #1d2333;outline-offset:-3px}
+.settle-foot .btn:focus-visible,.settle-x:focus-visible,.endsum-act:focus-visible,.endsum-link:focus-visible,.settle-again:focus-visible{outline:3px solid #1d2333;outline-offset:-3px}
+.settle-next{flex:none;background:#fff;border-top:1px solid #e6e9ef;padding:10px 16px 8px}
+.settle-again{display:block;width:100%;box-sizing:border-box;margin:0;min-height:44px;height:44px;padding:0 12px;border:0;border-radius:12px;background:#1d2333;color:#fff;font:800 16px/44px inherit;letter-spacing:0;white-space:nowrap;cursor:pointer}
+.settle-again:active{transform:translateY(1px)}
+.settle-again:focus-visible{outline-offset:2px}
+.settle-next .end-wait{margin:0;min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;color:#5d6472;font-size:14px;line-height:1.3;font-weight:700}
 .settle-page{padding:1px 0 2px;margin-top:2px}
 .settle-page .settle-list{border:0}
 .endsum{margin:0}
@@ -1719,6 +1724,11 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .vote-team{display:flex;flex-wrap:wrap;align-items:center;margin:2px 0 4px}
 .vote-team .chip{white-space:nowrap}
 .vote-team .seatno{font-weight:800}
+.vote-reveal{max-width:100%}
+.vote-reveal .vote-team{justify-content:center}
+.vote-reveal .vote-team .chip,.vote-reveal .chip{max-width:100%;min-width:0;white-space:normal;align-items:center}
+.vote-reveal .chip .who{min-width:0;line-height:1.25;overflow-wrap:anywhere;word-break:break-word;text-align:left}
+.vote-reveal .chip .seatno{font-weight:800;white-space:nowrap;color:#8a5f12}
 
 /* Post-game 覆盤: lake chain + compact vote grid. In normal flow, above the end-game dock. */
 .card:has(.lady-recap),.card:has(.vrec){padding-left:12px;padding-right:12px}
@@ -1807,6 +1817,28 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .av-wrap>.pov.coffee,
 .pdv>.pov.coffee,
 .crop-ring>.pov.coffee{left:21%;right:auto;top:-46%;bottom:auto;width:58%;height:58%;z-index:4}
+
+/* Hats, crowns, the holly wreath, and wolf ears sit above the portrait.
+   The lowest pixel of the headwear rests on the top rim; the photo stays clear.
+   newmoon and wolf keep their moon where it was (those bitmaps shift the moon down
+   by the same amount this offset lifts the ears). Wolf's canvas is taller, so its
+   box grows downward and the original circle stays registered. */
+.av-wrap>.pov.hat,
+.pdv>.pov.hat,
+.crop-ring>.pov.hat{right:auto;bottom:auto;z-index:4}
+.av-wrap>.pov.hat.crown,.pdv>.pov.hat.crown,.crop-ring>.pov.hat.crown{top:-57.28%}
+.av-wrap>.pov.hat.santa,.pdv>.pov.hat.santa,.crop-ring>.pov.hat.santa{top:-56.5%}
+.av-wrap>.pov.hat.holly,.pdv>.pov.hat.holly,.crop-ring>.pov.hat.holly{top:-50.83%}
+.av-wrap>.pov.hat.witch,.pdv>.pov.hat.witch,.crop-ring>.pov.hat.witch{top:-59.62%}
+.av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-60.15%}
+.av-wrap>.pov.hat.newmoon,.pdv>.pov.hat.newmoon,.crop-ring>.pov.hat.newmoon{top:-53.9%}
+.av-wrap>.pov.hat.wolf,.pdv>.pov.hat.wolf,.crop-ring>.pov.hat.wolf{top:-61.19%;height:178.13%}
+/* Room above the circle so a raised hat is not clipped and does not cover the label of the cell above. */
+.pe-grid:has(.pov.hat),.pdgrid:has(.pov.hat){padding-top:40px}
+.pe-grid .pdc:has(.pov.hat),.pdgrid .pdc:has(.pov.hat){margin-top:26px}
+.pe-top:has(.pov.hat){padding-top:48px}
+.card.tbl:has(.pov.hat){padding-top:52px}
+.crop-stage:has(.pov.hat){margin-top:56px}
 
 /* Silver-white spotlight when a supporter sits in the lobby. It fades and stays off the name. */
 .fx-silver{position:relative}
@@ -2075,7 +2107,7 @@ body:has(.rules-shell) main{
   position:fixed;inset:0;z-index:28;pointer-events:none;
   background:linear-gradient(180deg, rgba(11,18,48,0) 0%, rgba(11,18,48,0) 46%, rgba(11,18,48,.22) 78%, rgba(11,18,48,.34) 100%);
 }
-body:has(.actpop-card) .myrole-fab{display:none}
+body:has(.actpop-card:not(.actpop-team)) .myrole-fab{display:none}
 .actpop-card{
   position:fixed;z-index:29;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));
   transform:translateX(-50%);
@@ -2112,6 +2144,17 @@ body:has(.actpop-card) .myrole-fab{display:none}
 .actpop-card .seatno{color:#8a5f12}
 .actpop-card .btns{margin-top:10px}
 .actpop-card .btns .btn{min-height:48px;margin-top:0;border-radius:14px;font-size:16px;letter-spacing:.5px}
+/* Team confirm sits in the middle of the phone. The parchment does not take taps, so seats under it still toggle. */
+.actpop-mid{
+  position:fixed;z-index:29;inset:0;display:flex;align-items:center;justify-content:center;
+  box-sizing:border-box;pointer-events:none;
+  padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+.actpop-mid .actpop-card{
+  position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;
+  width:min(272px, 100%);max-height:100%;margin:0;z-index:auto;pointer-events:none;
+}
+.actpop-mid .actpop-card .btns,.actpop-mid .actpop-card .btns .btn{pointer-events:auto}
 .actpop-quest .qpick{margin-top:8px;gap:12px}
 .actpop-quest .qcard{width:40%;max-width:132px;border-radius:16px}
 .actpop-quest .qcard:focus-visible{outline:3px solid #1d2333;outline-offset:3px}
@@ -2333,3 +2376,17 @@ body:has(.bottombar):has(.mic-say) main{padding-bottom:calc(156px + env(safe-are
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+.rules-faces.many{flex-wrap:nowrap}
+.rules-faces.many .flip{width:calc(33.333% - 8px);max-width:112px;flex:0 0 calc(33.333% - 8px)}
+.pastor-logic{table-layout:fixed}
+.pastor-logic th,.pastor-logic td{text-align:left;vertical-align:top;line-height:1.55;word-break:break-word}
+.pastor-logic td:first-child,.pastor-logic th:first-child{width:5.2em}
+.pastor-result{margin-top:8px;border-radius:16px;padding:12px 12px 4px;text-align:center}
+.pastor-result.good{background:#e7efff;color:#1d4e9c}
+.pastor-result.evil{background:#ffe4e8;color:#9d2438}
+.pastor-result .thumb{font-size:40px;line-height:1.15}
+.pastor-result b{display:block;font-size:22px;margin-bottom:4px}
+.veil-pick{display:flex;gap:8px;margin-top:10px}
+.veil-pick .btn{flex:1}
+.veil-pick .btn.sel{box-shadow:inset 0 0 0 3px #1d2333}
+.veil-card{margin-top:8px}

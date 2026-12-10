@@ -12,7 +12,7 @@ const PORT = 3473;
 const CDP = 9493;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/release-place-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const LONG = '王家底部長名字呀';
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));

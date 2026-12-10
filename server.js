@@ -11,8 +11,8 @@ const { build: buildReview } = require('./review');
 const {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME,
   defaultSettings, boardOf, presetRoles, currentSide, outcomeSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
-  normalizeQuestPlay, resolveQuest, assassinActor, isSorcerer,
-  SPEAK_MS, speakOrder,
+  normalizeQuestPlay, resolveQuest, assassinActor, isSorcerer, inspectedSide, inspectionQueue,
+  SPEAK_MS, speakOrder, pickFirstLeader,
 } = require('./rules');
 
 const PORT = process.env.PORT || 3000;
@@ -166,16 +166,19 @@ function setCapacity(room, n) {
   for (let i = 0; i < n; i++) next[i] = old[i] || null;
   room.seats = next;
   room.capacity = n;
-  // standing extra seats already dropped
-  room.settings = { ...room.settings, ...defaultSettings(n), excalibur: !!room.settings.excalibur, veto: !!room.settings.veto, mic: !!room.settings.mic, lancelot: board === 'unfaithful' ? false : (n >= 11 ? (room.settings.lancelot !== false) : !!room.settings.lancelot), board };
-  if (board === 'unfaithful') room.settings.advanced = false;
+  // standing extra seats already dropped. 牧師 does not rewrite the player count.
+  const fixedBoard = board === 'unfaithful' || board === 'pastor';
+  room.settings = { ...room.settings, ...defaultSettings(n), excalibur: !!room.settings.excalibur, veto: !!room.settings.veto, mic: !!room.settings.mic, lancelot: fixedBoard ? false : (n >= 11 ? (room.settings.lancelot !== false) : !!room.settings.lancelot), board };
+  if (fixedBoard) room.settings.advanced = false;
   room.seats.forEach(p => { if (p) p.ready = false; });
 }
 
 function buildRoles(n, s) {
   if (s && s.board === 'unfaithful' && n !== 9 && n !== 10) return { error: '不忠僕從版只供 9 或 10 人，其他人數未有此陣容' };
-  const { good, evil, overflow, sorcererFit } = presetRoles(n, s);
+  if (s && boardOf(s) === 'pastor' && n !== 10) return { error: '牧師板子只供 10 人' };
+  const { good, evil, overflow, sorcererFit, pastorFit } = presetRoles(n, s);
   if (overflow) {
+    if (pastorFit === 'count') return { error: '牧師板子只供 10 人' };
     if (s && s.board === 'unfaithful') return { error: '不忠僕從版只供 9 或 10 人，其他人數未有此陣容' };
     if (sorcererFit === 'unseated' || sorcererFit === 'blocked') return { error: `${n} 人局裝不下術士一對。請調整進階角色；唔會悄悄拿掉術士。` };
     return { error: `${n} 人局角色數量超出陣營人數，請調整進階設定` };
@@ -210,10 +213,7 @@ async function startGame(room) {
     if (raw[i] && cards[i] <= 0) result[i] = { role: raw[i], status: 'insufficient' };
   }
   const seats = players.map((p, i) => ({ pid: p.pid, id: p.id, name: p.name, avatar: p.avatar, bg: p.bg, fx: p.fx, pendant: p.pendant, pv: p.pv || 0, role: assign[i], badge: !!p.badge, spotlight: !!p.spotlight }));
-  const forcedLeader = process.env.FORCE_LEADER;
-  const leader = forcedLeader != null && forcedLeader !== '' && Number.isInteger(Number(forcedLeader))
-    ? ((Number(forcedLeader) % n) + n) % n
-    : crypto.randomInt(n);
+  const leader = pickFirstLeader(n);
   const lance = !!(room.settings.lancelot && seats.some(s => s.role === 'lancelot_good'));
   room.game = {
     gid: crypto.randomUUID(), startedAt: Date.now(), n, seats, settings: { ...room.settings },
@@ -222,6 +222,12 @@ async function startGame(room) {
     ladyStartId: room.settings.lady ? seats[(leader - 1 + n) % n].id : null,
     ladyUsed: room.settings.lady ? [seats[(leader - 1 + n) % n].id] : [],
     ladyLog: [],
+    firstLeaderId: seats[leader].id,
+    pastor: null,
+    pastorDone: false,
+    pastorThenLady: false,
+    ladyHold: null,
+    liarVeil: seats.some(s => s.role === 'liar') ? { side: null, locked: false } : null,
     phase: 'team', discuss: 1, team: [], votes: {}, questVotes: {},
     quests: [null, null, null, null, null],
     rounds: [[], [], [], [], []],
@@ -359,12 +365,87 @@ function afterQuest(room, qev) {
     g.lanceLog.push({ round: g.round, card, switched: g.lanceSwitched });
     qev.lance = { card, switched: g.lanceSwitched };
     room.lastEvent = { seq: ++room.eventSeq, ...qev };
-    if (g.lady >= 0 && g.round >= 1 && g.round <= 3) g.phase = 'lady';
-    else { g.round++; g.leader = (g.leader + 1) % g.n; openDiscussion(g); }
+    continueAfterQuest(room);
     return;
   }
-  if (g.lady >= 0 && g.round >= 1 && g.round <= 3) g.phase = 'lady';
-  else { g.round++; g.leader = (g.leader + 1) % g.n; openDiscussion(g); }
+  continueAfterQuest(room);
+}
+
+function pastorDue(g) {
+  return !!(g.settings && g.settings.board === 'pastor' && g.round === 0 && !g.pastorDone);
+}
+function ladyDue(g) {
+  return g.lady >= 0 && g.round >= 1 && g.round <= 3;
+}
+function lockLiarVeil(g) {
+  if (!g.liarVeil || g.liarVeil.locked) return;
+  if (g.liarVeil.side !== 'good' && g.liarVeil.side !== 'evil') g.liarVeil.side = 'evil';
+  g.liarVeil.locked = true;
+}
+function advanceRound(room) {
+  const g = room.game;
+  if (g.round === 0) lockLiarVeil(g);
+  g.round++;
+  g.leader = (g.leader + 1) % g.n;
+  openDiscussion(g);
+}
+function shownFor(g, role) {
+  const picked = g.liarVeil && (g.liarVeil.side === 'good' || g.liarVeil.side === 'evil') ? g.liarVeil.side : null;
+  return inspectedSide(role, g.lanceSwitched, picked);
+}
+function openPastor(g) {
+  const target = g.seats.find(s => s.id === g.firstLeaderId) || g.seats[0];
+  let shown = shownFor(g, target.role);
+  if (shown == null && target.role === 'liar') {
+    lockLiarVeil(g);
+    shown = 'evil';
+  }
+  const pastor = g.seats.find(s => s.role === 'pastor');
+  g.phase = 'pastor';
+  g.pastor = {
+    targetId: target.id,
+    pending: shown == null,
+    side: shown,
+    self: !!(pastor && pastor.id === target.id),
+  };
+}
+function continueAfterQuest(room) {
+  const g = room.game;
+  const queue = inspectionQueue(pastorDue(g), ladyDue(g));
+  if (queue[0] === 'pastor') {
+    g.pastorThenLady = queue.includes('lady');
+    openPastor(g);
+    return;
+  }
+  if (queue[0] === 'lady') {
+    g.phase = 'lady';
+    return;
+  }
+  advanceRound(room);
+}
+function leavePastor(room) {
+  const g = room.game;
+  g.pastorDone = true;
+  if (g.pastorThenLady) {
+    g.pastorThenLady = false;
+    g.phase = 'lady';
+    return;
+  }
+  if (ladyDue(g)) {
+    g.phase = 'lady';
+    return;
+  }
+  advanceRound(room);
+}
+function finishLady(room, holderId, targetIdx, side) {
+  const g = room.game;
+  const t = g.seats[targetIdx];
+  g.ladyHold = null;
+  g.ladyLog.push({ round: g.round, holder: holderId, target: t.id, side });
+  g.ladyUsed.push(t.id);
+  g.lady = targetIdx;
+  room.lastEvent = { seq: ++room.eventSeq, type: 'lady', holder: holderId, target: t.id };
+  advanceRound(room);
 }
 
 async function act(room, pid, type, data) {
@@ -376,6 +457,7 @@ async function act(room, pid, type, data) {
       if (g && g.phase !== 'end') return '遊戲進行中';
       const n = data.n | 0;
       if (room.settings.board === 'unfaithful' && n !== 9 && n !== 10) return '不忠僕從版只供 9 或 10 人，其他人數未有此陣容';
+      // 牧師 keeps whatever count the room already has. Start refuses anything but 10.
       setCapacity(room, n);
       return null;
     }
@@ -391,22 +473,30 @@ async function act(room, pid, type, data) {
       }
       if (onlyMic) return null;
       if ('board' in data) {
-        if (data.board !== 'standard' && data.board !== 'sorcerer' && data.board !== 'unfaithful') return '無效板子';
+        if (data.board !== 'standard' && data.board !== 'sorcerer' && data.board !== 'unfaithful' && data.board !== 'pastor') return '無效板子';
         room.settings.board = data.board;
         if (data.board === 'unfaithful') {
           room.settings.lancelot = false;
           room.settings.advanced = false;
           if (room.capacity !== 9 && room.capacity !== 10) setCapacity(room, 10);
         }
+        if (data.board === 'pastor') {
+          room.settings.lancelot = false;
+          room.settings.advanced = false;
+        }
       }
       if (room.settings.board === 'unfaithful') {
         if (data.lancelot) return '不忠僕從版陣容已固定，不能同時加入蘭斯洛特';
         if (data.advanced || ['percival', 'morgana', 'mordred', 'oberon'].some(k => k in data)) return '不忠僕從版陣容已固定，不能改動角色';
       }
+      if (room.settings.board === 'pastor') {
+        if (data.lancelot) return '牧師板子陣容已固定，不能同時加入蘭斯洛特';
+        if (data.advanced || ['percival', 'morgana', 'mordred', 'oberon'].some(k => k in data)) return '牧師板子陣容已固定，不能改動角色';
+      }
       for (const k of ['lady', 'excalibur', 'lancelot', 'veto', 'advanced', 'percival', 'morgana', 'mordred', 'oberon'])
         if (k in data) room.settings[k] = !!data[k];
       if (['percival', 'morgana', 'mordred', 'oberon'].some(k => k in data)) room.settings.advanced = true;
-      if (room.settings.board === 'unfaithful') {
+      if (room.settings.board === 'unfaithful' || room.settings.board === 'pastor') {
         room.settings.lancelot = false;
         room.settings.advanced = false;
       }
@@ -734,14 +824,38 @@ async function act(room, pid, type, data) {
     }
     case 'lady': {
       if (g.phase !== 'lady') return '現在不是湖中仙女階段';
+      if (g.ladyHold) return '查驗尚未完成';
       if (seatIdx !== g.lady) return '只有湖中仙女持有者可以查驗';
       const ti = g.seats.findIndex(s => s.id === data.id); const t = g.seats[ti];
       if (!t || t.pid === pid) return '無效目標';
       if (g.ladyUsed.includes(t.id)) return '此玩家已持有過湖中仙女，不能被查驗';
-      g.ladyLog.push({ round: g.round, holder: seat.id, target: t.id, side: currentSide(t.role, g.lanceSwitched) });
-      g.ladyUsed.push(t.id); g.lady = ti;
-      room.lastEvent = { seq: ++room.eventSeq, type: 'lady', holder: seat.id, target: t.id };
-      g.round++; g.leader = (g.leader + 1) % g.n; openDiscussion(g);
+      let shown = shownFor(g, t.role);
+      if (shown == null && t.role === 'liar') {
+        lockLiarVeil(g);
+        shown = 'evil';
+      }
+      if (shown == null) return '現在不能查驗';
+      finishLady(room, seat.id, ti, shown);
+      return null;
+    }
+    case 'veil': {
+      if (!seat || seat.role !== 'liar') return '只有騙子可以選擇';
+      if (!g.liarVeil || g.liarVeil.locked || g.round !== 0) return '現在不能再選擇';
+      const side = data && (data.side === 'good' || data.side === 'evil') ? data.side : null;
+      if (!side) return '請選擇要顯示的結果';
+      g.liarVeil.side = side;
+      if (g.phase === 'pastor' && g.pastor && g.pastor.targetId === seat.id) {
+        g.pastor.pending = false;
+        g.pastor.side = side;
+      }
+      return null;
+    }
+    case 'pastorack': {
+      if (!g || g.phase !== 'pastor') return '現在不是牧師查驗';
+      const pastor = g.seats.find(s => s.role === 'pastor');
+      if (!pastor || pastor.id !== seat.id) return '只有牧師可以繼續';
+      if (!g.pastor || g.pastor.pending || !g.pastor.side) return '查驗尚未完成';
+      leavePastor(room);
       return null;
     }
     case 'earlyassassin': {
@@ -819,6 +933,19 @@ async function finishQuest(room) {
   await afterQuest(room, qev);
 }
 
+function pastorClient(g) {
+  if (!g || !g.pastor) return null;
+  const row = { targetId: g.pastor.targetId, pending: !!g.pastor.pending, self: !!g.pastor.self };
+  if (!g.pastor.pending && (g.pastor.side === 'good' || g.pastor.side === 'evil')) row.side = g.pastor.side;
+  return row;
+}
+function veilClient(g, seat) {
+  if (!g || !seat || seat.role !== 'liar' || !g.liarVeil) return undefined;
+  const open = !g.liarVeil.locked && g.round === 0;
+  const row = { open, locked: !open };
+  if (g.liarVeil.side === 'good' || g.liarVeil.side === 'evil') row.side = g.liarVeil.side;
+  return row;
+}
 function viewFor(room, pid) {
   const meSeated = findPlayer(room, pid);
   const held = room.game && room.game.seats.find(s => s.pid === pid);
@@ -895,6 +1022,9 @@ function viewFor(room, pid) {
         canFail: isSorcerer(seat.role) ? false : canPlayFail(seat.role, g.lanceSwitched),
         canMagic: isSorcerer(seat.role),
         canAssassinate: !!(actor && actor.id === seat.id),
+        pastorCheck: seat.role === 'pastor' ? pastorClient(g) : undefined,
+        veil: veilClient(g, seat),
+        ladyPending: g.ladyHold && g.ladyHold.holderId === seat.id ? { targetId: g.ladyHold.targetId } : undefined,
         hasVeto: !!(g.settings.veto && !g.vetoUsed.includes(seat.id) && (g.vetoInv ? g.vetoInv[seat.id] > 0 : true)),
         vetoCards: g.vetoInv ? g.vetoInv[seat.id] : vetoCache.get(pid),
         swordPrivate: room.lastEvent && room.lastEvent.swordPrivate && room.lastEvent.swordPrivate.holder === seat.id ? room.lastEvent.swordPrivate : undefined,
@@ -1183,6 +1313,9 @@ app.put('/api/me', authUser, async (req, res) => {
       const out = buf; // client already centre-crops and resizes to 256x256
       await db.setPhoto(req.user.id, out);
       f.avatar = 'photo';
+    } else if (req.body.avatar === 'photo') {
+      const existing = await db.getPhoto(req.user.id);
+      if (existing && existing.length) f.avatar = 'photo';
     }
     const lockErr = await enforceUnlocks(req.user, f); if (lockErr) return res.status(403).json({ error: lockErr });
     const u = await db.updateUser(req.user.id, f);
@@ -1334,7 +1467,7 @@ const presenceGone = new Map();
 const PRESENCE_GRACE_MS = Number(process.env.PRESENCE_GRACE_MS) > 0 ? Number(process.env.PRESENCE_GRACE_MS) : 4000;
 const SPEAK_TURN_MS = Number(process.env.SPEAK_MS) > 0 ? Number(process.env.SPEAK_MS) : SPEAK_MS;
 let floorSerial = 1;
-const DISCOVER_RADIUS_KM = 5;
+const DISCOVER_RADIUS_KM = 15;
 const DISCOVER_TTL_MS = Number(process.env.DISCOVER_TTL_MS) > 0 ? Number(process.env.DISCOVER_TTL_MS) : 15 * 60 * 1000;
 const DISCOVER_MAX = 12;
 function voiceBucket(code) { let m = voicePub.get(code); if (!m) { m = new Map(); voicePub.set(code, m); } return m; }
@@ -1596,7 +1729,7 @@ function haversineKm(a, b) {
   const s1 = Math.sin(dLat / 2) ** 2, s2 = Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s1 + s2)));
 }
-function distanceLabel(km) { if (km <= 0.5) return '約 500 公尺內'; if (km <= 1) return '約 1 公里內'; if (km <= 2) return '約 2 公里內'; return '約 5 公里內'; }
+function distanceLabel(km) { if (km <= 0.5) return '約 500 公尺內'; if (km <= 1) return '約 1 公里內'; if (km <= 2) return '約 2 公里內'; if (km <= 5) return '約 5 公里內'; if (km <= 10) return '約 10 公里內'; return '約 15 公里內'; }
 function hostPublic(room) {
   const p = findPlayer(room, room.hostPid);
   let sock = null;
@@ -1775,7 +1908,7 @@ io.on('connection', (socket) => {
     const pid = socket.data.pid; const room = socket.data.room && rooms.get(socket.data.room);
     if (!room || !room.members.has(pid) && !findPlayer(room, pid) && room.hostPid !== pid) return cb({ error: '你不在房間中' });
     room.members.add(pid);
-    const GAME_ACTS = { vote:1, propose:1, quest:1, lady:1, assassinate:1, identify:1, skipidentify:1, sword:1, swordflip:1, swordskip:1, veto:1, earlyassassin:1, ready:1 };
+    const GAME_ACTS = { vote:1, propose:1, quest:1, lady:1, assassinate:1, identify:1, skipidentify:1, sword:1, swordflip:1, swordskip:1, veto:1, earlyassassin:1, ready:1, pastorack:1, veil:1 };
     if (GAME_ACTS[String(type)] && room.game && room.game.phase !== 'end' && !inGameSeat(room, pid) && !(String(type)==='ready' && findPlayer(room, pid)))
       return cb({ error: '觀戰中不能進行此操作' });
     let err;

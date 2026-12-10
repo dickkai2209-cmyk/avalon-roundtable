@@ -11,7 +11,7 @@ const PORT = 3497;
 const CDP = 9517;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/mission-cards-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const root = path.join(__dirname, '..');
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -29,12 +29,16 @@ const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pick = appSrc.slice(appSrc.indexOf('function questPickHtml'), appSrc.indexOf('function gameHtml'));
 const questCase = serverSrc.slice(serverSrc.indexOf("case 'quest':"), serverSrc.indexOf("case 'swordflip':"));
 const norm = rulesSrc.slice(rulesSrc.indexOf('function normalizeQuestPlay'), rulesSrc.indexOf('function resolveQuest'));
-assert(html.includes('style.css?v=97') && html.includes('app.js?v=95'), 'style cache is 97 and app cache is 95');
-assert(!html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90'), 'previous style cache 96 and app cache 93 are not reused');
+assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
+assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(pick.includes('q_success.webp') && pick.includes('q_fail.webp'), 'the picker renders both mission cards');
-assert(pick.includes('locked') && pick.includes('不可按') && pick.includes('aria-disabled="true"'), 'a player who cannot fail still sees Failure, marked not selectable');
+assert(pick.includes('locked') && pick.includes('aria-disabled="true"') && !pick.includes('不可按') && !pick.includes('qlock'), 'a player who cannot fail still sees Failure, locked, with no 不可按 label');
+assert(pick.includes('你只能出「成功」'), 'the caption under the cards stays');
 assert(!/\sdisabled[\s=>]/.test(pick), 'Failure is not dropped behind a native disabled control');
-assert(appSrc.includes("toast('你只能出「成功」', 'bad')"), 'tapping Failure shows an in-app message');
+const questClick = appSrc.slice(appSrc.indexOf("case 'quest': {"), appSrc.indexOf("case 'votego':"));
+const lockedReturn = questClick.indexOf("if (!success && (el.getAttribute('aria-disabled') === 'true' || !canFail)) return;");
+const playFail = questClick.indexOf("return act('quest', { success, card: success ? 'success' : 'fail' });");
+assert(lockedReturn >= 0 && playFail > lockedReturn && !questClick.includes('你只能出') && !appSrc.includes('不可按'), 'anyone who cannot fail, including 不忠僕從, taps Failure with no toast and no card played');
 assert(norm.includes("error: '你只能出「成功」'") && !/success\s*=\s*true/.test(norm), 'a Failure the player cannot play is rejected, not rewritten to Success');
 assert(questCase.includes('normalizeQuestPlay') && questCase.includes('if (play.error) return play.error') && !/success\s*=\s*true/.test(questCase), 'the server returns that rejection and does not count the card');
 
@@ -236,9 +240,11 @@ function pngSize(file) {
     const fab = box(document.querySelector('.myrole-fab'));
     const note = document.querySelector('.qpick-note');
     const pop = document.querySelector('.actpop-card');
+    const visible = (document.body.innerText || '').replace(/\s+/g, ' ');
     return {
       title: document.title || '',
       cards, red, protected, fab, note: note ? note.textContent : '',
+      visible,
       popTop: pop ? pop.getBoundingClientRect().top : innerHeight,
       sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
       iw: innerWidth, ih: innerHeight,
@@ -270,8 +276,8 @@ function pngSize(file) {
       assert(ok.cursor === 'pointer', tag + ' Success is tappable for evil');
       assert(!m.note, tag + ' evil is not told they can only play Success');
     } else {
-      assert(ng.locked && ng.aria === 'true' && !ng.disabled && ng.cursor === 'not-allowed' && ng.badge === '不可按', tag + ' Failure is visible but not selectable');
-      assert(ng.lock && ng.lock.b < ng.box.b - 28 && ng.lock.t > ng.box.t, tag + ' the lock sits on the card and leaves the title clear');
+      assert(ng.locked && ng.aria === 'true' && !ng.disabled && ng.cursor === 'not-allowed' && !ng.badge && !ng.lock, tag + ' Failure is visible, locked, and has no 不可按 label');
+      assert(!/不可按/.test(m.visible), tag + ' does not show 不可按 (' + m.visible.slice(0, 180) + ')');
       assert(ok.cursor === 'pointer' && !ok.locked, tag + ' Success stays tappable for good');
       assert(m.note === '你只能出「成功」', tag + ' explains why Failure cannot be played');
     }
@@ -300,7 +306,7 @@ function pngSize(file) {
     await evalj(`document.querySelector('.qcard.ng').click()`);
     await sleep(300);
     const tapped = await evalj(`(() => { const t = document.querySelector('#toast'); const cards = document.querySelectorAll('.qpick .qcard').length; const sub = !!(window.__av && window.__av.S && window.__av.S.game && window.__av.S.game.me && window.__av.S.game.me.questSubmitted); return { text: t && !t.classList.contains('hidden') ? t.textContent : '', cards, sub, bad: !!(t && t.classList.contains('bad')) }; })()`);
-    assert(tapped.text === '你只能出「成功」' && tapped.bad, 'tapping Failure toasts and does not accept it (' + JSON.stringify(tapped) + ')');
+    assert(!tapped.text && !tapped.bad, 'tapping Failure does nothing (' + JSON.stringify(tapped) + ')');
     assert(tapped.cards === 2 && tapped.sub === false && good.st.game.me.questSubmitted === false && good.st.game.questDone === 0, 'the good player is still choosing, and the Failure was not counted');
 
     await setSize(375, 812);

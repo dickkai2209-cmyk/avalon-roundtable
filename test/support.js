@@ -11,7 +11,7 @@ const PORT = 3488;
 const CDP = 9477;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/av-support-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const root = path.join(__dirname, '..');
 const WHSEC = 'whsec_test_mock';
 const SKEY = 'sk_test_mock_do_not_charge';
@@ -149,9 +149,9 @@ async function hook(objType, object, id) {
   assert(!html.includes('tlogo" src="/img/amigos.webp"') && !html.includes('class="tlogo" src="/img/amigos.webp"'), 'Amigos is not the header mark');
   assert(app.includes('class="amigos-mark"') && app.includes('Amigosparty') && app.includes('Teddy Design Limited'), 'Amigos stays a sponsor credit');
   assert(app.includes('旺角霓虹'), 'card-back name 旺角霓虹 is left as venue flavour');
-  assert(html.includes('style.css?v=97') && html.includes('app.js?v=95') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 97, app cache is 95, review cache is 4, and voice stays 5');
-  assert(!html.includes('style.css?v=96') && !html.includes('style.css?v=95') && !html.includes('style.css?v=94') && !html.includes('style.css?v=93') && !html.includes('style.css?v=92') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93') && !html.includes('app.js?v=92') && !html.includes('app.js?v=91') && !html.includes('app.js?v=90') && !html.includes('app.js?v=89') && !html.includes('review.js?v=3'), 'previous style cache 96, app cache 93, and review cache 3 are not reused');
-  assert(!html.includes('style.css?v=67') && !html.includes('app.js?v=75'), 'live cache versions are not reused');
+  assert(html.includes('style.css?v=106') && html.includes('app.js?v=110') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 106, app cache is 110, review cache is 4, and voice stays 5');
+  assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
+  assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
   assert(!app.includes("if (profile.pendant === 'coffee') profile.pendant = 'none'"), 'a saved coffee pendant is kept on load');
   assert(app.includes("if (it[2] === 'support') return hasBenefit('coffee')"), 'coffee still unlocks only with the support benefit');
   assert(app.includes('const COFFEE_PLACE = { left: 0.21, top: -0.46, size: 0.58 }'), 'coffee placement is centred on the crown');
@@ -557,7 +557,7 @@ async function hook(objType, object, id) {
   const pickerShot = await send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(path.join(OUT, 'support-picker-375.png'), Buffer.from(pickerShot.data, 'base64'));
 
-  const STORE = '/cursor/stores/self/t267-coffee';
+  const STORE = (process.env.OUT || '/workspace/avalon-artifacts');
   fs.mkdirSync(STORE, { recursive: true });
   const saveShot = async (name) => {
     const { data } = await send('Page.captureScreenshot', { format: 'png' });

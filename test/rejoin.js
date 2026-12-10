@@ -10,7 +10,7 @@ const PORT = 3620 + (process.pid % 80);
 const CDP = 9700 + (process.pid % 200);
 const URL = 'http://127.0.0.1:' + PORT;
 const DATA = '/tmp/av-rejoin-' + process.pid;
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 async function until(f, ms = 8000) {
@@ -77,8 +77,8 @@ function readDb() { return JSON.parse(fs.readFileSync(path.join(DATA, 'db.json')
   process.on('exit', stopAll);
 
   const html = await fetch(URL + '/').then((r) => r.text());
-  assert(html.includes('/app.js?v=95') && html.includes('/style.css?v=97'), 'style cache is 97 and app cache is 95');
-  assert(!html.includes('/style.css?v=96') && !html.includes('/style.css?v=95') && !html.includes('/style.css?v=94') && !html.includes('/style.css?v=93') && !html.includes('/style.css?v=92') && !html.includes('/app.js?v=94') && !html.includes('/app.js?v=93') && !html.includes('/app.js?v=92') && !html.includes('/app.js?v=91') && !html.includes('/app.js?v=90') && !html.includes('/app.js?v=89'), 'previous style cache 96 and app cache 94 are not reused');
+  assert(html.includes('/app.js?v=110') && html.includes('/style.css?v=106'), 'style cache is 106 and app cache is 110');
+  assert(!html.includes('/style.css?v=105') && !html.includes('/style.css?v=104') && !html.includes('/style.css?v=97') && !html.includes('/style.css?v=96') && !html.includes('/app.js?v=109') && !html.includes('/app.js?v=108') && !html.includes('/app.js?v=95') && !html.includes('/app.js?v=94'), 'previous style and app caches are not reused');
 
   const key = 'rejoin-guest-key-01';
   const made = await guest(key, '回歸', { avatar: 'panda', pendant: 'bow' });

@@ -20,6 +20,9 @@ const ROLE = {
   lancelot_evil: { n: '蘭斯洛特（邪）', en: 'LANCELOT (EVIL)', side: 'evil', d: '你知道正義蘭斯洛特是誰。忠誠牌可能讓你們互換陣營。' },
   sorcerer_good: { n: '術士', en: 'SORCERER', side: 'good', d: '你沒有額外資訊。任務只可以出成功或魔法，不能出失敗。' },
   sorcerer_evil: { n: '術士', en: 'SORCERER', side: 'evil', d: '你認得到其他壞人，但睇唔到奧伯倫。任務只可以出成功或魔法，不能出失敗。' },
+  pastor: { n: '牧師', en: 'PASTOR', side: 'good', d: '你是好人。第 1 個任務結束後，你私下查看首位隊長的顯示陣營。結果只是線索，你可以選擇講不講。' },
+  troublemaker: { n: '搗蛋鬼', en: 'TRICKSTER', side: 'good', d: '你是好人，梅林不會把你看成壞人。任何查驗都必須把你顯示為壞人。' },
+  liar: { n: '騙子', en: 'LIAR', side: 'evil', d: '你是壞人，梅林看得到你。第二個任務開始前，先私下揀查驗顯示好人還是壞人。之後不能再改。對方只看到你選的結果。' },
 };
 // [key, name, unlock type, need]
 const CARDBACKS = [['cardback', '經典', 'free', 0], ['cardback_xmas', '聖誕', 'free', 0], ['cardback_sakura', '櫻花', 'games', 2], ['cardback_halloween', '萬聖節', 'games', 3], ['cardback_lny', '農曆新年', 'games', 6],
@@ -48,7 +51,7 @@ const skinsFor = (role) => {
 };
 const ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'assassin', 'morgana', 'mordred', 'oberon', 'minion'];
 // 數據統計 and the rules camp grid. 術士 is a pair that this list left out. 不忠僕從 is already in ROLE_ORDER.
-const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']);
+const ROSTER = ROLE_ORDER.concat(['sorcerer_good', 'sorcerer_evil']).concat(['pastor', 'troublemaker', 'liar']);
 // 角色皮膚. 蘭斯洛特 has classic art and no outfit set, so 日常便服 / 節日盛裝 stay on OUTFIT_ROLES.
 const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil']);
 function pairName(k) {
@@ -56,7 +59,7 @@ function pairName(k) {
   if (k === 'sorcerer_evil') return '壞人術士';
   return '';
 }
-const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2 };
+const ROLE_IMG_V = { sorcerer_good: 2, sorcerer_evil: 2, liar: 1, troublemaker: 1 };
 // Replaced sorcerer files keep ?v=2. New 經典2 files are `{role}_classic2` and use ?v=1.
 const artV = (r) => ROLE_IMG_V[r] || (String(r).endsWith('_classic2') ? 1 : 0);
 const img = (r) => `/img/${r}.webp` + (artV(r) ? `?v=${artV(r)}` : '');
@@ -107,7 +110,7 @@ const PENDANTS = [
   ['fairylake', '妖精之湖', 'wins', 12], ['odineye', '奧丁之眼', 'wins', 14],
   ['coffee', '一杯咖啡', 'support', 1],
 ];
-const PD_V = 9;
+const PD_V = 11;
 const pdSrc = (k, back) => `/img/pd/${k}${back ? '_b' : ''}.webp?v=${PD_V}`;
 const MARK_CROWN = `<span class="mark crown" title="隊長"><span class="halo"></span><i class="glint a"></i><i class="glint b"></i><i class="glint c"></i><svg viewBox="0 0 64 44" width="30" height="20" aria-hidden="true"><path d="M6 36 L12 14 L24 26 L32 6 L40 26 L52 14 L58 36 Z" fill="#f6c445" stroke="#a86b08" stroke-width="2.4" stroke-linejoin="round"/><path d="M8 36 h48 v6 h-48 z" fill="#e8a820" stroke="#a86b08" stroke-width="2"/><circle cx="32" cy="12" r="2.6" fill="#fff8dc"/><circle cx="16" cy="18" r="2.2" fill="#fff8dc"/><circle cx="48" cy="18" r="2.2" fill="#fff8dc"/></svg></span>`;
 const MARK_WREATH = `<span class="mark wreath" title="湖中仙女"><span class="glow"></span><svg viewBox="0 0 78 40" width="54" height="26" aria-hidden="true"><path d="M8 34c8-16 18-24 31-24s23 8 31 24" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M8 34c8-16 18-24 31-24s23 8 31 24" fill="none" stroke="#0c7c74" stroke-width="4.2" stroke-linecap="round"/><ellipse cx="16" cy="28" rx="8" ry="4" fill="#b7f3df" stroke="#0c6b5c" stroke-width="1.3" transform="rotate(-32 16 28)"/><ellipse cx="62" cy="28" rx="8" ry="4" fill="#b7f3df" stroke="#0c6b5c" stroke-width="1.3" transform="rotate(32 62 28)"/><ellipse cx="26" cy="16" rx="7" ry="3.3" fill="#7de8c4" stroke="#0c6b5c" stroke-width="1.2" transform="rotate(-52 26 16)"/><ellipse cx="52" cy="16" rx="7" ry="3.3" fill="#7de8c4" stroke="#0c6b5c" stroke-width="1.2" transform="rotate(52 52 16)"/><circle cx="18" cy="22" r="6.2" fill="#fff" stroke="#0c7c74" stroke-width="1.6"/><circle cx="18" cy="22" r="3.1" fill="#ff8fb8"/><circle class="mid" cx="39" cy="8" r="6.6" fill="#fff" stroke="#0c7c74" stroke-width="1.6"/><circle class="mid" cx="39" cy="8" r="3.2" fill="#ff8fb8"/><circle cx="60" cy="22" r="6.2" fill="#fff" stroke="#0c7c74" stroke-width="1.6"/><circle cx="60" cy="22" r="3.1" fill="#ff8fb8"/></svg></span>`;
@@ -122,6 +125,11 @@ function markLegend() {
 }
 const PD_BACK = { devil: 1, bat: 1, vampire: 1, foxqiu: 1, foxheart: 1, starmoon: 1, starplain: 1, whiteling: 1, darkling: 1, skydragon: 1, foxdance: 1, frostmirror: 1, icesword: 1, fairylake: 1, odineye: 1 };
 const PD_ICE = { frostmirror: 1, icesword: 1 };
+// Hats, crowns, wreaths, and ears. The id class is the CSS hook that lifts them above the portrait.
+const PD_HAT = { crown: 1, santa: 1, holly: 1, witch: 1, merlinhat: 1, newmoon: 1, wolf: 1 };
+function pdPovClass(k) {
+  return 'pov' + (PD_ICE[k] ? ' ice' : '') + (PD_HAT[k] ? ' hat ' + k : '');
+}
 const SUPPORT_FRAMES = ['foxqiu', 'foxheart', 'starmoon', 'starplain', 'whiteling', 'darkling', 'skydragon', 'foxdance', 'frostmirror', 'icesword', 'fairylake', 'odineye'];
 // Sheen theme for every original round frame. Ice keeps its own sweep.
 const PD_FX = {
@@ -163,12 +171,12 @@ function pdPalHtml(k, side, hit) {
   return `<span class="pd-pal pd-pal-${kind}${flip}" data-pal="${kind}"${pe}>${PD_PAL_SVG[kind]}</span>`;
 }
 const PD_IMG = Object.fromEntries(PENDANTS.map(x => [x[0], 1]));
-const PHASE = { team: '組隊', vote: '投票', sword: '授予王者之劍', quest: '任務', swordflip: '王者之劍', lady: '湖中仙女', assassin: '刺殺梅林', end: '遊戲結束' };
+const PHASE = { team: '組隊', vote: '投票', sword: '授予王者之劍', quest: '任務', swordflip: '王者之劍', lady: '湖中仙女', pastor: '牧師查驗', assassin: '刺殺梅林', end: '遊戲結束' };
 const TEAM_SIZES = { 5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4], 8: [3, 4, 4, 5, 5], 9: [3, 4, 4, 5, 5], 10: [3, 4, 4, 5, 5], 11: [3, 4, 4, 5, 5], 12: [3, 4, 5, 5, 5] };
 const LOGO = `<img class="logo merlin" src="/img/logo-merlin.webp" alt="" width="88" height="88" decoding="async">`;
 const AMIGOS = `<img class="amigos-mark" src="/img/amigos.webp" alt="Amigos' Party" width="22" height="18" decoding="async">`;
 const ROLE_ART = {};
-const RN = { merlin:'梅林', percival:'派西維爾', servant:'忠臣', unfaithful:'不忠僕從', lancelot_good:'蘭斯洛特（正）', sorcerer_good:'術士', assassin:'刺客', morgana:'莫甘娜', mordred:'莫德雷德', oberon:'奧伯倫', minion:'爪牙', lancelot_evil:'蘭斯洛特（邪）', sorcerer_evil:'術士' };
+const RN = { merlin:'梅林', percival:'派西維爾', servant:'忠臣', unfaithful:'不忠僕從', lancelot_good:'蘭斯洛特（正）', sorcerer_good:'術士', pastor:'牧師', troublemaker:'搗蛋鬼', assassin:'刺客', morgana:'莫甘娜', mordred:'莫德雷德', oberon:'奧伯倫', minion:'爪牙', lancelot_evil:'蘭斯洛特（邪）', sorcerer_evil:'術士', liar:'騙子' };
 
 // ================= identity =================
 const LS = window.localStorage;
@@ -205,7 +213,13 @@ function applyUser(u, stats) {
   const prevPid = LS.getItem('cc.pid');
   account = u; pid = u.id; LS.setItem('cc.pid', pid);
   if (!prevGuest) LS.setItem('cc.guest', prevPid || pid);
-  profile = { id: u.id, name: u.name || profile.name, avatar: u.avatar || profile.avatar, photoUrl: u.photoUrl || null, bg: u.bg || profile.bg, fx: u.fx || profile.fx, pendant: (u.pendant && u.pendant !== 'lion') ? u.pendant : 'none' };
+  let photoStamp = (profile.id && profile.id === u.id) ? (profile.photoStamp || '') : '';
+  if (u.photoUrl) {
+    const m = String(u.photoUrl).match(/[?&]v=([^&]+)/);
+    if (m) photoStamp = m[1];
+  }
+  if (!u.hasPhoto) photoStamp = '';
+  profile = { id: u.id, name: u.name || profile.name, avatar: u.avatar || profile.avatar, photoUrl: u.photoUrl || null, hasPhoto: !!u.hasPhoto, photoStamp, bg: u.bg || profile.bg, fx: u.fx || profile.fx, pendant: (u.pendant && u.pendant !== 'lion') ? u.pendant : 'none' };
   if (u.skins) skinSel = { ...skinSel, ...u.skins };
   if (stats) { myStats = stats; setTimeout(checkAch, 600); }
   saveProfile(); LS.setItem('cc.skins', JSON.stringify(skinSel));
@@ -242,6 +256,8 @@ function saveHeld() {
 function clearHeld() { heldRoom = null; waitingRoom = null; saveHeld(); }
 const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail';
 let selected = new Set(), lastSeatIds = [];
+// 再選 hides the full-team ask without clearing the seats. It arms again once the team is no longer full.
+let teamAskOff = false;
 const FX_EVERY = 60000;
 const FX_HOLD = 2800;
 const fxBurst = new Map();
@@ -557,9 +573,9 @@ socket.on('state', (st) => {
   const sameRoom = !!(prev && st && prev.code && prev.code === st.code);
   const prevIds = sameRoom ? new Set(lastSeatIds) : null;
   lastSeatIds = seatedNow(st).map(p => p.id);
-  if (!prev || !!prev.game !== !!st.game || (prev.game && st.game && prev.game.gid !== st.game.gid)) selected = new Set();
-  if (st.game && ['vote', 'quest', 'end'].includes(st.game.phase)) selected = new Set();
-  if (st.game && prev && prev.game && prev.game.phase !== st.game.phase) selected = new Set();
+  if (!prev || !!prev.game !== !!st.game || (prev.game && st.game && prev.game.gid !== st.game.gid)) { selected = new Set(); teamAskOff = false; }
+  if (st.game && ['vote', 'quest', 'end'].includes(st.game.phase)) { selected = new Set(); teamAskOff = false; }
+  if (st.game && prev && prev.game && prev.game.phase !== st.game.phase) { selected = new Set(); teamAskOff = false; }
   S = st;
   if (waitingRoom && st.code === waitingRoom) waitingRoom = null;
   if (st.code) {
@@ -868,7 +884,7 @@ function pendantHtml(p) {
   const k = (p && p.pendant) || 'none'; if (!PD_IMG[k]) return '';
   if (k === 'coffee') return COFFEE_SVG;
   // All pendant art is a sibling overlay IN FRONT of the clipped photo (never inside .av).
-  return `<img class="pov${PD_ICE[k] ? ' ice' : ''}" src="${pdSrc(k)}" alt="" loading="lazy" decoding="async">`;
+  return `<img class="${pdPovClass(k)}" src="${pdSrc(k)}" alt="" loading="lazy" decoding="async">`;
 }
 const pendantBack = (p) => { const k = (p && p.pendant) || 'none'; return PD_BACK[k] ? `<img class="pov back" src="${pdSrc(k, 1)}" alt="" loading="lazy" decoding="async">` : ''; };
 function faceCirc(p) {
@@ -915,7 +931,7 @@ function pdUnlocked(k) { if (k === 'none') return true; const it = PENDANTS.find
 const pdNeed = (it) => it[2] === 'support' ? '支持解鎖' : it[2] === 'wins' ? `勝 ${it[3]} 場解鎖` : it[2] === 'mvp' ? `MVP ${Math.min(mvpTotal(), it[3])}/${it[3]} 解鎖` : `玩 ${it[3]} 場解鎖`;
 function pdCell(k, n, sel, locked, sp, sub) {
   const fx = pdFxCls(k);
-  return `<button class="pdc ${sel ? 'sel' : ''} ${locked ? 'off' : ''}" data-pd="${k}">${sp ? '<span class="sp">✨</span>' : ''}${sel ? '<span class="ck">✓</span>' : ''}${locked ? '<span class="lk">🔒</span>' : ''}<div class="pdv${fx}">${k === 'none' ? '<span class="pdx">不佩戴</span>' : `${PD_BACK[k] ? `<img class="pov back" src="${pdSrc(k, 1)}" alt="">` : ''}${faceCirc(profile)}${k === 'coffee' ? COFFEE_SVG : `<img class="pov${PD_ICE[k] ? ' ice' : ''}" src="${pdSrc(k)}" alt="">`}${pdPalHtml(k)}`}</div><b>${n}</b>${sub ? `<i>${sub}</i>` : ''}</button>`;
+  return `<button class="pdc ${sel ? 'sel' : ''} ${locked ? 'off' : ''}" data-pd="${k}">${sp ? '<span class="sp">✨</span>' : ''}${sel ? '<span class="ck">✓</span>' : ''}${locked ? '<span class="lk">🔒</span>' : ''}<div class="pdv${fx}">${k === 'none' ? '<span class="pdx">不佩戴</span>' : `${PD_BACK[k] ? `<img class="pov back" src="${pdSrc(k, 1)}" alt="">` : ''}${faceCirc(profile)}${k === 'coffee' ? COFFEE_SVG : `<img class="${pdPovClass(k)}" src="${pdSrc(k)}" alt="">`}${pdPalHtml(k)}`}</div><b>${n}</b>${sub ? `<i>${sub}</i>` : ''}</button>`;
 }
 function pdPickerHtml(d) {
   const have = PENDANTS.filter(x => pdUnlocked(x[0])), lack = PENDANTS.filter(x => !pdUnlocked(x[0]));
@@ -1031,7 +1047,7 @@ function openPhotoCrop(bitmap, opts) {
   const pend = (opts && opts.pendant) || 'none';
   if (pend && pend !== 'none' && PD_IMG[pend]) {
     ring.className = 'crop-ring' + pdFxCls(pend);
-    const art = pend === 'coffee' ? COFFEE_SVG : `<img class="pov${PD_ICE[pend] ? ' ice' : ''}" src="${pdSrc(pend)}" alt="">`;
+    const art = pend === 'coffee' ? COFFEE_SVG : `<img class="${pdPovClass(pend)}" src="${pdSrc(pend)}" alt="">`;
     ring.innerHTML = `${PD_BACK[pend] ? `<img class="pov back" src="${pdSrc(pend, 1)}" alt="">` : ''}${art}${pdPalHtml(pend)}`;
   }
   const layout = () => {
@@ -1174,7 +1190,8 @@ function openPhotoCrop(bitmap, opts) {
   document.addEventListener('keydown', onKey, true);
 }
 
-function editProfile(after, startTab) {
+async function editProfile(after, startTab) {
+  try { await ensureSession(); } catch (e) {}
   const d = { ...profile, bg: profile.bg || '#ffffff' }; let tab = (startTab === 'pendant' || startTab === 'fx') ? startTab : 'avatar';
   const FX_IC = { none:'—', spot:'💡', gold:'✨', snow:'❄️', spark:'🌟', petals:'🌸', howl:'🐺', fire:'🔥', lightning:'⚡', signs:'🌃', ding:'🚋', harbour:'🎆', ferry:'⛴️', hop:'🐰', waddle:'🐤', ham:'🐹', silver:'✦' };
   const peek = (el) => {
@@ -1208,28 +1225,40 @@ function editProfile(after, startTab) {
   };
   const markSel = (root, sel, btn) => { $$(sel, root).forEach(x => { x.classList.toggle('sel', x === btn); const ck = x.querySelector('.ck'); if (x === btn) { if (!ck) x.insertAdjacentHTML('beforeend', '<span class="ck">✓</span>'); } else if (ck) ck.remove(); }); };
   const pickMsg = (name) => toast(`已選擇：${name}，按保存套用`);
+  const choiceSel = '.pe-grid [data-e], .pe-grid [data-prevphoto], .pe-grid [data-upload]';
+  // Session crop wins. A photo already stored on the account stays selectable even when the current avatar is an animal.
+  const editorPhotoSrc = () => {
+    if (d._photo) return d._photo;
+    if (d.avatar && String(d.avatar).startsWith('data:')) return String(d.avatar);
+    if (!d.hasPhoto || !d.id) return '';
+    if (d.photoUrl && String(d.photoUrl).startsWith('/api/avatar/')) return d.photoUrl;
+    return '/api/avatar/' + d.id + (d.photoStamp ? ('?v=' + encodeURIComponent(d.photoStamp)) : '');
+  };
   const bodyHtml = () => {
     if (tab === 'fx') {
       return `<div class="pe-fx">${FXS.map(([k,n,need]) => `<button type="button" data-fx="${k}" class="${d.fx===k?'sel':''} ${fxUnlocked(k)?'':'off'}">${FX_IC[k]||''} ${n}${fxUnlocked(k)?'':` 🔒${k==='silver'?'支持':need+'場'}`}</button>`).join('')}</div>`;
     }
     if (tab === 'pendant') {
-      const cells = [`<button type="button" class="pdc ${!d.pendant || d.pendant==='none'?'sel':''}" data-pd="none"><div class="pdv"><span class="pdx">不佩戴</span></div><b>不佩戴</b></button>`]
-        .concat(PENDANTS.map(x => {
-          const locked = !pdUnlocked(x[0]);
-          const sel = d.pendant === x[0];
-          const fx = pdFxCls(x[0]);
-          const art = x[0] === 'coffee' ? COFFEE_SVG : `<img class="pov${PD_ICE[x[0]] ? ' ice' : ''}" src="${pdSrc(x[0])}" alt="">`;
-          return `<button type="button" class="pdc ${sel?'sel':''} ${locked?'off':''}" data-pd="${x[0]}">${sel?'<span class="ck">✓</span>':''}${x[4]?'<span class="sp">✨</span>':''}${locked?'<span class="lk">🔒</span>':''}<div class="pdv${fx}">${PD_BACK[x[0]]?`<img class="pov back" src="${pdSrc(x[0],1)}" alt="">`:''}${faceCirc(d)}${art}${pdPalHtml(x[0])}</div><b>${x[1]}</b>${locked?`<i>${pdNeed(x)}</i>`:''}</button>`;
-        }));
-      return `<div class="pe-grid">${cells.join('')}</div>`;
+      const pdBtn = (x) => {
+        const locked = !pdUnlocked(x[0]);
+        const sel = d.pendant === x[0];
+        const fx = pdFxCls(x[0]);
+        const art = x[0] === 'coffee' ? COFFEE_SVG : `<img class="${pdPovClass(x[0])}" src="${pdSrc(x[0])}" alt="">`;
+        return `<button type="button" class="pdc ${sel?'sel':''} ${locked?'off':''}" data-pd="${x[0]}">${sel?'<span class="ck">✓</span>':''}${x[4]?'<span class="sp">✨</span>':''}${locked?'<span class="lk">🔒</span>':''}<div class="pdv${fx}">${PD_BACK[x[0]]?`<img class="pov back" src="${pdSrc(x[0],1)}" alt="">`:''}${faceCirc(d)}${art}${pdPalHtml(x[0])}</div><b>${x[1]}</b>${locked?`<i>${pdNeed(x)}</i>`:''}</button>`;
+      };
+      const none = `<button type="button" class="pdc ${!d.pendant || d.pendant==='none'?'sel':''}" data-pd="none"><div class="pdv"><span class="pdx">不佩戴</span></div><b>不佩戴</b></button>`;
+      const have = PENDANTS.filter(x => pdUnlocked(x[0])), lack = PENDANTS.filter(x => !pdUnlocked(x[0]));
+      return `<div class="pe-grid">${none}${have.map(pdBtn).join('')}</div>${lack.length ? `<div class="pdh">還未拿到</div><div class="pe-grid">${lack.map(pdBtn).join('')}</div>` : ''}`;
     }
-    const photoOn = d.avatar === 'photo' || (d.avatar && String(d.avatar).startsWith('data:')) || d._forceSub === 'photo';
+    const photoOn = d.avatar === 'photo' || (d.avatar && String(d.avatar).startsWith('data:'));
+    const prevSrc = editorPhotoSrc();
     const avTile = ([k, n]) => `<button type="button" data-e="${k}" class="${k===d.avatar?'sel':''}"><div class="cell" style="background:${d.bg}"><img src="/img/av/${k}.webp" alt=""></div><div class="lb">${n}</div>${k===d.avatar?'<span class="ck">✓</span>':''}</button>`;
-    const photoBtn = `<button type="button" class="${photoOn?'sel':''}" data-upload="1"><div class="cell pe-camcell">📷</div><div class="lb">上載相片</div>${photoOn?'<span class="ck">✓</span>':''}</button>`;
+    const photoBtn = `<button type="button" data-upload="1"><div class="cell pe-camcell">📷</div><div class="lb">上載相片</div></button>`;
+    const prevBtn = prevSrc ? `<button type="button" data-prevphoto="1" class="${photoOn?'sel':''}"><div class="cell pe-photocell" style="background:${esc(d.bg)}"><img src="${esc(prevSrc)}" alt=""></div><div class="lb">已上載相片</div>${photoOn?'<span class="ck">✓</span>':''}</button>` : '';
     const roleKeys = new Set(ROLE_AV.map(([k]) => k));
     const beasts = ANIMALS.filter(([k]) => !roleKeys.has(k));
     const sw = `<div class="swatches">${BGS.map(c => `<button type="button" data-c="${c}" class="${c===d.bg?'sel':''}" style="background:${c}"></button>`).join('')}</div>`;
-    return `${sw}<div class="pe-h">動物</div><div class="pe-grid">${photoBtn}${beasts.map(avTile).join('')}</div><div class="pe-h">角色</div><div class="pe-grid pe-roles">${ROLE_AV.map(avTile).join('')}</div>`;
+    return `${sw}<div class="pe-h">動物</div><div class="pe-grid">${photoBtn}${prevBtn}${beasts.map(avTile).join('')}</div><div class="pe-h">角色</div><div class="pe-grid pe-roles">${ROLE_AV.map(avTile).join('')}</div>`;
   };
   const draw = (el) => {
     const n = d.name || '';
@@ -1266,10 +1295,9 @@ function editProfile(after, startTab) {
         openPhotoCrop(bmp, {
           pendant: d.pendant,
           onConfirm: (data) => {
-            d.avatar = 'photo'; d._photo = data; d.photoUrl = data; d._forceSub = 'photo';
+            d.avatar = 'photo'; d._photo = data; d._photoFresh = true; d.photoUrl = data; d._forceSub = 'photo';
             peek(el);
-            const up = el.querySelector('[data-upload]');
-            if (up) { $$('.pe-grid [data-e], .pe-grid [data-upload]', el).forEach(x => { x.classList.toggle('sel', x === up); const ck = x.querySelector('.ck'); if (x === up) { if (!ck) x.insertAdjacentHTML('beforeend', '<span class="ck">✓</span>'); } else if (ck) ck.remove(); }); }
+            refreshAvatarBody(el);
             pickMsg('上載相片');
           },
           onCancel: () => {}
@@ -1281,18 +1309,37 @@ function editProfile(after, startTab) {
       try {
         await ensureSession();
         const body = { name: n, bg: d.bg, fx: d.fx, pendant: d.pendant, skins: skinSel };
-        if (d._photo && d.avatar === 'photo') body.photo = d._photo;
-        else body.avatar = migrateAvatar(d.avatar) === 'photo' ? undefined : migrateAvatar(d.avatar);
+        const chosen = migrateAvatar(d.avatar);
+        if (chosen === 'photo') {
+          if (d._photoFresh && d._photo) body.photo = d._photo;
+          else if (d.hasPhoto) body.avatar = 'photo';
+        } else body.avatar = chosen;
         const r = await api('/api/me', { method: 'PUT', body: JSON.stringify(body) });
         applyUser(r.user); socket.emit('profile', {}); closeModal(); if (view === 'home' || view === 'room') render(); after && after(); toast('已永久保存', 'ok');
       } catch (e) { toast(e.message || '儲存失敗', 'bad'); }
     };
   };
+  const refreshAvatarBody = (el) => {
+    if (tab !== 'avatar') return;
+    const body = el.querySelector('.pe-body');
+    if (!body) return;
+    const keep = body.scrollTop;
+    body.innerHTML = bodyHtml();
+    bindBody(el);
+    body.scrollTop = keep;
+  };
   const bindBody = (el) => {
     $$('[data-upload]', el).forEach(b => b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); $('#file', el) && $('#file', el).click(); });
+    $$('[data-prevphoto]', el).forEach(b => b.onclick = () => {
+      if (!editorPhotoSrc()) return;
+      d.avatar = 'photo'; d._forceSub = 'photo';
+      markSel(el, choiceSel, b);
+      peek(el);
+      pickMsg('已上載相片');
+    });
     $$('[data-e]', el).forEach(b => b.onclick = () => {
       d.avatar = b.dataset.e; d._forceSub = 'animal';
-      markSel(el, '.pe-grid [data-e], .pe-grid [data-upload]', b);
+      markSel(el, choiceSel, b);
       peek(el);
       const it = ANIMALS.find(x => x[0] === d.avatar);
       pickMsg(it ? it[1] : '頭像');
@@ -1413,7 +1460,7 @@ function requestPosition() {
     });
     (async () => {
       // A fresh GPS/Wi-Fi fix first. A cached network position can sit kilometres
-      // away and hide a room that is actually inside the 5km radius.
+      // away and hide a room that is actually inside the 15km radius.
       const precise = await once({ enableHighAccuracy: true, timeout: 7000, maximumAge: 0 });
       if (done) return;
       if (precise && precise.lat != null) { clearTimeout(timer); return finish({ ok: true, lat: precise.lat, lng: precise.lng }); }
@@ -1431,7 +1478,7 @@ function joinDialog() {
   openModal(`<h2>加入房間</h2><input class="inp code-inp" id="cd" maxlength="4" placeholder="····" autocomplete="off" aria-label="4 位房間號">
   <p class="muted small center">輸入同枱朋友的 4 位房間號，或用相機掃描他們的二維碼。未就座的玩家在遊戲進行中會以觀戰進入；你自己的座位會保留。</p><button class="btn" id="ok">進入圓桌</button>
   <button type="button" class="btn ghost" id="near">搜尋附近房間</button>
-  <p class="tiny muted center">搜尋半徑 5 公里。要按一下先會問位置。</p><div id="nearbox"></div>`, (el) => {
+  <p class="tiny muted center">搜尋半徑 15 公里。要按一下先會問位置。</p><div id="nearbox"></div>`, (el) => {
     const cd = $('#cd', el); setTimeout(() => cd.focus(), 60);
     const go2 = () => { const c = cd.value.trim().toUpperCase(); if (c.length !== 4) return toast('房間號為 4 位'); joinRoom(c); };
     $('#ok', el).onclick = go2; cd.onkeydown = (e) => { if (e.key === 'Enter') go2(); };
@@ -1440,12 +1487,12 @@ function joinDialog() {
       nearBtn.disabled = true; box.innerHTML = '<div class="near-status" role="status">正在取得位置…</div>';
       const loc = await requestPosition();
       if (!loc.ok) { nearBtn.disabled = false; box.innerHTML = `<div class="near-status bad" role="status">${esc(loc.msg)}</div>`; return; }
-      box.innerHTML = '<div class="near-status" role="status">正在搜尋 5 公里內的房間…</div>';
+      box.innerHTML = '<div class="near-status" role="status">正在搜尋 15 公里內的房間…</div>';
       const r = await emit('nearby', { lat: loc.lat, lng: loc.lng });
       nearBtn.disabled = false;
       if (!r || r.error) { box.innerHTML = `<div class="near-status bad" role="status">${esc((r && r.error) || '搜尋失敗')}</div>`; return; }
       const rooms = r.rooms || [];
-      if (!rooms.length) box.innerHTML = '<div class="near-status" role="status">附近 5 公里內沒有開放搜尋的房間。</div>';
+      if (!rooms.length) box.innerHTML = '<div class="near-status" role="status">附近 15 公里內沒有開放搜尋的房間。</div>';
       else box.innerHTML = `<div class="near-list">${rooms.map(rm => `<button type="button" class="near-item" data-code="${esc(rm.code)}" data-playing="${rm.playing ? '1' : '0'}">${av({ name: rm.hostName || '房主', avatar: rm.hostAvatar || 'fox', bg: rm.hostBg || '#f3d9a4', photoUrl: rm.hostPhoto }, 40)}<span class="near-copy"><b>${esc(rm.name || ('房間 ' + rm.code))}${rm.playing ? '<em class="near-live">觀戰</em>' : ''}</b><span>${esc(rm.hostName || '房主')}</span><span>${Number(rm.capacity) || 0}人局 · ${Number(rm.seated) || 0}/${Number(rm.capacity) || 0}人${rm.playing ? ' · 進行中' : ''} · ${esc(rm.distance || '')}</span></span></button>`).join('')}</div>`;
       $$('.near-item', box).forEach(b => b.onclick = () => joinRoom(b.dataset.code));
     };
@@ -1566,6 +1613,7 @@ function openAvoidSheet() {
 }
 function presetCard(pr) {
   if (!pr) return '';
+  if (pr.pastorFit === 'count') return '<div class="preset-warn" data-pastor="count">牧師板子只供 10 人</div>';
   const g = (pr.good||[]).map(k => RN[k]||k);
   const e = (pr.evil||[]).map(k => RN[k]||k);
   const gc = g.filter(x=>x==='忠臣').length, ec = e.filter(x=>x==='爪牙').length;
@@ -1825,6 +1873,9 @@ const ROLE_INFO = {
   sorcerer_good: '你沒有額外資訊，同忠臣一樣。任務只可以出成功或魔法，不能出失敗。魔法張數是單數時，會把該輪結果對調。',
   sorcerer_evil: '你知道其他壞人（奧伯倫除外）。梅林看不到你。任務只可以出成功或魔法，不能出失敗。魔法張數是單數時，會把該輪結果對調。',
   unfaithful: '你是好人陣營，任務只能出成功。你看得到刺客，其他壞人看不到你，你也看不到他們。梅林會把你顯示為壞人；湖中仙女看到的是好人。勝負跟壞人走。若刺客指認中你，你不參與討論，直接代替他開刀。',
+  pastor: '你是好人。第 1 個任務結束後，你私下查看首位隊長顯示的陣營。如果首位隊長是你自己，就查你自己。結果只有你看到，你可以選擇講不講。這是線索，不是證明。',
+  troublemaker: '你是好人，任務只能出成功。梅林不會把你看成壞人。牧師或湖中仙女查你時，一定顯示為壞人。勝負跟好人走。',
+  liar: '你是壞人，梅林看得到你。第二個任務開始前，先私下揀查驗顯示好人還是壞人。未揀會當成壞人。第二個任務開始之後不能再改。對方只看到拇指。勝負跟壞人走。',
 };
 function showRole(first) {
   const g = S && S.game; const me = g && g.me; if (!me) return;
@@ -1832,19 +1883,21 @@ function showRole(first) {
   const seatNo = (id) => g.seats.findIndex(s => s.id === id) + 1;
   const mates = (me.knows || []).map(k => { const p = P(k.id, g.seats); const hot = k.label.includes('壞') || k.label === '刺客'; return `<div class="mate">${av(p, 40)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">${esc(k.label)}</div></div><span class="seatpill ${hot ? 'e' : ''}">${seatNo(k.id)}號</span></div>`; }).join('');
   const ladyMine = (g.ladyLog || []).filter(l => l.side && l.holder === S.meId).map(l => { const p = P(l.target, g.seats); return `<div class="mate">${av(p, 34)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">第 ${l.round + 1} 輪後查驗</div></div><span class="seatpill ${l.side === 'evil' ? 'e' : ''}">${seatNo(l.target)}號 · ${l.side === 'good' ? '好人' : '壞人'}</span></div>`; }).join('');
+  const pastorMine = me.pastorCheck && me.pastorCheck.side ? (() => { const p = P(me.pastorCheck.targetId, g.seats); const good = me.pastorCheck.side === 'good'; return `<div class="mate">${av(p, 34)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">第 1 輪後 · 首位隊長${me.pastorCheck.self ? '（你自己）' : ''}</div></div><span class="seatpill ${good ? '' : 'e'}">${good ? '👍 好人' : '👎 壞人'}</span></div>`; })() : '';
   const special = !['servant', 'minion'].includes(me.role);
   const sk = skinOf(me.role);
   const art = skinArt(me.role, sk);
   const cb = cardBackOf();
   openModal(`<div class="reveal ${side} ${special ? 'special' : ''}"><div class="rv-h">你的身份是</div>
     <div class="rv-stage"><div class="rays"></div><canvas class="fxc" id="fxc"></canvas>
-    <div class="flip" id="flip"><div class="in"><div class="face back" style="background-image:url(${img(cb)})"><div class="hint">👉 點擊卡片翻開</div></div>
+    <div class="flip" id="flip"><div class="in"><div class="face back" style="background-image:url(${img(cb)})"></div>
       <div class="face front"><div class="rcard ${side} ${shinyOn() ? 'holo' : ''}"><div class="strip"></div><div class="rart" style="background-image:url(${img(art)})"></div>
         <div class="rname">${r.n || me.roleName}</div><span class="teampill ${side}">${side === 'good' ? '藍方' : '紅方'}</span></div></div></div></div></div>
     <div id="kn" class="hidden">
       <div class="rinfo">${ROLE_INFO[me.role] || r.d || ''}${me.role === 'assassin' && g.settings && g.settings.board === 'unfaithful' ? '<br>本局你可以先指認不忠僕從，也可以跳過，直接刺殺。指中就由他立刻開刀；指錯你仍然可以刺殺，人選不會公開。' : ''}${g.lanceSwitched !== undefined && me.side !== r.side ? '<br><b>注意：蘭斯洛特已互換陣營</b>' : ''}${me.canAssassinate && me.role === 'morgana' ? '<br><b>這一局由你負責刺殺梅林。</b>' : ''}</div>
       ${mates ? `<div class="matepanel"><div class="mp-h">${side === 'evil' ? '可看到的隊友' : '可看到的人物'}</div>${mates}</div>` : ''}
       ${ladyMine ? `<div class="matepanel"><div class="mp-h">🌊 湖中仙女查驗結果</div>${ladyMine}</div>` : ''}
+      ${pastorMine ? `<div class="matepanel"><div class="mp-h">牧師查驗 · 只有你看到</div>${pastorMine}</div>` : ''}
     </div>
     <div class="cover" id="cov">翻開前請確認旁邊沒有人偷看</div>
     ${!first && me.canAssassinate && !['end', 'assassin'].includes(g.phase) ? '<button class="btn evil big" id="early">🗡️ 提前刺殺</button>' : ''}
@@ -1880,13 +1933,35 @@ function burst(cv, side) {
   };
   requestAnimationFrame(step);
 }
+function seatSortKey(p) {
+  const n = Number(p && p.seat);
+  return Number.isFinite(n) && n > 0 ? n : 1000;
+}
+function seatTag(p) {
+  const n = Number(p && p.seat);
+  return Number.isFinite(n) && n > 0 ? String(n) : '?';
+}
+function seatNameHtml(p) {
+  return `<b class="seatno">${esc(seatTag(p))}號</b> ${esc((p && p.name) || '?')}`;
+}
+function seatChip(id, list) {
+  const p = P(id, list);
+  return `<span class="chip">${av(p, 22)}<span class="who">${seatNameHtml(p)}</span></span>`;
+}
+function voteCardHtml(p, yes) {
+  return `<div class="vc" data-seat="${esc(seatTag(p))}"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${yes ? 'y' : 'n'}">${yes ? '✓' : '✕'}</div></div></div><div class="nm">${seatNameHtml(p)}</div></div>`;
+}
 function showVote(ev) {
-  const ids = Object.keys(ev.votes); const list = people();
+  const list = people();
+  const ids = Object.keys(ev.votes || {}).slice().sort((a, b) => seatSortKey(P(a, list)) - seatSortKey(P(b, list)) || String(a).localeCompare(String(b)));
   openModal(`<h2>第 ${ev.round + 1 || ''} 輪 · 投票公開</h2>
-    <div class="center small muted">隊長 ${chip(ev.leader, list)}</div><div class="center">${ev.team.map(id => chip(id, list)).join('')}</div>
-    <div class="vcards">${ids.map(id => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${ev.votes[id] ? 'y' : 'n'}">${ev.votes[id] ? '✓' : '✕'}</div></div></div><div class="nm">${esc(P(id, list).name)}</div></div>`).join('')}</div>
+    <div class="vote-reveal">
+    <div class="center small muted">隊長 ${seatChip(ev.leader, list)}</div>
+    <div class="center vote-team">${(ev.team || []).map(id => seatChip(id, list)).join('')}</div>
+    <div class="vcards">${ids.map(id => voteCardHtml(P(id, list), ev.votes[id])).join('')}</div>
     <div class="tally ${ev.approved ? 'result-good' : 'result-evil'}" id="tl">${ev.approved ? '✅ 組隊通過' : '❌ 組隊被否決'}<div class="small muted" style="font-family:sans-serif;font-weight:500">贊成 ${ev.yes} : 反對 ${ev.no}${ev.approved ? '' : `　（否決第 ${ev.attempt} 次）`}</div></div>
-    <button class="btn" id="ok">繼續</button>`, async (el) => {
+    <button class="btn" id="ok">繼續</button>
+    </div>`, async (el) => {
     $('#ok', el).onclick = closeModal;
     const cs = $$('.vc', el); for (const c of cs) { await sleep(140); c.classList.add('on'); if (window.AvalonAudio) AvalonAudio.cue('tick'); }
     await sleep(450); const t = $('#tl', el); t && t.classList.add('on');
@@ -1952,7 +2027,7 @@ function showLady(ev) {
   const mine = g && g.ladyLog.slice().reverse().find(l => l.holder === S.meId && l.target === ev.target && l.side);
   if (!mine) return toast(`🌊 ${P(ev.holder, list).name} 用湖中仙女查驗了 ${P(ev.target, list).name}`);
   openModal(`<h2>湖中仙女的啟示</h2><div class="center">${chip(ev.target, list)}</div>
-    <div class="flip" id="flip" style="width:min(56vw,200px)"><div class="in"><div class="face back"><div class="hint">點擊查看陣營</div></div><div class="face front"><div class="rc ${mine.side} lady-reveal"><div class="art" style="background-image:url(${img('lady')})"></div><div class="cap"><div class="rn" style="font-size:20px">${mine.side === 'good' ? '好人陣營' : '壞人陣營'}</div></div></div></div></div></div>
+    <div class="flip" id="flip" style="width:min(56vw,200px)"><div class="in"><div class="face back"></div><div class="face front"><div class="rc ${mine.side} lady-reveal"><div class="art" style="background-image:url(${img('lady')})"></div><div class="cap"><div class="rn" style="font-size:20px">${mine.side === 'good' ? '好人陣營' : '壞人陣營'}</div></div></div></div></div></div>
     <p class="center small muted">只有你看到這個結果，你可以選擇說真話或說謊。</p><button class="btn" id="ok">知道了</button>`, (el) => { const f = $('#flip', el); f.onclick = () => { if (f.classList.contains('on')) return; f.classList.add('on'); if (window.AvalonAudio) AvalonAudio.cue('card'); }; $('#ok', el).onclick = closeModal; }, true);
 }
 function factionText(s) {
@@ -2066,6 +2141,18 @@ function endSummaryHtml(r) {
   const acts = r.winner === 'none' ? '' : `<div class="endsum-acts"><button type="button" class="endsum-act" data-a="sharecard">${ICO_SHARE}分享戰績</button><button type="button" class="endsum-act" data-a="poster">${ICO_POSTER}生成海報</button></div>`;
   return `<section class="endsum ${body.cls}"><div class="endsum-hero ${body.cls}">${art}<div><h2>${body.title}</h2><p class="endsum-reason">${esc(body.reason)}</p><p class="endsum-you">${body.you}</p></div></div>${acts}<p class="endsum-meta">${esc(endMeta(r))}</p>${personal}${mvpRow}</section>`;
 }
+// Same gid as the room's ended game, and only while that room is on screen.
+// 我的戰績 and public /g/ recaps open as detail, so they stay read-only.
+function liveEndRecap(rec) {
+  const g = S && S.game;
+  if (view !== 'room' || !S || !S.code || !rec || !g || g.phase !== 'end') return false;
+  return !!(rec.gid && g.gid && rec.gid === g.gid);
+}
+function settleNextHtml(rec) {
+  if (!liveEndRecap(rec)) return '';
+  if (S.isHost) return '<div class="settle-next"><button type="button" class="settle-again" id="settle-lobby" data-a="lobby">再來一局（保留座位）</button></div>';
+  return '<div class="settle-next"><p class="end-wait">等待房主開新一局（座位保留）</p></div>';
+}
 function openScoreSheet(rec) {
   if (!rec) return;
   window.__lastRecord = rec;
@@ -2073,7 +2160,7 @@ function openScoreSheet(rec) {
   const root = document.scrollingElement || document.documentElement;
   const backY = root ? root.scrollTop : 0;
   if (root && backY) root.scrollTop = 0;
-  openModal(`<div class="settle ${body.cls}"><div class="settle-scroll"><header class="settle-head ${body.cls}"><button type="button" class="settle-x" id="settle-x" aria-label="關閉">×</button><h2>${body.title}</h2><p>${esc(body.reason)}</p><div class="settle-you">${body.you}</div>${body.honor}</header>${body.mvpCard}${body.list}</div><div class="settle-foot"><button type="button" class="btn" id="settle-poster">生成海報</button><button type="button" class="btn ghost" id="settle-ok">知道了</button></div></div>`, (el) => {
+  openModal(`<div class="settle ${body.cls}"><div class="settle-scroll"><header class="settle-head ${body.cls}"><button type="button" class="settle-x" id="settle-x" aria-label="關閉">×</button><h2>${body.title}</h2><p>${esc(body.reason)}</p><div class="settle-you">${body.you}</div>${body.honor}</header>${body.mvpCard}${body.list}</div>${settleNextHtml(rec)}<div class="settle-foot"><button type="button" class="btn" id="settle-poster">生成海報</button><button type="button" class="btn ghost" id="settle-ok">知道了</button></div></div>`, (el) => {
     const poster = $('#settle-poster', el);
     if (rec.winner === 'none') poster.disabled = true;
     poster.onclick = () => saveCard(rec, true);
@@ -2427,17 +2514,20 @@ function expStatus(s) {
 function boardKey(s) {
   if (s && s.board === 'sorcerer') return 'sorcerer';
   if (s && s.board === 'unfaithful') return 'unfaithful';
+  if (s && s.board === 'pastor') return 'pastor';
   return 'standard';
 }
 function boardLabel(s) {
   const key = boardKey(s);
-  return key === 'sorcerer' ? '術士' : key === 'unfaithful' ? '不忠僕從版' : '標準版';
+  return key === 'sorcerer' ? '術士' : key === 'unfaithful' ? '不忠僕從版' : key === 'pastor' ? '牧師' : '標準版';
 }
 function cfgSheetHtml() {
   if (!S) return '';
   const n = S.capacity, s = S.settings, host = S.isHost; const dis = host ? '' : 'disabled';
   const board = boardKey(s);
   const locked = board === 'unfaithful';
+  const pastorLock = board === 'pastor';
+  const fixed = locked || pastorLock;
   const tg = (k, title, desc, icon, lock) => `<div class="toggle${lock ? ' is-lock' : ''}">${icon || ''}<div class="grow"><b>${title}</b><div class="muted small">${desc}</div></div><button class="sw ${s[k] && !lock ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis || lock ? 'disabled' : ''}></button></div>`;
   const boardBtn = (id, title, desc) => `<button type="button" class="boardpick ${board === id ? 'sel' : ''}" data-a="pickboard" data-b="${id}" ${dis} aria-pressed="${board === id ? 'true' : 'false'}"><b>${title}</b><span>${desc}</span></button>`;
   return `<h2>${boardLabel(s)} · ${n} 人局設定</h2>${host ? '' : '<div class="center small muted">由房主設定，所有人即時同步</div>'}
@@ -2446,22 +2536,23 @@ function cfgSheetHtml() {
       ${boardBtn('standard', '標準版', '5–12 人，可調人數、湖中仙女、王者之劍同蘭斯洛特')}
       ${boardBtn('sorcerer', '術士', '5 人起，一對術士換走一位忠臣同一位爪牙')}
       ${boardBtn('unfaithful', '不忠僕從版', '只供 9 或 10 人 · 陣容固定')}
+      ${boardBtn('pastor', '牧師', '只供 10 人 · 陣容固定 · 第 1 個任務後私下查驗')}
     </div>
     <div class="small muted" style="margin-top:6px">玩家人數</div>
     <div class="nums">${[5,6,7,8,9,10,11,12].map(k => {
       const off = locked && k !== 9 && k !== 10;
       return `<button data-a="cap" data-n="${k}" class="${k === n ? 'sel' : ''}" ${dis || off ? 'disabled' : ''} title="${off ? '不忠僕從版未有此人數' : ''}">${k}</button>`;
     }).join('')}</div>
-    ${locked ? '<div class="tiny muted">不忠僕從版只供 9 或 10 人。5–8 人同 11–12 人未有此陣容，所以不能選。</div>' : '<p class="tiny muted">標準版沿用而家嘅角色表。術士板由 5 人起。不忠僕從版只供 9 或 10 人。</p>'}
+    ${locked ? '<div class="tiny muted">不忠僕從版只供 9 或 10 人。5–8 人同 11–12 人未有此陣容，所以不能選。</div>' : pastorLock ? '<div class="tiny muted" data-pastor="hint">牧師板子只供 10 人。其他人數不會改陣容，開始遊戲會被拒絕。</div>' : '<p class="tiny muted">標準版沿用而家嘅角色表。術士板由 5 人起。不忠僕從版只供 9 或 10 人。牧師板子只供 10 人。</p>'}
     ${presetCard(S.preset)}
     <div class="tiny muted" style="margin-top:6px">任務人數：${(S.teamSizes || []).join(' / ')}${n >= 7 ? '（第 4 輪需 2 張失敗）' : ''}　減少人數時，多出座位上的玩家會自動離座</div>
     ${tg('lady', '湖中仙女', '第 2–4 個任務後查驗一人陣營（8 人以上預設開啟）', `<img src="${thumb('lady')}" alt="">`)}
     ${tg('mic', '麥克風模式', '預設關閉。開啟後，已就座的玩家先各自點自己頭像右下角的咪，不會自動開咪。關閉時頭像上不會有咪圖示。', '')}
-    ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${S.discovering ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${S.discovering ? '已開放 · 約 5 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
+    ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${S.discovering ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${S.discovering ? '已開放 · 約 15 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
     ${tg('veto', '允許使用回避卡', '投票時可用一張回避卡退出隊伍，不計否決（每贏一局得 1 張，上限 10）')}
     ${tg('excalibur', '王者之劍', '隊長把劍交給隊員，任務後可翻轉一張任務卡')}
-    ${tg('lancelot', '蘭斯洛特', locked ? '不忠僕從版陣容已固定，不能同時加入蘭斯洛特' : '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）', '', locked)}
-    ${locked ? '<div class="tiny muted" style="margin-top:8px">不忠僕從版陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。</div>' : `<div class="adv"><button class="btn ghost sm" data-a="adv" ${dis}>${s.advanced ? '收起進階角色調整' : '進階：自行調整角色（選用）'}</button></div>
+    ${tg('lancelot', '蘭斯洛特', locked ? '不忠僕從版陣容已固定，不能同時加入蘭斯洛特' : pastorLock ? '牧師板子陣容已固定，不能同時加入蘭斯洛特' : '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）', '', fixed)}
+    ${locked ? '<div class="tiny muted" style="margin-top:8px">不忠僕從版陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。</div>' : pastorLock ? '<div class="tiny muted" style="margin-top:8px">牧師板子陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。第 1 個任務後由牧師私下查驗首位隊長。</div>' : `<div class="adv"><button class="btn ghost sm" data-a="adv" ${dis}>${s.advanced ? '收起進階角色調整' : '進階：自行調整角色（選用）'}</button></div>
     ${s.advanced ? `<div class="small muted" style="margin-top:8px">進階模式會改寫上方預設陣容</div>${[['percival','派西維爾'],['morgana','莫甘娜'],['mordred','莫德雷德'],['oberon','奧伯倫']].map(([k, nm]) => `<div class="toggle"><div class="grow"><b>${nm}</b></div><button class="sw ${s[k] ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis}></button></div>`).join('')}` : ''}`}
     <button class="btn" data-a="cfgclose" style="margin-top:12px">完成</button>`;
 }
@@ -2489,7 +2580,7 @@ function lobbyHtml() {
     <div class="xps">${expStatus(s)}</div>
   </div>
   <div class="bottombar">${avoidBtn()}
-    ${host ? `<button class="btn" data-a="start" ${x === n && !(s.board === 'sorcerer' && S.preset && S.preset.sorcererFit && S.preset.sorcererFit !== 'ok') ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
+    ${host ? `<button class="btn" data-a="start" ${x === n && !(s.board === 'sorcerer' && S.preset && S.preset.sorcererFit && S.preset.sorcererFit !== 'ok') && !(s.board === 'pastor' && n !== 10) ? '' : 'disabled'}>開始遊戲（${x}/${n}）</button>` :
       S.mySeat ? `<button class="btn ${me && me.ready ? 'ghost' : ''}" data-a="ready">${me && me.ready ? '已準備 ✓' : '準備'}</button>` : `<button class="btn ghost" disabled>觀戰中 · 點空位即可就座</button>`}
   </div>${micSayHtml()}`;
 }
@@ -2509,7 +2600,7 @@ function questPickHtml(canFail, magicRole) {
   }
   const fail = canFail
     ? `<button type="button" class="qcard ng" data-a="quest" data-v="0" aria-label="任務失敗"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button>`
-    : `<button type="button" class="qcard ng locked" data-a="quest" data-v="0" aria-disabled="true" aria-label="任務失敗，不可選擇"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"><span class="qlock" aria-hidden="true"><b>不可按</b></span></button>`;
+    : `<button type="button" class="qcard ng locked" data-a="quest" data-v="0" aria-disabled="true" aria-label="任務失敗，不可選擇"><img src="/img/q_fail.webp?v=2" alt="任務失敗" width="240" height="320" decoding="async"></button>`;
   const note = canFail ? '' : '<div class="small muted center qpick-note">你只能出「成功」</div>';
   return `<div class="small muted" style="margin-top:6px">秘密選擇你的任務卡：</div><div class="qpick">${ok}${fail}</div>${note}`;
 }
@@ -2520,11 +2611,35 @@ function questAskHtml(g, me) {
     ${two}
     ${questPickHtml(!!me.canFail, me.canMagic ? me.role : '')}`;
 }
+function liarChoiceHtml(veil) {
+  const side = veil.side === 'good' || veil.side === 'evil' ? veil.side : '';
+  const good = side === 'good';
+  if (!veil.open) {
+    return `<div class="card veil-card" data-veil="locked" data-side="${side || 'evil'}"><div class="phase">查驗顯示已鎖定</div><div class="pastor-result ${good ? 'good' : 'evil'}"><div class="thumb">${good ? '👍' : '👎'}</div><b>${good ? '好人' : '壞人'}</b></div><p class="small muted">第二個任務已經開始。之後的查驗都會顯示這個結果。只有你看到。</p></div>`;
+  }
+  return `<div class="card veil-card" data-veil="open" data-side="${side}"><div class="phase">被查時顯示</div><p class="small muted">第二個任務開始前，先揀查驗要顯示 👍 好人 或 👎 壞人。未揀會當成壞人。開始之後不能再改。只有你看到。</p><div class="veil-pick"><button type="button" class="btn good${side === 'good' ? ' sel' : ''}" data-a="veil" data-side="good" aria-pressed="${side === 'good' ? 'true' : 'false'}">👍 好人</button><button type="button" class="btn evil${side === 'evil' ? ' sel' : ''}" data-a="veil" data-side="evil" aria-pressed="${side === 'evil' ? 'true' : 'false'}">👎 壞人</button></div>${side ? `<p class="small" data-veil-current="1">目前選擇：${good ? '👍 好人' : '👎 壞人'}。第二個任務開始前仍可更改。</p>` : ''}</div>`;
+}
+function pastorResultHtml(g, check) {
+  const good = check.side === 'good';
+  const who = P(check.targetId, g.seats);
+  return `<div class="pastor-result ${check.side}" data-pastor="result" data-side="${check.side}" data-self="${check.self ? '1' : '0'}"><div class="thumb">${good ? '👍' : '👎'}</div><b>${good ? '好人' : '壞人'}</b><div class="small">${check.self ? '你是首位隊長，所以查的是你自己' : esc(who.name || '首位隊長')}</div><p class="small muted">只有你看到。這是線索，不是確定信息。你可以選擇講不講。</p></div><button type="button" class="btn" data-a="pastorack">知道了</button>`;
+}
 function ladyResumeHtml(p) {
   return `<div class="lady-resume" role="region" aria-label="湖中仙女查驗">
     <div class="lady-resume-who">${av(p, 40)}<div><b>${esc(p.name)}</b><span>${p.seat || ''}號</span></div></div>
     <button type="button" class="btn" data-a="lady">查驗</button>
     <button type="button" class="lady-resume-x" data-a="ladyclear" aria-label="取消選擇">×</button>
+  </div>`;
+}
+function teamAskHtml(g) {
+  const ids = [...selected].sort((a, b) => (P(a).seat || 0) - (P(b).seat || 0));
+  return `<div class="actpop-mid">
+    <div class="actpop-card actpop-team" role="dialog" aria-labelledby="teamask-title">
+      <div class="actpop-kicker"><i class="actpop-mark" aria-hidden="true"></i>第 ${g.round + 1} 輪 · 組隊</div>
+      <h2 id="teamask-title">是否確認此隊伍？</h2>
+      ${voteTeamHtml(ids)}
+      <div class="btns"><button type="button" class="btn ghost" data-a="teamhold">再選</button><button type="button" class="btn" data-a="propose">確認</button></div>
+    </div>
   </div>`;
 }
 function gameHtml() {
@@ -2540,10 +2655,11 @@ function gameHtml() {
     const skipped = picking && S.floor.skipped;
     pickLive = picking && isLeader;
     center = `<b>第 ${g.round + 1} 輪</b>隊長 ${esc(P(g.leaderId).name)}<br>需要 ${need} 人`;
-    if (isLeader && skipped) panel = `<div class="phase pick-team">請選擇隊伍</div><div class="small skip-note">已連續兩次派隊不通過，直接由隊長選隊</div><div class="small muted">在圓桌上點選 ${need} 位隊員（已選 ${selCount}/${need}），可以選自己</div><button class="btn" data-a="propose" ${selCount === need ? '' : 'disabled'}>提交隊伍</button>`;
-    else if (isLeader && picking) panel = `<div class="phase pick-team">請選擇隊伍</div><div class="small muted">在圓桌上點選 ${need} 位隊員（已選 ${selCount}/${need}），可以選自己</div><button class="btn" data-a="propose" ${selCount === need ? '' : 'disabled'}>提交隊伍</button>`;
-    else if (isLeader && talking) panel = `<div class="phase">👑 你是隊長</div><div class="small muted">全員發言後先可以選擇隊伍</div><button class="btn" data-a="propose" disabled>提交隊伍</button>`;
-    else if (isLeader) panel = `<div class="phase">👑 你是隊長</div><div class="small muted">在圓桌上點選 ${need} 位隊員（已選 ${selCount}/${need}），可以選自己</div><button class="btn" data-a="propose" ${selCount === need ? '' : 'disabled'}>提交隊伍</button>`;
+    const countLine = `<div class="small muted">在圓桌上點選 ${need} 位隊員（已選 ${selCount}/${need}），可以選自己</div>`;
+    if (isLeader && skipped) panel = `<div class="phase pick-team">請選擇隊伍</div><div class="small skip-note">已連續兩次派隊不通過，直接由隊長選隊</div>${countLine}`;
+    else if (isLeader && picking) panel = `<div class="phase pick-team">請選擇隊伍</div>${countLine}`;
+    else if (isLeader && talking) panel = `<div class="phase">👑 你是隊長</div><div class="small muted">全員發言後先可以選擇隊伍</div>`;
+    else if (isLeader) panel = `<div class="phase">👑 你是隊長</div>${countLine}`;
     else if (skipped) panel = `<div class="phase">已連續兩次派隊不通過，直接由隊長選隊</div>`;
     else if (picking) panel = `<div class="phase">隊長正在選擇隊伍</div>`;
   } else if (g.phase === 'vote') {
@@ -2568,10 +2684,18 @@ function gameHtml() {
     else panel = `<div class="phase">任務進行中</div><div>${g.team.map(id => chip(id)).join('')}</div>${g.twoFailRound === g.round ? '<div class="small result-evil" style="margin-top:6px">本輪需 2 張失敗才算任務失敗</div>' : ''}<div class="center muted" style="margin-top:10px">${onTeam ? '你已交卡，等待其他隊員…' : '等待隊員秘密出卡…'}</div>`;
   } else if (g.phase === 'lady') {
     center = `<b>湖中仙女</b>${esc(P(g.ladyId).name)} 查驗中`;
-    const picked = isLady && selCount === 1 ? P([...selected][0]) : null;
-    panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選圓桌上的一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${picked ? esc(picked.name) : '無'}</div>`
+    const waiting = !!(me && me.ladyPending);
+    const picked = isLady && !waiting && selCount === 1 ? P([...selected][0]) : null;
+    if (waiting) panel = `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted" data-lady-pending="1">查驗尚未完成。結果只會給你看。</div>`;
+    else panel = isLady ? `<div class="phase">🌊 湖中仙女在你手上</div><div class="small muted">點選圓桌上的一位騎士查驗陣營（不能查驗曾持有仙女的人）。已選：${picked ? esc(picked.name) : '無'}</div>`
       : `<div class="phase">🌊 湖中仙女</div><div class="small muted">${chip(g.ladyId)} 正在選擇查驗對象</div>`;
     if (picked) actionPop = ladyResumeHtml(picked);
+  } else if (g.phase === 'pastor') {
+    center = `<b>牧師查驗</b>結果不公開`;
+    const check = me && me.pastorCheck;
+    if (check && check.pending) panel = `<div class="phase">牧師查驗</div><div class="small muted" data-pastor="pending">結果還沒給你。只有你會看到，而且只是線索。</div>`;
+    else if (check && check.side) panel = `<div class="phase">牧師查驗</div>${pastorResultHtml(g, check)}`;
+    else panel = `<div class="phase">牧師查驗</div><div class="small muted">牧師正在私下查驗首位隊長。結果不會公開。</div>`;
   } else if (g.phase === 'assassin') {
     const amA = me && me.role === 'assassin'; const as = g.seats.find(s => s.assassin);
     const choosing = g.servantHunt === 'choose';
@@ -2601,8 +2725,11 @@ function gameHtml() {
   }
   center += sayLinesHtml();
   const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (S.floor && S.floor.status === 'select'));
-  const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (g.phase === 'lady' && isLady && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
+  if (!actionPop && teamOpen && selCount === need && !teamAskOff) actionPop = teamAskHtml(g);
+  const ladyPicking = g.phase === 'lady' && isLady && !(me && me.ladyPending);
+  const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (ladyPicking && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
   const ended = g.phase === 'end';
+  const veilCard = !ended && me && me.veil ? liarChoiceHtml(me.veil) : '';
   const liveMark = (s) => {
     if (ended) return '';
     const front = (s.id === g.leaderId ? MARK_CROWN : '')
@@ -2636,6 +2763,7 @@ function gameHtml() {
   <div class="card thist" id="teamhist">${teamHistoryHtml(g)}${ended ? '' : markLegend()}</div>
   ${micCard}
   ${ladyChainHtml(g.ladyLog, g.seats, ended) ? `<div class="card">${ladyChainHtml(g.ladyLog, g.seats, ended)}</div>` : ''}
+  ${veilCard}
   ${panel ? `<div class="card${pickLive ? ' pick-ready' : ''}${g.phase === 'vote' ? ' vote-panel' : ''}">${panel}</div>` : ''}
   ${ended ? `<div id="detail">${detailHtml(liveRecord(g))}</div>` : ''}
   ${ended ? `<div class="end-next">${S.isHost ? '<button type="button" class="btn" data-a="lobby">🔁 再來一局（保留座位）</button>' : '<p class="end-wait">等待房主開新一局（座位保留）</p>'}</div>` : ''}
@@ -2860,7 +2988,7 @@ function openSkinPreview(role, skinId) {
 // ================= rules =================
 let rulesTab = 'overview', wkRole = 'merlin', wkReveal = false, demoStep = 0;
 let rulesLady = 'ask', rulesSword = 'give', rulesLance = -1, rulesSorc = 'pick', rulesUf = 'choose';
-const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展'], ['sorcerer', '術士'], ['unfaithful', '不忠僕從']];
+const TABS = [['overview', '概覽'], ['sides', '陣營'], ['knows', '誰知道誰'], ['round', '一輪點行'], ['quest', '任務'], ['win', '勝負'], ['tips', '思路'], ['ext', '擴展'], ['sorcerer', '術士'], ['unfaithful', '不忠僕從'], ['pastor', '牧師']];
 const DEMO_SEATS = [['亞瑟', '🦁', '#ffe08a'], ['桂妮薇', '🦢', '#f7c1c8'], ['高文', '🐻', '#bfe3c9'], ['凱', '🦊', '#ffcfa6'], ['貝德維爾', '🦉', '#bcd6ff'], ['崔斯坦', '🐺', '#d9c6ff'], ['加拉哈德', '🐰', '#c8eef0'], ['伊索德', '🐱', '#f3d9a4']]
   .map(([name, avatar, bg], i) => ({ id: 'd' + i, name, avatar, bg }));
 const WK_ROLES = ['merlin', 'percival', 'servant', 'servant', 'assassin', 'morgana', 'mordred', 'oberon'];
@@ -2876,7 +3004,7 @@ function rulesSeg(rd, cur, opts) {
   return `<div class="rules-seg" role="group">${opts.map(([v, n]) => `<button type="button" data-a="ruledemo" data-rd="${rd}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur) ? 'true' : 'false'}">${n}</button>`).join('')}</div>`;
 }
 function rulesFaces(roles) {
-  return `<div class="rules-faces${roles.length === 1 ? ' one' : ''}">${roles.map(role => `<div class="flip on" data-role="${role}"><div class="in"><div class="face back"></div><div class="face front">${roleFace(role)}</div></div></div>`).join('')}</div>`;
+  return `<div class="rules-faces${roles.length === 1 ? ' one' : ''}${roles.length > 2 ? ' many' : ''}">${roles.map(role => `<div class="flip on" data-role="${role}"><div class="in"><div class="face back"></div><div class="face front">${roleFace(role)}</div></div></div>`).join('')}</div>`;
 }
 function rulesIdCard(role) {
   const r = ROLE[role] || {};
@@ -2893,6 +3021,11 @@ function rulesQuestPopup(canFail, magicRole, twoFail) {
 function rulesVotePopup(round, team, roster) {
   const inner = voteAskHtml({ round, team }, roster).replace(/\sid="actpop-title"/g, '').replace(/data-a="vote"/g, 'data-a="ruledemo" data-rd="noop"');
   return `<div class="actpop-card vote-panel" role="group" aria-label="示範組隊投票">${inner}</div>`;
+}
+function rulesVoteCards(votes) {
+  const cards = demoRoster(5).map((p, i) => ({ p, yes: !!(votes && votes[i]) }));
+  cards.sort((a, b) => seatSortKey(a.p) - seatSortKey(b.p));
+  return `<div class="vcards" id="dv">${cards.map(x => voteCardHtml(x.p, x.yes)).join('')}</div>`;
 }
 function rulesLadyCard(side) {
   const good = side === 'good';
@@ -3017,8 +3150,8 @@ function rulesSection(tab) {
       return `<div class="card demo"><h3>一輪點行 · 動畫示範</h3><div class="track" style="margin-bottom:6px">${[2, 3, 2, 3, 3].map((sz, i) => `<div class="q ${s.quests[i] === 1 ? 'ok' : s.quests[i] === 0 ? 'bad' : (i === s.round ? 'cur' : '')}">${s.quests[i] === 1 ? '✓' : s.quests[i] === 0 ? '✕' : sz}</div>`).join('')}</div>
         <div class="rej" style="margin-top:6px">否決 ${[1, 2, 3, 4, 5].map(i => `<i class="${i <= s.rejects ? 'on' : ''}">${i}</i>`).join('')}</div>
         ${roundTable(DEMO_SEATS.slice(0, 5), { cls: x => s.team.includes(x.id) ? 'team' : '', marks: x => (s.team.includes(x.id) ? MARK_RING : '') + (x.id === s.leader ? `<span class="mfront">${MARK_CROWN}</span>` : ''), center: s.center || '' })}
-        ${s.votes ? rulesDemo('round-vote', '組隊投票', rulesVotePopup(s.round, s.team, demoRoster(5)), '全員投完先一齊公開。') + `<div class="vcards" id="dv">${DEMO_SEATS.slice(0, 5).map((p, i) => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${s.votes[i] ? 'y' : 'n'}">${s.votes[i] ? '✓' : '✕'}</div></div></div><div class="nm">${p.name}</div></div>`).join('')}</div>` : ''}
-        ${s.qcards && !(s.quests && s.quests.length) ? rulesDemo('round-quest', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住，不可按。') : ''}
+        ${s.votes ? rulesDemo('round-vote', '組隊投票', rulesVotePopup(s.round, s.team, demoRoster(5)), '全員投完先一齊公開。') + rulesVoteCards(s.votes) : ''}
+        ${s.qcards && !(s.quests && s.quests.length) ? rulesDemo('round-quest', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住。') : ''}
         ${s.qcards ? `<div class="qcards" id="dq">${s.qcards.map(c => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${c ? 'y' : 'n'}"><img src="/img/${c ? 'q_success' : 'q_fail'}_t.webp?v=2" alt="${c ? '成功' : '失敗'}"></div></div></div></div>`).join('')}</div>` : ''}
         <div class="cap"><b>${s.t}</b><span class="small">${s.d}</span></div>
         <div class="dots">${DEMO.map((_, i) => `<i class="${i === demoStep ? 'on' : ''}"></i>`).join('')}</div>
@@ -3028,7 +3161,7 @@ function rulesSection(tab) {
       ${[5, 6, 7, 8, 9, 10].map(n => `<tr><td><b>${n}人</b></td>${TEAM_SIZES[n].map((x, i) => `<td class="${n >= 7 && i === 3 ? 'two' : ''}">${x}${n >= 7 && i === 3 ? '*' : ''}</td>`).join('')}</tr>`).join('')}</table>
       <p class="small">* 紅色格：7 人或以上的第 4 輪是「保護輪」，需要 <b>2 張失敗</b>才算任務失敗。</p>
       <h4>🃏 任務卡</h4><p>隊員秘密交出「成功」或「失敗」卡。<b>好人只能出成功</b>，壞人可以選擇。卡片洗勻後公開，只知道失敗張數，不知道是誰出的。</p>
-      ${rulesDemo('quest-good', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住，標明不可按。')}`);
+      ${rulesDemo('quest-good', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住。')}`);
     case 'win': return P_(`<h4>🛡️ 好人勝利</h4><p>完成 3 個任務，<b>而且</b>刺客最後沒有刺中梅林。</p>
       <h4>🗡️ 壞人勝利（任一）</h4><ul><li>3 個任務失敗</li><li>同一輪連續 5 次組隊被否決</li><li>好人完成 3 個任務後，刺客成功刺中梅林</li></ul>
       <h4>🗳️ 投票規則</h4><p>贊成票<b>超過半數</b>才通過，平票算否決。每次否決，隊長交給下一位，否決計數 +1；任務出發後計數歸零。</p>
@@ -3045,7 +3178,7 @@ function rulesSection(tab) {
       ${rulesLanceDemo()}
       <p class="small">本版本已實作王者之劍、蘭斯洛特與 11–12 人局，可在開局前於房間設定開啟。</p>`);
     case 'sorcerer': return P_(`<h4>🔮 術士板 <span class="badge ok">本 App 已支援</span></h4>
-      <p>開房時可以揀「標準版」、「術士」或「不忠僕從版」。標準版嘅角色表同任務計法維持不變。術士板由 5 人局起，每次都係一對加入：一位好人陣營嘅術士，一位壞人陣營嘅術士。</p>
+      <p>開房時可以揀「標準版」、「術士」、「不忠僕從版」或「牧師」。標準版嘅角色表同任務計法維持不變。術士板由 5 人局起，每次都係一對加入：一位好人陣營嘅術士，一位壞人陣營嘅術士。</p>
       <p>好人術士換走一位忠臣。壞人術士換走一位爪牙。如果嗰個人數原本冇爪牙，壞人術士就改為換走刺客，刺殺由莫甘娜負責。湖中仙女、王者之劍同蘭斯洛特仍然可以一齊開。進階角色如果裝唔下一對術士，開局會被拒絕並講明原因，唔會悄悄拿掉術士。</p>
       <h4>術士可以做咩</h4>
       <p><b>好人術士</b>冇額外資訊，要靠發言同投票。任務只可以交「成功」或「魔法」，交唔到「失敗」。</p>
@@ -3066,6 +3199,24 @@ function rulesSection(tab) {
       <p>勝負跟壞人走。壞人贏，不忠僕從算勝；好人贏，他算負。結算、海報同歷史都照這個計，身份卡依然是好人陣營。</p>
       <h4>刺殺</h4><p>好人完成三個任務後，刺客可以先<b>指認不忠僕從</b>，也可以跳過，直接刺殺梅林。指中的話，僕從叛變，不參與討論，立刻由他開刀。指錯的話，僕從保持好人，刺客仍然可以照常刺殺，而且不會向全房公開猜了誰。</p>
       ${rulesUfHunt()}`);
+    case 'pastor': return P_(`<h4>牧師板 <span class="badge ok">本 App 已支援</span></h4>
+      <p>只供 <b>10 人</b>。其他人數不會悄悄換成另一套陣容，開始遊戲會被拒絕，並講明「牧師板子只供 10 人」。湖中仙女同王者之劍仍然可以一齊開。蘭斯洛特同自行調整角色會關掉，因為名單已經固定。</p>
+      <h4>10 人陣容</h4>
+      <p>藍方 6：梅林、牧師、派西維爾、搗蛋鬼、忠臣 × 2。<br>紅方 4：莫德雷德、莫甘娜、騙子、奧伯倫。沒有獨立刺客，這一局由莫甘娜負責刺殺。</p>
+      ${rulesFaces(['pastor', 'troublemaker', 'liar'])}
+      <h4>牧師</h4>
+      <p>好人。第 1 個任務結束後，私下查看<b>首位隊長</b>的顯示陣營。之後隊長輪替，不會改查驗對象。如果首位隊長就是牧師自己，可以查自己。結果只有牧師看到，不會自動公布。牧師可以自己決定講不講。結果是線索，不是證明。</p>
+      <h4>搗蛋鬼</h4>
+      <p>好人，任務只能出成功，勝負跟藍方。梅林開局<b>不會</b>把搗蛋鬼看成壞人。任何查驗都必須把搗蛋鬼顯示為壞人：牧師看到 👎，湖中仙女也看到壞人。</p>
+      <h4>騙子</h4>
+      <p>壞人，勝負跟紅方。梅林開局會把騙子看成壞人。第二個任務開始前，騙子要私下先揀查驗顯示 👍 好人 或 👎 壞人，期間可以改。第二個任務開始之後不能再選擇。未揀就會鎖定為壞人。牧師同湖中仙女都用這個已選定的結果，不會再問一次。對方只看到拇指，不會看到這是你揀的。其他人被查就顯示真正陣營。</p>
+      <h4>三人互坑邏輯</h4>
+      <table class="pastor-logic" data-pastor-table="1"><tr><th>牧師查到</th><th>可能的情況</th></tr>
+        <tr><td>👎 壞人</td><td>搗蛋鬼（被迫謊稱）、騙子（主動撒謊）、莫德雷德、其他真壞人</td></tr>
+        <tr><td>👍 好人</td><td>普通好人、騙子（選擇說真話）</td></tr>
+      </table>
+      <p>所以牧師的查驗結果只是「概率信息」，不是「確定信息」。</p>
+      <p class="small">湖中仙女仍然在第 2、3、4 個任務之後。兩次查驗不會合併，也不會把其中一次的結果顯示給另一次的人。</p>`);
   }
   return '';
 }
@@ -3643,19 +3794,6 @@ function canShareFiles(file) {
   try { return !!(file && navigator.canShare && navigator.canShare({ files: [file] })); }
   catch (e) { return false; }
 }
-async function sharePngFile(file) {
-  // Empty title keeps iOS on the Stories / Threads targets. A title or URL
-  // makes the same sheet offer Reels, or drop the picture.
-  const payloads = [{ files: [file], title: '' }, { files: [file] }];
-  for (let i = 0; i < payloads.length; i++) {
-    try { await navigator.share(payloads[i]); return 'shared'; }
-    catch (e) {
-      if (e && e.name === 'AbortError') return 'cancel';
-      if (i === payloads.length - 1) return 'fail';
-    }
-  }
-  return 'fail';
-}
 async function copyPng(blob) {
   try {
     if (!blob || !navigator.clipboard || typeof ClipboardItem === 'undefined' || !navigator.clipboard.write) return false;
@@ -3664,12 +3802,13 @@ async function copyPng(blob) {
     return true;
   } catch (e) { return false; }
 }
-// Instagram's official Stories API (custom URL plus pasteboard, and Android
-// ADD_TO_STORY) only accepts the image from a native app, and it requires a
-// Facebook App ID this site does not have. A page cannot set that payload.
-// Those entry points show an error and do not attach the picture, so they
-// are not called. The picture is handed over with the Web Share API. The
-// schemes below only open the app when that handoff is unavailable.
+// Instagram's official Stories API (custom URL plus pasteboard UTIs, and
+// Android com.instagram.share.ADD_TO_STORY) only accepts the image from a
+// native app, and it requires a Facebook App ID this site does not have.
+// A webpage cannot set that payload. Those entry points error and do not
+// attach the picture, so they are not called. On a phone the picture is
+// copied to the clipboard, then the schemes below open the app directly.
+// navigator.share stays on 「分享…」 and 「儲存圖片」 only.
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const IS_PHONE = IS_IOS || IS_ANDROID;
 function storyAppUrl(target, text, link) {
@@ -3711,8 +3850,8 @@ function shareMissText(target, kind, copied, saveLabel) {
     return `電腦版開唔到 Instagram。請用手機開限時動態，或按「${save}」。`;
   }
   if (kind === 'opened') {
-    if (copied) return `已打開 ${app}。這個瀏覽器未能直接貼上圖片，已複製到剪貼簿，請在${place}長按貼上。`;
-    return `已打開 ${app}，但這個瀏覽器未能附上圖片。請按「${save}」，再到${place}挑選。`;
+    if (copied) return `已打開 ${app}。如果${place}未有呢張圖，請長按貼上。`;
+    return `已打開 ${app}，但未能複製圖片。請按「${save}」，再到 App 內挑選相片。`;
   }
   return `開唔到 ${app}。請確認已安裝，或用「分享…」／「${save}」。`;
 }
@@ -3723,15 +3862,10 @@ function showShareMiss(msg) {
 }
 async function shareImageTo(target, opt) {
   const o = opt || {};
-  const file = o.file || null;
   const blob = o.blob || null;
   const text = o.text || '';
   const link = o.link || '';
   const saveLabel = o.saveLabel || '';
-  if (IS_PHONE && canShareFiles(file)) {
-    const result = await sharePngFile(file);
-    if (result === 'shared' || result === 'cancel') return result;
-  }
   if (!IS_PHONE) {
     if (target === 'threads') {
       const w = window.open(storyAppUrl('threads', text, link), '_blank', 'noopener');
@@ -3743,9 +3877,10 @@ async function shareImageTo(target, opt) {
     showShareMiss(shareMissText(target, 'desktop', false, saveLabel));
     return 'desktop';
   }
-  const copiedP = copyPng(blob);
+  // Await the copy inside this tap, then open the app. Do not start the
+  // jump while the clipboard write is still running.
+  const copied = await copyPng(blob);
   const opened = await jumpToApp(storyAppUrl(target, text, link));
-  const copied = await copiedP;
   showShareMiss(shareMissText(target, opened ? 'opened' : 'blocked', copied, saveLabel));
   return opened ? 'opened' : 'blocked';
 }
@@ -3802,7 +3937,7 @@ function shareSheet(r) {
 // Equal rates take more games, then the latest `at`, then SHARE_ROLE_ORDER.
 // Keys missing from that order lose the last tie-break. Missing win counts are
 // skipped, so a rate is never invented from a played-only row.
-const SHARE_ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'lancelot_good', 'sorcerer_good', 'assassin', 'morgana', 'mordred', 'oberon', 'minion', 'lancelot_evil', 'sorcerer_evil'];
+const SHARE_ROLE_ORDER = ['merlin', 'percival', 'servant', 'unfaithful', 'lancelot_good', 'sorcerer_good', 'assassin', 'morgana', 'mordred', 'oberon', 'minion', 'lancelot_evil', 'sorcerer_evil', 'pastor', 'troublemaker', 'liar'];
 function campPlayed(roles) {
   let good = 0, evil = 0;
   for (const [k, v] of Object.entries(roles || {})) {
@@ -3989,7 +4124,7 @@ async function storySheet(r) {
       <button type="button" class="sh-i" id="s_th"><span style="background:#111">@</span>Threads</button>
       <button type="button" class="sh-i" id="s_sys"><span style="background:#b8892f">⋯</span>分享…</button>
       <button type="button" class="sh-i" id="s_dl"><span style="background:#2b3a6e">💾</span>儲存圖片</button></div>
-    <p class="tiny muted center" id="sh-note" style="margin:8px 8px 0">撳「Instagram 限時動態」或「Threads」會打開對應 App，並附上呢張圖。如果系統彈出清單，請揀該 App。</p>
+    <p class="tiny muted center" id="sh-note" style="margin:8px 8px 0">撳「Instagram 限時動態」或「Threads」會直接打開對應 App。如果限時動態或新串文未有呢張圖，請長按貼上。</p>
     <button type="button" class="btn ghost" id="cc">關閉</button>`, el => {
     const save = () => { if (IS_IOS && canShareFiles(file)) return navigator.share({ files: [file] }).catch(() => {}); if (IS_IOS) return toast('長按上面張圖 →「加入相片」'); const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); toast('圖片已儲存'); };
     const pack = { file, blob, text, link };
@@ -4028,7 +4163,7 @@ const AUDIO_ICON_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9
 const AUDIO_ICON_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.1L11.5 18V6L7.1 9.5H4z" fill="currentColor"/><path d="M15 10l4.5 4.5M19.5 10L15 14.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 const AUDIO_CONFIRM = new Set(['start', 'propose', 'ready', 'sword', 'lady', 'assassinate', 'identify', 'skipidentify', 'cfgclose', 'floorend', 'lobby', 'supportpay', 'toroom']);
 const AUDIO_OPEN = new Set(['menu', 'cfg', 'create', 'join', 'invite', 'profile', 'ptab', 'about', 'emote', 'releaselist', 'role']);
-const AUDIO_CANCEL = new Set(['swordskip', 'leave', 'voteremind-x', 'abandonseat', 'logout', 'floorskip']);
+const AUDIO_CANCEL = new Set(['swordskip', 'leave', 'voteremind-x', 'abandonseat', 'logout', 'floorskip', 'teamhold']);
 let audioPrefs = { m: 0, v: AUDIO_DEFAULT_VOL };
 let audioOptIn = null;
 let audioCtx = null, audioMaster = null, audioBgmBus = null, audioSfxBus = null;
@@ -4529,12 +4664,14 @@ document.addEventListener('click', async (e) => {
     case 'logout': return doLogout();
     case 'pickboard': {
       const b = el.dataset.b;
-      return act('settings', { board: b === 'unfaithful' ? 'unfaithful' : b === 'sorcerer' ? 'sorcerer' : 'standard' });
+      const board = b === 'unfaithful' || b === 'sorcerer' || b === 'pastor' ? b : 'standard';
+      return act('settings', { board });
     }
     case 'cap': return act('capacity', { n: Number(el.dataset.n) });
     case 'board': {
       const b = el.dataset.b;
-      return act('settings', { board: b === 'unfaithful' ? 'unfaithful' : b === 'sorcerer' ? 'sorcerer' : 'standard' });
+      const board = b === 'unfaithful' || b === 'sorcerer' || b === 'pastor' ? b : 'standard';
+      return act('settings', { board });
     }
     case 'sit': {
       const seat = Number(el.dataset.seat); const gen = ++sitGen; sitPend = seat;
@@ -4627,36 +4764,50 @@ document.addEventListener('click', async (e) => {
     case 'swordflip': { const id=[...selected][0]; if (id && confirm('翻轉 '+P(id).name+' 的任務卡？')) { const r=await act('swordflip',{id}); if(r.ok) selected=new Set(); } return; }
     case 'swordskip': return act('swordflip', { skip: true });
     case 'abort': return openAbortConfirm();
-    case 'lobby': return act('lobby');
+    case 'lobby': {
+      if (el.dataset.busy === '1') return;
+      el.dataset.busy = '1';
+      el.disabled = true;
+      const r = await act('lobby');
+      if (r && r.ok && document.querySelector('#modal:not(.hidden) .settle')) closeModal();
+      else if (el.isConnected) { delete el.dataset.busy; el.disabled = false; }
+      return;
+    }
     case 'sel': {
       const id = el.dataset.id; const g = S.game;
-      if (g.phase === 'team') { if (selected.has(id)) selected.delete(id); else if (selected.size < g.teamSizes[g.round]) selected.add(id); else toast(`最多選 ${g.teamSizes[g.round]} 人`); }
+      if (g.phase === 'team') {
+        if (selected.has(id)) selected.delete(id);
+        else if (selected.size < g.teamSizes[g.round]) selected.add(id);
+        else toast(`最多選 ${g.teamSizes[g.round]} 人`);
+        if (selected.size !== g.teamSizes[g.round]) teamAskOff = false;
+      }
       else selected = new Set(selected.has(id) ? [] : [id]);
       render();
       if (g.phase === 'lady' && g.ladyId === S.meId && selected.size === 1) openActConfirm('lady');
       return;
     }
     case 'ladyclear': selected = new Set(); if (actConfirm && actConfirm.kind === 'lady' && !actConfirm.busy) closeModal(); return render();
-    case 'propose': { const r = await act('propose', { team: [...selected] }); if (r.ok) selected = new Set(); return; }
+    case 'teamhold': teamAskOff = true; return render();
+    case 'propose': { const r = await act('propose', { team: [...selected] }); if (r.ok) { selected = new Set(); teamAskOff = false; } return; }
     case 'vote': hideVoteRemind(); return act('vote', { approve: el.dataset.v === '1' });
     case 'quest': {
-      hideVoteRemind();
       const meNow = S.game && S.game.me;
       if (el.dataset.v === 'magic') {
+        hideVoteRemind();
         if (!meNow || !meNow.canMagic) { toast('只有術士可以出魔法牌', 'bad'); return; }
         return act('quest', { card: 'magic' });
       }
       const success = el.dataset.v === '1';
       const canFail = !!(meNow && meNow.canFail);
-      if (!success && (el.getAttribute('aria-disabled') === 'true' || !canFail)) {
-        toast('你只能出「成功」', 'bad');
-        return;
-      }
+      if (!success && (el.getAttribute('aria-disabled') === 'true' || !canFail)) return;
+      hideVoteRemind();
       return act('quest', { success, card: success ? 'success' : 'fail' });
     }
     case 'votego': return focusVoteControls();
     case 'voteremind-x': return hideVoteRemind();
     case 'lady': return openActConfirm('lady');
+    case 'pastorack': return act('pastorack');
+    case 'veil': return act('veil', { side: el.dataset.side === 'evil' ? 'evil' : 'good' });
     case 'identify': return openActConfirm('identify');
     case 'skipidentify': { if (!confirm('跳過指認，直接由你刺殺梅林？指認是可選的，跳過不會失去刺殺。')) return; return act('skipidentify'); }
     case 'assassinate': return openActConfirm('assassinate');
@@ -4681,10 +4832,7 @@ document.addEventListener('click', async (e) => {
       const v = el.dataset.v || '';
       if (rd === 'noop') return;
       if (rd === 'qpick') {
-        if (el.getAttribute('aria-disabled') === 'true' || el.classList.contains('locked')) {
-          toast('你只能出「成功」');
-          return;
-        }
+        if (el.getAttribute('aria-disabled') === 'true' || el.classList.contains('locked')) return;
         const host = el.closest('[data-demo]');
         const note = host && host.querySelector('[data-qpick-status]');
         if (note) note.textContent = v === 'magic' ? '示範已選：魔法' : '示範已選：成功';

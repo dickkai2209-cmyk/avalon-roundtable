@@ -9,7 +9,7 @@ const PORT = 3488;
 const CDP = 9491;
 const URL = 'http://127.0.0.1:' + PORT;
 const DATA = '/tmp/av-seat-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 async function until(f, ms = 8000) {

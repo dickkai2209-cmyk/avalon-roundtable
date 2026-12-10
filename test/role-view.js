@@ -93,6 +93,14 @@ function bot(key, name) {
   await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
   for (let i = 0; i < 40; i++) { if (await evalj(`!!document.querySelector('[data-a="create"]')`).catch(() => false)) break; await sleep(100); }
 
+  let prevTok = '';
+  let stable = 0;
+  for (let i = 0; i < 40 && stable < 4; i++) {
+    const tok = await evalj(`localStorage.getItem('cc.token') || ''`).catch(() => '');
+    if (tok && tok === prevTok) stable += 1; else stable = 0;
+    prevTok = tok;
+    await sleep(100);
+  }
   const wanted = ['merlin', 'percival', 'servant', 'assassin', 'morgana', 'mordred', 'oberon'];
   const seen = new Set();
   try {

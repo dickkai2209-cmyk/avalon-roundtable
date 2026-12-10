@@ -10,7 +10,7 @@ const PORT = 3477;
 const CDP = 9497;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/seize-host-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const GM_EMAIL = 'dickkai2209@gmail.com';
 const DENY = '你沒有搶房主的權限';
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };

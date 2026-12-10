@@ -96,8 +96,8 @@ class Page {
     await cdp.send('Page.navigate', { url: APP });
     await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('[data-v="stats"]')) { clearInterval(t); r(1); } }, 40); setTimeout(() => r(0), 8000); })`);
     await cdp.eval(`document.querySelector('[data-v="stats"]').click()`);
-    const mounted = await cdp.eval(`new Promise(r => { const t = setInterval(() => { const cells = [...document.querySelectorAll('.rstat')]; const good = cells.find(el => el.dataset.role === 'sorcerer_good'); if (cells.length === 11 && good && good.textContent.includes('2 場')) { clearInterval(t); r(cells.length); } }, 40); setTimeout(() => r(0), 8000); })`);
-    assert(mounted === 11, '數據統計 shows the full roster (' + mounted + ')');
+    const mounted = await cdp.eval(`new Promise(r => { const t = setInterval(() => { const cells = [...document.querySelectorAll('.rstat')]; const good = cells.find(el => el.dataset.role === 'sorcerer_good'); if (cells.length === 14 && good && good.textContent.includes('2 場')) { clearInterval(t); r(cells.length); } }, 40); setTimeout(() => r(0), 8000); })`);
+    assert(mounted === 14, '數據統計 shows the full roster (' + mounted + ')');
     await cdp.eval(`Promise.all([...document.querySelectorAll('.rstat img')].map(i => i.decode().catch(() => 0)))`);
 
     const readStats = `(() => {
@@ -132,9 +132,9 @@ class Page {
       await sleep(40);
       const view = await cdp.eval(readStats);
       assert(!view.overflow, tag + ' stats page does not scroll sideways (' + view.sw + '/' + view.cw + ')');
-      assert(view.cells.length === 11, tag + ' stats lists 11 roles');
+      assert(view.cells.length === 14, tag + ' stats lists 14 roles');
       const order = view.cells.map(c => c.role).join(',');
-      assert(order === 'merlin,percival,servant,unfaithful,assassin,morgana,mordred,oberon,minion,sorcerer_good,sorcerer_evil', tag + ' roster keeps the old order and appends the pair (' + order + ')');
+      assert(order === 'merlin,percival,servant,unfaithful,assassin,morgana,mordred,oberon,minion,sorcerer_good,sorcerer_evil,pastor,troublemaker,liar', tag + ' roster keeps the old order and appends the pair, then the pastor board (' + order + ')');
       const by = Object.fromEntries(view.cells.map(c => [c.role, c]));
       assert(by.unfaithful.name === '不忠僕從' && by.unfaithful.side === 'good', tag + ' 不忠僕從 stays on the roster');
       assert(by.sorcerer_good.name === '好人術士' && by.sorcerer_good.side === 'good' && by.sorcerer_good.line === '2 場 · 50%', tag + ' 好人術士 shows its own record (' + by.sorcerer_good.line + ')');
@@ -153,9 +153,9 @@ class Page {
         const xs = new Set(col(i).map(c => c.left));
         assert(xs.size === 1, tag + ' column ' + i + ' lines up (' + [...xs] + ')');
       }
-      const last = view.cells.slice(8);
-      const tops = new Set(last.map(c => c.top));
-      assert(tops.size === 1, tag + ' 爪牙 and both 術士 share the last row (' + [...tops] + ')');
+      const rowOf = (role) => view.cells.find(c => c.role === role).top;
+      assert(rowOf('minion') === rowOf('sorcerer_good') && rowOf('sorcerer_good') === rowOf('sorcerer_evil') && rowOf('sorcerer_evil') === rowOf('pastor'), tag + ' 爪牙, both 術士 and 牧師 share a row');
+      assert(rowOf('troublemaker') === rowOf('liar') && rowOf('liar') > rowOf('pastor'), tag + ' 搗蛋鬼 and 騙子 share the following row');
       assert(view.camps.includes('3 勝') && view.camps.includes('2 負') && view.camps.includes('1 負'), tag + ' camp bars include the pair and 不忠僕從');
       const grid = view.cells.find(c => c.role === 'sorcerer_evil');
       const vis = await cdp.eval(`(() => { const el = document.querySelector('[data-role="sorcerer_evil"]'); const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; })()`);

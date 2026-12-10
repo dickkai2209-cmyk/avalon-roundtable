@@ -10,7 +10,7 @@ const PORT = 3466;
 const CDP = 9477;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/examples156-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const ANIMALS = ['fox', 'panda', 'duck', 'squirrel', 'hedgehog'];
 

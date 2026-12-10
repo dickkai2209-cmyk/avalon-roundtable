@@ -9,7 +9,7 @@ const PORT = 3491;
 const CDP = 9519;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/watch-count-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 function get(url) {
@@ -44,7 +44,7 @@ const onlineWatchers = (st) => ((st && st.spectators) || []).filter(p => p && p.
   fs.mkdirSync(OUT, { recursive: true });
   const srv = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0', GM_EMAIL: '', GM_USER_ID: '', FORCE_LEADER: '0' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0', GM_EMAIL: '', GM_USER_ID: '', FORCE_LEADER: '0', FORCE_LEADER_TEST: '1' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let chrome;

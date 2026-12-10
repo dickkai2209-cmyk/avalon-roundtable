@@ -296,9 +296,9 @@ class Page {
     await cdp.eval(`document.querySelector('[data-v="rules"]').click()`);
     await cdp.eval(`new Promise(r => setTimeout(r, 200))`);
     await cdp.eval(`document.querySelector('[data-a="rtab"][data-v="sides"]').click()`);
-    await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelectorAll('.rolecell').length === 11) { clearInterval(t); r(1); } }, 30); setTimeout(() => r(0), 3000); })`);
+    await cdp.eval(`new Promise(r => { const t = setInterval(() => { if (document.querySelectorAll('.rolecell').length === 14) { clearInterval(t); r(1); } }, 30); setTimeout(() => r(0), 3000); })`);
     const cells = await cdp.eval(`(() => [...document.querySelectorAll('.rolecell b')].map(b => { const cs = getComputedStyle(b); const card = b.closest('.rolecell').getBoundingClientRect(); const r = b.getBoundingClientRect(); return { text: b.textContent, lines: b.getClientRects().length, color: cs.color, size: parseFloat(cs.fontSize), sw: b.scrollWidth, cw: b.clientWidth, l: r.left, right: r.right, cardL: card.left, cardR: card.right }; }))()`);
-    assert(cells.length === 11, 'rules grid shows every roster role once');
+    assert(cells.length === 14, 'rules grid shows every roster role once');
     for (const c of cells) {
       assert(c.lines === 1 && c.sw <= c.cw + 1 && c.l >= c.cardL - 1 && c.right <= c.cardR + 1, 'grid 「' + c.text + '」is one unclipped line');
       assert(lum(c.color) > 0.75 && c.size >= 14, 'grid 「' + c.text + '」is bright (' + c.color + ', ' + c.size + 'px)');

@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=97') && html.includes('app.js?v=95'), 'style cache is 97 and app cache is 95');
+assert(html.includes('style.css?v=99') && html.includes('app.js?v=98'), 'style cache is 99 and app cache is 98');
 assert(!html.includes('style.css?v=96') && !html.includes('app.js?v=94') && !html.includes('app.js?v=93'), 'previous style 96 and app 93 are not reused');
 assert(html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'review and voice caches stay put');
 assert(appSrc.includes('function rulesLadyDemo') && appSrc.includes('data-lady-view') && appSrc.includes('lady-reveal'), 'lady demo is in the rules helpers');
@@ -326,6 +326,10 @@ class CDP {
     })()`);
     assert(vote && vote.pop && vote.text.includes('是否同意此隊伍出任務') && vote.text.includes('贊成') && vote.text.includes('反對') && !vote.live, 'the round demo uses the live vote popup');
     assert(vote.text.includes('示範'), 'the vote demo is labeled 示範');
+    const reveal = await cdp.eval(`(() => [...document.querySelectorAll('#dv .vc')].map(el => ({ seat: el.dataset.seat, name: (el.querySelector('.nm') || {}).textContent || '', yes: !!el.querySelector('.f.y') })))()`);
+    assert(reveal.map(c => c.seat).join() === '1,2,3,4,5', 'rules vote cards follow seat order (' + reveal.map(c => c.seat).join() + ')');
+    assert(reveal.map(c => c.name.trim()).join('|') === '1號 亞瑟|2號 桂妮薇|3號 高文|4號 凱|5號 貝德維爾', 'rules vote cards show seat and name (' + reveal.map(c => c.name.trim()).join('|') + ')');
+    assert(reveal.map(c => c.yes ? 1 : 0).join() === '1,0,1,0,0', 'rules vote colors stay with each seat');
 
     await openTab('sides');
     const id = await cdp.eval(`(() => { const c = document.querySelector('[data-idcard="servant"]'); return { side: c.querySelector('.rcard').className, name: c.querySelector('.rname').textContent, pill: c.querySelector('.teampill').textContent }; })()`);

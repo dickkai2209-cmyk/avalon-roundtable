@@ -10,7 +10,7 @@ const CDP_PORT = 48100 + (process.pid % 700);
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const ROOT = path.join(__dirname, '..');
 const DATA = '/tmp/av-rules-demo-' + process.pid;
-const ART = '/opt/cursor/artifacts';
+const ART = (process.env.OUT || '/workspace/avalon-artifacts');
 fs.mkdirSync(DATA, { recursive: true });
 fs.mkdirSync(ART, { recursive: true });
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
@@ -19,7 +19,7 @@ const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 
 assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
-assert(!html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110'), 'previous style 96 and app 93 are not reused');
+assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'review and voice caches stay put');
 assert(appSrc.includes('function rulesLadyDemo') && appSrc.includes('data-lady-view') && appSrc.includes('lady-reveal'), 'lady demo is in the rules helpers');
 assert(appSrc.includes('data-sword-view="holder"') && appSrc.includes('data-sword-view="room"') && appSrc.includes('不再計入魔法'), 'sword demo keeps the original card private and drops magic from the count');

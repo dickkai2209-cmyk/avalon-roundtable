@@ -10,7 +10,7 @@ const APP = 'http://127.0.0.1:' + PORT + '/';
 const ROOT = path.join(__dirname, '..');
 const DATA = '/tmp/av-rules-' + process.pid;
 const OUT = process.env.OUT || '/tmp/av-rules-shots-' + process.pid;
-const ART = '/opt/cursor/artifacts';
+const ART = (process.env.OUT || '/workspace/avalon-artifacts');
 fs.mkdirSync(DATA, { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(ART, { recursive: true });

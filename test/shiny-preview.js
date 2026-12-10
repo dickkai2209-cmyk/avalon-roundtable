@@ -125,7 +125,7 @@ const NEW_ART = ['mordred_casual.webp', 'mordred_casual_t.webp', 'mordred_festiv
     const after = await cdp.eval(`(() => ({ y: window.scrollY, holo: document.querySelector('#shiny-sample').classList.contains('holo'), marker: document.body.dataset.keep, shiny: !!(JSON.parse(localStorage.getItem('cc.skins') || '{}')._shiny), status: document.querySelector('.shiny-status').textContent, still: location.pathname }))()`);
     assert(after.holo && after.marker === 'skins' && Math.abs(after.y - before.y) < 2 && !after.shiny, 'replay does not equip, refresh, or jump (' + after.status + ')');
     const shot = await cdp.send('Page.captureScreenshot', { format: 'png', clip: await cdp.eval(`(() => { const e = document.querySelector('.shiny-card').getBoundingClientRect(); return { x: 0, y: Math.max(0, e.top), width: 375, height: Math.min(812, e.height), scale: 1 }; })()`) });
-    fs.mkdirSync('/opt/cursor/artifacts', { recursive: true });
+    fs.mkdirSync((process.env.OUT || '/workspace/avalon-artifacts'), { recursive: true });
     fs.writeFileSync('/opt/cursor/artifacts/shiny-preview-375.png', Buffer.from(shot.data, 'base64'));
     const mordred = await cdp.eval(`(() => { const h = [...document.querySelectorAll('h3')].find(x => x.textContent.includes('莫德雷德')); if (!h) return { missing: true, heads: [...document.querySelectorAll('h3')].map(x => x.textContent) }; const card = h.closest('.card'); return { tiles: [...card.querySelectorAll('[data-a=skin]')].map(s => s.dataset.s), note: card.innerText }; })()`);
     assert(mordred.tiles && mordred.tiles.includes('casual') && mordred.tiles.includes('festive') && !/原圖未收錄/.test(mordred.note || ''), 'Mordred has casual and festive tiles from real art');

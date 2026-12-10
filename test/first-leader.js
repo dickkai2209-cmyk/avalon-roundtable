@@ -11,7 +11,7 @@ const PORT = 3497;
 const CDP = 9537;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/first-leader-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const N = 8;
 const GAMES = 16;
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };

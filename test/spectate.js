@@ -10,7 +10,7 @@ const PORT = 41000 + (process.pid % 500);
 const CDP = 9600 + (process.pid % 300);
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/av-spec-' + process.pid;
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 function getRaw(url) {

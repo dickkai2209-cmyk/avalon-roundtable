@@ -18,7 +18,7 @@ const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 
 assert(html.includes('style.css?v=106') && html.includes('app.js?v=110') && html.includes('review.js?v=4') && html.includes('voice.js?v=5'), 'style cache is 106, app is 110, review stays 4, voice stays 5');
-assert(!html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110'), 'previous style 94 and app 91 are not reused');
+assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(app.includes("case 'story': return storySheet(window.__lastRecord)"), 'post-game recap opens the story sheet');
 assert(app.includes("case 'storystats': return storySheet(null)"), 'profile stats open the same story sheet');
 assert(app.includes("case 'sharecard': return shareSheet(window.__lastRecord)"), 'end-summary share opens the result sheet');
@@ -271,7 +271,7 @@ const REC = JSON.stringify({
     row = await press('#s_dl');
     assert(row.downloads.length === 1 && row.downloads[0] === 'hk-avalon-story.png', 'desktop 儲存圖片 still downloads');
 
-    const art = '/opt/cursor/artifacts';
+    const art = (process.env.OUT || '/workspace/avalon-artifacts');
     fs.mkdirSync(art, { recursive: true });
     fs.copyFileSync(shot375, path.join(art, 'share-sheet-375.png'));
     fs.copyFileSync(shot375, path.join(art, 'ig-threads-sheet-375.png'));

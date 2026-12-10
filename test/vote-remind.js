@@ -191,7 +191,7 @@ function bot(key, name) {
     const focused = await evalj(`!!document.querySelector('[data-a="vote"]')`);
     assert(focused, 'tapping the reminder reaches the vote controls');
     const shot = await send('Page.captureScreenshot', { format: 'png' });
-    fs.mkdirSync('/opt/cursor/artifacts', { recursive: true });
+    fs.mkdirSync((process.env.OUT || '/workspace/avalon-artifacts'), { recursive: true });
     fs.writeFileSync('/opt/cursor/artifacts/vote-remind-375.png', Buffer.from(shot.data, 'base64'));
 
     await evalj(`document.querySelector('[data-a="vote"][data-v="1"]').click()`);

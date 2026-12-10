@@ -10,7 +10,7 @@ const PORT = 42100 + (process.pid % 500);
 const CDP = 43100 + (process.pid % 500);
 const ROOT = path.join(__dirname, '..');
 const DATA = '/tmp/av-say-' + process.pid;
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const URL = 'http://127.0.0.1:' + PORT;
 fs.mkdirSync(DATA, { recursive: true });
 fs.mkdirSync(OUT, { recursive: true });

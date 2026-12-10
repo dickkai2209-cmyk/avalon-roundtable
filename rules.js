@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 'use strict';
 const TEAM_SIZES = {
   5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4],
@@ -273,9 +274,20 @@ function knowledge(seats, seat, switched) {
   return out;
 }
 
+function pickFirstLeader(n, env = process.env, randomInt = (max) => crypto.randomInt(max)) {
+  const seats = n | 0;
+  if (seats < 1) throw new Error('need at least one seat');
+  const forced = env && env.FORCE_LEADER;
+  const allow = !!(env && env.FORCE_LEADER_TEST === '1');
+  if (allow && forced != null && String(forced) !== '' && Number.isInteger(Number(forced))) {
+    return ((Number(forced) % seats) + seats) % seats;
+  }
+  return randomInt(seats);
+}
+
 module.exports = {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME, PRESETS, UNFAITHFUL_PRESETS, PASTOR_PRESET,
   defaultSettings, boardOf, isSorcerer, presetRoles, currentSide, outcomeSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
   normalizeQuestPlay, resolveQuest, assassinActor, inspectedSide, inspectionQueue,
-  SPEAK_MS, speakOrder,
+  SPEAK_MS, speakOrder, pickFirstLeader,
 };

@@ -12,7 +12,7 @@ const {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME,
   defaultSettings, boardOf, presetRoles, currentSide, outcomeSide, canPlayFail, needTwoFails, knowledge, resolveAvoidance,
   normalizeQuestPlay, resolveQuest, assassinActor, isSorcerer, inspectedSide, inspectionQueue,
-  SPEAK_MS, speakOrder,
+  SPEAK_MS, speakOrder, pickFirstLeader,
 } = require('./rules');
 
 const PORT = process.env.PORT || 3000;
@@ -213,10 +213,7 @@ async function startGame(room) {
     if (raw[i] && cards[i] <= 0) result[i] = { role: raw[i], status: 'insufficient' };
   }
   const seats = players.map((p, i) => ({ pid: p.pid, id: p.id, name: p.name, avatar: p.avatar, bg: p.bg, fx: p.fx, pendant: p.pendant, pv: p.pv || 0, role: assign[i], badge: !!p.badge, spotlight: !!p.spotlight }));
-  const forcedLeader = process.env.FORCE_LEADER;
-  const leader = forcedLeader != null && forcedLeader !== '' && Number.isInteger(Number(forcedLeader))
-    ? ((Number(forcedLeader) % n) + n) % n
-    : crypto.randomInt(n);
+  const leader = pickFirstLeader(n);
   const lance = !!(room.settings.lancelot && seats.some(s => s.role === 'lancelot_good'));
   room.game = {
     gid: crypto.randomUUID(), startedAt: Date.now(), n, seats, settings: { ...room.settings },

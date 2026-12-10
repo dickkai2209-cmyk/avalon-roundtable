@@ -12,7 +12,7 @@ const PORT = 36110 + (process.pid % 400);
 const CDP_PORT = 46110 + (process.pid % 400);
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/av-photo-keep-' + process.pid;
-const ART = '/opt/cursor/artifacts';
+const ART = (process.env.OUT || '/workspace/avalon-artifacts');
 fs.mkdirSync(DATA, { recursive: true });
 fs.mkdirSync(ART, { recursive: true });
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };

@@ -24,8 +24,8 @@ const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
-assert(!html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110'), 'previous style cache 96 and app cache 93 are not reused');
-assert(!html.includes('style.css?v=106') && !html.includes('app.js?v=110'), 'live cache versions are not reused');
+assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
+assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
 assert(appSrc.includes("['none','無',0]") && appSrc.includes("['spot','聚光燈',0]") && appSrc.includes("['gold','金光',0]") && appSrc.includes("['snow','聖誕飄雪',0]") && appSrc.includes("['spark','星火',1]") && appSrc.includes("['petals','花瓣',3]") && appSrc.includes("['howl','狼人咆哮',4]") && appSrc.includes("['fire','火焰圈',6]") && appSrc.includes("['lightning','閃電',10]"), 'unlock ladder is unchanged');
 assert(appSrc.includes("['signs','旺角燈牌',0]") && appSrc.includes("['ding','叮叮電車',2]") && appSrc.includes("['harbour','維港煙花',5]") && appSrc.includes("['ferry','渡海小輪',8]") && appSrc.includes("['hop','兔兔跳跳',0]") && appSrc.includes("['waddle','小鴨巡遊',3]") && appSrc.includes("['ham','倉鼠滾滾',7]"), 'new effects use the play-count ladder');
 const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
@@ -193,7 +193,7 @@ try { localStorage.setItem('cc.profile', JSON.stringify({ name:'雪人', avatar:
   assert(fxTab.buttons.find(b => b.k === 'hop').t.includes('兔兔跳跳') && fxTab.buttons.find(b => b.k === 'waddle').t.includes('小鴨巡遊') && fxTab.buttons.find(b => b.k === 'waddle').t.includes('3場') && fxTab.buttons.find(b => b.k === 'ham').t.includes('倉鼠滾滾') && fxTab.buttons.find(b => b.k === 'ham').t.includes('7場'), 'animal names and mid-ladder unlocks');
   assert(/fx-snow/.test(fxTab.cls), 'opening the tab previews the selected effect');
   assert(!fxTab.grid && fxTab.sw <= fxTab.cw + 1, 'fx list does not widen the page');
-  const artDir = '/opt/cursor/artifacts';
+  const artDir = (process.env.OUT || '/workspace/avalon-artifacts');
   fs.mkdirSync(artDir, { recursive: true });
   const saveShot = async (name) => {
     const p = await cdp.shot(name);

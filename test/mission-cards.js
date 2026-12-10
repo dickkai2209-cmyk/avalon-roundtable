@@ -11,7 +11,7 @@ const PORT = 3497;
 const CDP = 9517;
 const APP = 'http://127.0.0.1:' + PORT + '/';
 const DATA = '/tmp/mission-cards-' + Date.now();
-const OUT = '/opt/cursor/artifacts';
+const OUT = (process.env.OUT || '/workspace/avalon-artifacts');
 const root = path.join(__dirname, '..');
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); console.log('ok -', m); };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -30,7 +30,7 @@ const pick = appSrc.slice(appSrc.indexOf('function questPickHtml'), appSrc.index
 const questCase = serverSrc.slice(serverSrc.indexOf("case 'quest':"), serverSrc.indexOf("case 'swordflip':"));
 const norm = rulesSrc.slice(rulesSrc.indexOf('function normalizeQuestPlay'), rulesSrc.indexOf('function resolveQuest'));
 assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
-assert(!html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110'), 'previous style cache 96 and app cache 93 are not reused');
+assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(pick.includes('q_success.webp') && pick.includes('q_fail.webp'), 'the picker renders both mission cards');
 assert(pick.includes('locked') && pick.includes('不可按') && pick.includes('aria-disabled="true"'), 'a player who cannot fail still sees Failure, marked not selectable');
 assert(!/\sdisabled[\s=>]/.test(pick), 'Failure is not dropped behind a native disabled control');

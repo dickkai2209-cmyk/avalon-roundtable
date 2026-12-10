@@ -71,8 +71,8 @@ const cssSrc = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 
 assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
-assert(!html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110'), 'previous style cache 96 and app cache 93 are not reused');
-assert(!html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110') && !html.includes('style.css?v=106') && !html.includes('app.js?v=110'), 'live cache versions are not reused');
+assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
+assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
 assert(appSrc.includes('const PD_V = 9'), 'pendant image cache key bumped');
 assert(cssSrc.includes('iceSweep') && cssSrc.includes('pdSheen') && cssSrc.includes('pdPalSway') && cssSrc.includes('prefers-reduced-motion') && cssSrc.includes('pd-ice') && cssSrc.includes('.pd-pal'), 'frame motion and charms honor reduced motion');
 assert(cssSrc.includes('transparent 0 42%, #000 44%, #000 49%, transparent 52%'), 'sheen mask sits on the slimmer ring');
@@ -726,7 +726,7 @@ class Page {
     await cdp.shot('seat-pair-sword-neighbor-390');
     sock.close();
 
-    const art = '/opt/cursor/artifacts';
+    const art = (process.env.OUT || '/workspace/avalon-artifacts');
     fs.mkdirSync(art, { recursive: true });
     for (const name of fs.readdirSync(OUT)) fs.copyFileSync(path.join(OUT, name), path.join(art, name));
     console.log('COSMETICS TESTS PASSED');

@@ -276,7 +276,7 @@ function bot(key, name) {
     await evalj(`(() => { const t = document.querySelector('#toast'); if (t) t.classList.add('hidden'); document.querySelector('#teamhist').scrollIntoView({ block: 'start' }); })()`);
     await sleep(200);
     const shot = await send('Page.captureScreenshot', { format: 'png' });
-    fs.mkdirSync('/opt/cursor/artifacts', { recursive: true });
+    fs.mkdirSync((process.env.OUT || '/workspace/avalon-artifacts'), { recursive: true });
     fs.writeFileSync('/opt/cursor/artifacts/team-history-375.png', Buffer.from(shot.data, 'base64'));
 
     const beforeReload = h.text;

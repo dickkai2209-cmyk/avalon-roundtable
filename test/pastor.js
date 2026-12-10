@@ -397,7 +397,7 @@ async function playRound(cs, members, failer) {
 })().then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); });
 
 async function shootStills(portBase) {
-  const ART = '/opt/cursor/artifacts';
+  const ART = (process.env.OUT || '/workspace/avalon-artifacts');
   fs.mkdirSync(ART, { recursive: true });
   const CDP_PORT = portBase + 80;
   const chrome = spawn('google-chrome', [
@@ -444,7 +444,7 @@ async function shootStills(portBase) {
 }
 
 async function shootLiar(cdp, port) {
-  const ART = '/opt/cursor/artifacts';
+  const ART = (process.env.OUT || '/workspace/avalon-artifacts');
   const deal = 'liar,pastor,percival,troublemaker,servant,servant,mordred,morgana,merlin,oberon';
   const srv = startServer(port, { FORCE_LEADER: '3', FORCE_DEAL: deal });
   await srv.ready;
@@ -547,7 +547,7 @@ async function shootLiar(cdp, port) {
 }
 
 async function shootThumb(cdp, port, leader, side, file) {
-  const ART = '/opt/cursor/artifacts';
+  const ART = (process.env.OUT || '/workspace/avalon-artifacts');
   const stillDeal = 'pastor,merlin,percival,troublemaker,servant,servant,mordred,morgana,liar,oberon';
   const srv = startServer(port, { FORCE_LEADER: leader, FORCE_DEAL: stillDeal });
   await srv.ready;

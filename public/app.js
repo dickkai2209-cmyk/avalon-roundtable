@@ -1880,13 +1880,35 @@ function burst(cv, side) {
   };
   requestAnimationFrame(step);
 }
+function seatSortKey(p) {
+  const n = Number(p && p.seat);
+  return Number.isFinite(n) && n > 0 ? n : 1000;
+}
+function seatTag(p) {
+  const n = Number(p && p.seat);
+  return Number.isFinite(n) && n > 0 ? String(n) : '?';
+}
+function seatNameHtml(p) {
+  return `<b class="seatno">${esc(seatTag(p))}號</b> ${esc((p && p.name) || '?')}`;
+}
+function seatChip(id, list) {
+  const p = P(id, list);
+  return `<span class="chip">${av(p, 22)}<span class="who">${seatNameHtml(p)}</span></span>`;
+}
+function voteCardHtml(p, yes) {
+  return `<div class="vc" data-seat="${esc(seatTag(p))}"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${yes ? 'y' : 'n'}">${yes ? '✓' : '✕'}</div></div></div><div class="nm">${seatNameHtml(p)}</div></div>`;
+}
 function showVote(ev) {
-  const ids = Object.keys(ev.votes); const list = people();
+  const list = people();
+  const ids = Object.keys(ev.votes || {}).slice().sort((a, b) => seatSortKey(P(a, list)) - seatSortKey(P(b, list)) || String(a).localeCompare(String(b)));
   openModal(`<h2>第 ${ev.round + 1 || ''} 輪 · 投票公開</h2>
-    <div class="center small muted">隊長 ${chip(ev.leader, list)}</div><div class="center">${ev.team.map(id => chip(id, list)).join('')}</div>
-    <div class="vcards">${ids.map(id => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${ev.votes[id] ? 'y' : 'n'}">${ev.votes[id] ? '✓' : '✕'}</div></div></div><div class="nm">${esc(P(id, list).name)}</div></div>`).join('')}</div>
+    <div class="vote-reveal">
+    <div class="center small muted">隊長 ${seatChip(ev.leader, list)}</div>
+    <div class="center vote-team">${(ev.team || []).map(id => seatChip(id, list)).join('')}</div>
+    <div class="vcards">${ids.map(id => voteCardHtml(P(id, list), ev.votes[id])).join('')}</div>
     <div class="tally ${ev.approved ? 'result-good' : 'result-evil'}" id="tl">${ev.approved ? '✅ 組隊通過' : '❌ 組隊被否決'}<div class="small muted" style="font-family:sans-serif;font-weight:500">贊成 ${ev.yes} : 反對 ${ev.no}${ev.approved ? '' : `　（否決第 ${ev.attempt} 次）`}</div></div>
-    <button class="btn" id="ok">繼續</button>`, async (el) => {
+    <button class="btn" id="ok">繼續</button>
+    </div>`, async (el) => {
     $('#ok', el).onclick = closeModal;
     const cs = $$('.vc', el); for (const c of cs) { await sleep(140); c.classList.add('on'); if (window.AvalonAudio) AvalonAudio.cue('tick'); }
     await sleep(450); const t = $('#tl', el); t && t.classList.add('on');
@@ -2906,6 +2928,11 @@ function rulesVotePopup(round, team, roster) {
   const inner = voteAskHtml({ round, team }, roster).replace(/\sid="actpop-title"/g, '').replace(/data-a="vote"/g, 'data-a="ruledemo" data-rd="noop"');
   return `<div class="actpop-card vote-panel" role="group" aria-label="示範組隊投票">${inner}</div>`;
 }
+function rulesVoteCards(votes) {
+  const cards = demoRoster(5).map((p, i) => ({ p, yes: !!(votes && votes[i]) }));
+  cards.sort((a, b) => seatSortKey(a.p) - seatSortKey(b.p));
+  return `<div class="vcards" id="dv">${cards.map(x => voteCardHtml(x.p, x.yes)).join('')}</div>`;
+}
 function rulesLadyCard(side) {
   const good = side === 'good';
   return `<div class="flip on rules-lady" data-lady-view="inspector" data-lady-side="${side}"><div class="in"><div class="face back"></div><div class="face front"><div class="rc ${side} lady-reveal"><div class="art" style="background-image:url(${img('lady')})"></div><div class="cap"><div class="rn">${good ? '好人陣營' : '壞人陣營'}</div></div></div></div></div></div><p class="actpop-note">只有你看到這個結果，你可以選擇說真話或說謊。</p>`;
@@ -3029,7 +3056,7 @@ function rulesSection(tab) {
       return `<div class="card demo"><h3>一輪點行 · 動畫示範</h3><div class="track" style="margin-bottom:6px">${[2, 3, 2, 3, 3].map((sz, i) => `<div class="q ${s.quests[i] === 1 ? 'ok' : s.quests[i] === 0 ? 'bad' : (i === s.round ? 'cur' : '')}">${s.quests[i] === 1 ? '✓' : s.quests[i] === 0 ? '✕' : sz}</div>`).join('')}</div>
         <div class="rej" style="margin-top:6px">否決 ${[1, 2, 3, 4, 5].map(i => `<i class="${i <= s.rejects ? 'on' : ''}">${i}</i>`).join('')}</div>
         ${roundTable(DEMO_SEATS.slice(0, 5), { cls: x => s.team.includes(x.id) ? 'team' : '', marks: x => (s.team.includes(x.id) ? MARK_RING : '') + (x.id === s.leader ? `<span class="mfront">${MARK_CROWN}</span>` : ''), center: s.center || '' })}
-        ${s.votes ? rulesDemo('round-vote', '組隊投票', rulesVotePopup(s.round, s.team, demoRoster(5)), '全員投完先一齊公開。') + `<div class="vcards" id="dv">${DEMO_SEATS.slice(0, 5).map((p, i) => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${s.votes[i] ? 'y' : 'n'}">${s.votes[i] ? '✓' : '✕'}</div></div></div><div class="nm">${p.name}</div></div>`).join('')}</div>` : ''}
+        ${s.votes ? rulesDemo('round-vote', '組隊投票', rulesVotePopup(s.round, s.team, demoRoster(5)), '全員投完先一齊公開。') + rulesVoteCards(s.votes) : ''}
         ${s.qcards && !(s.quests && s.quests.length) ? rulesDemo('round-quest', '好人出任務', rulesQuestPopup(false, ''), '好人睇到成功同失敗。失敗鎖住。') : ''}
         ${s.qcards ? `<div class="qcards" id="dq">${s.qcards.map(c => `<div class="vc"><div class="c"><div class="ci"><div class="f b"></div><div class="f ${c ? 'y' : 'n'}"><img src="/img/${c ? 'q_success' : 'q_fail'}_t.webp?v=2" alt="${c ? '成功' : '失敗'}"></div></div></div></div>`).join('')}</div>` : ''}
         <div class="cap"><b>${s.t}</b><span class="small">${s.d}</span></div>

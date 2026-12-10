@@ -168,7 +168,7 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .cover{font-size:12px;color:var(--gold);text-align:center;margin-top:8px}
 /* vote / quest cards */
 .vcards{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
-.vc{width:58px;text-align:center;font-size:11px}
+.vc{width:58px;min-width:0;text-align:center;font-size:11px}
 .vc .c{perspective:600px;width:46px;height:62px;margin:0 auto}
 .vc .ci{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .6s}
 .vc.on .ci{transform:rotateY(180deg)}
@@ -176,7 +176,8 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .vc .f.b{background:url(/img/cardback_t.webp) center/cover;border:1px solid var(--gold)}
 .vc .f.y{transform:rotateY(180deg);background:linear-gradient(180deg,#6ea4ff,#2f63c9);color:#fff;border:2px solid #cfe0ff}
 .vc .f.n{transform:rotateY(180deg);background:linear-gradient(180deg,#f2697c,#b52b41);color:#fff;border:2px solid #ffd0d7}
-.vc .nm{margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.vc .nm{margin-top:4px;color:var(--muted);line-height:1.25;white-space:normal;overflow-wrap:anywhere;word-break:break-word;overflow:hidden}
+.vc .nm .seatno{font-weight:800;white-space:nowrap;color:#1d2333}
 .qcards{display:flex;gap:10px;justify-content:center;margin:16px 0}
 .qcards .vc .c{width:62px;height:88px}
 .qcards .vc{width:66px}
@@ -1724,6 +1725,11 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .vote-team{display:flex;flex-wrap:wrap;align-items:center;margin:2px 0 4px}
 .vote-team .chip{white-space:nowrap}
 .vote-team .seatno{font-weight:800}
+.vote-reveal{max-width:100%}
+.vote-reveal .vote-team{justify-content:center}
+.vote-reveal .vote-team .chip,.vote-reveal .chip{max-width:100%;min-width:0;white-space:normal;align-items:center}
+.vote-reveal .chip .who{min-width:0;line-height:1.25;overflow-wrap:anywhere;word-break:break-word;text-align:left}
+.vote-reveal .chip .seatno{font-weight:800;white-space:nowrap;color:#8a5f12}
 
 /* Post-game 覆盤: lake chain + compact vote grid. In normal flow, above the end-game dock. */
 .card:has(.lady-recap),.card:has(.vrec){padding-left:12px;padding-right:12px}

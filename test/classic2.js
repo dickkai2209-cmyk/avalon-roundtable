@@ -25,8 +25,8 @@ function webpSize(buf) {
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
-assert(html.includes('style.css?v=106') && html.includes('app.js?v=110'), 'style cache is 106 and app cache is 110');
-assert(!html.includes('app.js?v=109') && !html.includes('app.js?v=109') && !html.includes('app.js?v=109') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('style.css?v=105') && !html.includes('style.css?v=105'), 'previous style cache 96 and app cache 93 are not reused');
+assert(html.includes('style.css?v=106') && html.includes('app.js?v=111'), 'style cache is 106 and app cache is 111');
+assert(!html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('app.js?v=110') && !html.includes('style.css?v=105') && !html.includes('style.css?v=105') && !html.includes('style.css?v=105'), 'previous style cache 96 and app cache 93 are not reused');
 
 const imgDir = path.join(root, 'public/img');
 for (const role of ROLES) {
@@ -38,12 +38,18 @@ for (const role of ROLES) {
   assert(full.length > 20000 && thumb.length > 1000, role + ' art files are not empty placeholders');
 }
 assert(!fs.existsSync(path.join(imgDir, 'servant_male_classic2.webp')), '忠臣 經典2 does not reuse the servant_male filename');
+for (const role of ['pastor', 'troublemaker', 'liar']) {
+  assert(fs.existsSync(path.join(imgDir, role + '.webp')) && fs.existsSync(path.join(imgDir, role + '_t.webp')), role + ' keeps the original card and thumb');
+  assert(!fs.existsSync(path.join(imgDir, role + '_classic2.webp')) && !fs.existsSync(path.join(imgDir, role + '_classic2_t.webp')), role + ' has no 經典2 art');
+}
 
 assert(app.includes("{ id: 'classic', n: '經典', need: 0 },\n  { id: 'classic2', n: '經典2', need: 0 },"), '經典2 is free and sits next to 經典');
-assert(app.includes("if (skin === 'classic2') return `${role}_classic2`;"), 'skinArt resolves every role to {role}_classic2');
+assert(app.includes('return `${role}_classic2`;'), 'roles with 經典2 art still resolve to {role}_classic2');
+assert(app.includes("if ((SKIN_OMIT[role] || []).includes('classic2')) return role;"), 'a saved 經典2 on 牧師、搗蛋鬼、騙子 falls back to the original card');
 assert(app.includes("if (role === 'servant' && skin === 'classic_male') return 'servant_male';"), '經典 · 男 still uses servant_male');
 assert(!app.includes("classic2') return 'servant_male'") && !app.includes('servant_male_classic2'), 'servant 經典2 is not the old male classic');
-assert(app.includes("const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil'])"), 'both 蘭斯洛特 are on 角色皮膚');
+assert(app.includes("const SKIN_ROLES = ROLE_ORDER.concat(['lancelot_good', 'lancelot_evil', 'sorcerer_good', 'sorcerer_evil', 'pastor', 'troublemaker', 'liar'])"), '角色皮膚 lists 蘭斯洛特, 術士, and the pastor board');
+assert(app.includes("pastor: ['classic2']") && app.includes("troublemaker: ['classic2']") && app.includes("liar: ['classic2']"), '經典2 is omitted where that file does not exist');
 assert(app.includes('SKIN_ROLES.map'), 'the skin picker walks SKIN_ROLES');
 assert(app.includes("outfit: 1") && app.includes('OUTFIT_ROLES'), 'outfit skins stay gated by OUTFIT_ROLES');
 assert(app.includes("if (role === 'servant' && (skin.id === 'classic' || skin.id === 'casual' || skin.id === 'festive')) return skin.n + ' · 女';"), 'only the original servant outfits gain · 女');

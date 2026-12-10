@@ -57,12 +57,12 @@
   }
 
   function nav(cur) {
-    const tabs = [['home', '大廳'], ['pets', '夥伴'], ['bag', '背包'], ['shop', '商城'], ['home', '我的']];
-    return `<nav class="petnav">${tabs.map(([v, n], i) => `<button type="button" data-a="go" data-v="${v}" class="${(i === 4 ? cur === 'home' : cur === v) ? 'on' : ''}">${n}</button>`).join('')}</nav>`;
+    const tabs = [['home', '大廳', '⌂'], ['pets', '夥伴', '✦'], ['bag', '背包', '▣'], ['shop', '商城', '◈'], ['home', '我的', '☺']];
+    return `<nav class="petnav">${tabs.map(([v, n, ic], i) => `<button type="button" data-a="go" data-v="${v}" class="${(i === 4 ? cur === 'home' : cur === v) ? 'on' : ''}"><i>${ic}</i>${n}</button>`).join('')}</nav>`;
   }
   function pills() {
     if (!econ) return '';
-    return `<div class="curbar"><span class="cur gold"><i>幣</i><b>${comma(econ.coins)}</b><button type="button" data-a="curplus" aria-label="金幣說明">+</button></span><span class="cur gem"><i>鑽</i><b>${comma(econ.diamonds)}</b><button type="button" data-a="curplus" aria-label="鑽石說明">+</button></span></div>`;
+    return `<div class="curbar"><span class="cur gold"><i aria-hidden="true"></i><b>${comma(econ.coins)}</b><button type="button" data-a="curplus" aria-label="金幣說明">+</button></span><span class="cur gem"><i aria-hidden="true"></i><b>${comma(econ.diamonds)}</b><button type="button" data-a="curplus" aria-label="鑽石說明">+</button></span></div>`;
   }
 
   function petsHtml() {
@@ -121,26 +121,42 @@
     return `<div class="petpage">${pills()}<div class="bag-list">${list}${cloths}<div class="bag-row"><div class="grow"><b>萬能碎片</b><div class="tiny muted">${econ.universal || 0} 塊，進化時自動補上</div></div></div><div class="bag-row"><div class="grow"><b>裝扮</b><div>${frames}</div></div></div><div class="bag-row"><div class="grow"><b>下場雙倍</b><div class="tiny muted">已預留 ${econ.pendingDouble || 0} 張</div></div></div></div>${nav('bag')}</div>`;
   }
 
+  const SHOP_ART = {
+    royal_feed: '/img/shop/feed.svg', double_gold: '/img/shop/double.svg', grail_frame: '/img/shop/frame.svg', neon_cloth: '/img/shop/neon.svg',
+    exp_potion: '/img/shop/potion.svg', veto_pack: '/img/shop/veto.svg', mvp_badge: '/img/shop/mvp.svg', universal_shard: '/img/shop/shard.svg',
+    cat_ear: '/img/shop/catear.svg', merlin_hat: '/img/shop/hat.svg', sword_fx: '/img/shop/sword.svg', lady_bubble: '/img/shop/bubble.svg',
+    camelot_cloth: '/img/shop/camelot.svg', rename: '/img/shop/rename.svg', starter_pack: '/img/shop/starter.svg',
+  };
+  const SHOP_LABEL = { neon_cloth: '旺角霓虹桌布', camelot_cloth: '卡美洛金紋桌布' };
+  const SHOP_FIRST = ['royal_feed', 'double_gold', 'grail_frame', 'neon_cloth'];
+  const SHOP_REST = ['exp_potion', 'veto_pack', 'mvp_badge', 'universal_shard', 'cat_ear', 'merlin_hat', 'sword_fx', 'lady_bubble', 'camelot_cloth', 'rename', 'starter_pack'];
+  function goodCard(it) {
+    const unit = it.currency === 'diamonds' ? '鑽石' : '金幣';
+    const kind = it.currency === 'diamonds' ? 'gem' : 'coin';
+    const name = SHOP_LABEL[it.id] || it.name;
+    const art = SHOP_ART[it.id] || '/img/shop/starter.svg';
+    return `<button type="button" data-a="petact" data-op="buy" data-item="${esc(it.id)}"><span class="gic"><img src="${art}" alt=""></span><b>${esc(name)}</b><span class="price ${kind}">${comma(it.cost)} ${unit}</span></button>`;
+  }
   function shopHtml() {
-    const pets = ((econ.catalog && econ.catalog.pets) || []).filter(p => p.rarity === 'SSR' || p.id === 'cat');
-    const show = [petMeta('cat'), petMeta('dragon')];
-    const goods = ((econ.catalog && econ.catalog.items) || []).filter(it => it.id !== 'starter_pack' || true);
-    const grid = goods.filter(it => it.kind !== 'goods' || true).filter(it => !['royal_feed'].includes('')).map(it => {
-      const unit = it.currency === 'diamonds' ? '鑽石' : '金幣';
-      return `<button type="button" data-a="petact" data-op="buy" data-item="${esc(it.id)}"><b>${esc(it.name)}</b><span class="price">${comma(it.cost)} ${unit}</span></button>`;
-    }).join('');
-    return `<div class="petpage">${pills()}<section class="shop-box">
-      <h2>阿瓦隆神秘聖杯盲盒 <span class="up">機率 UP!</span></h2>
-      <div class="eggrow"><figure><img src="/img/pets/cat.png" alt=""><figcaption>旺角招財貓<div class="rarity SSR">SSR</div></figcaption></figure><figure><div class="egg" aria-hidden="true"></div><figcaption>盲盒</figcaption></figure><figure><img src="/img/pets/dragon.png" alt=""><figcaption>聖杯小龍<div class="rarity SSR">SSR</div></figcaption></figure></div>
-      <p class="small">每次抽蛋必得夥伴或碎片 · 10 連保底 SR+ · SSR 3%（50 抽大保底）</p>
-      <div class="tiny muted">保底計數 ${econ.pity || 0}/50</div>
+    const catalog = (econ.catalog && econ.catalog.items) || [];
+    const byId = Object.fromEntries(catalog.map(it => [it.id, it]));
+    const cards = SHOP_FIRST.concat(SHOP_REST).map(id => byId[id]).filter(Boolean).map(goodCard).join('');
+    return `<div class="petpage"><section class="shop-box">
+      <h2>阿瓦隆神秘聖杯盲盒 <span class="up">機率UP!</span></h2>
+      <div class="eggrow">
+        <figure><img src="/img/pets/cat.png" alt=""><figcaption>旺角招財貓<div class="rarity SSR">SSR</div></figcaption></figure>
+        <figure class="eggfig"><img class="eggart" src="/img/shop/egg.svg" alt=""></figure>
+        <figure><img src="/img/pets/dragon.png" alt=""><figcaption>聖杯小龍<div class="rarity SSR">SSR</div></figcaption></figure>
+      </div>
+      <p class="small">每次抽蛋必得夥伴或碎片，10連保底 SR+</p>
       <div class="pulls">
         <button type="button" class="one" data-a="petact" data-op="pull" data-count="1">單次孵化<small>500 金幣</small></button>
-        <button type="button" class="ten" data-a="petact" data-op="pull" data-count="10">十連孵化<small>4,500 金幣 · 必得 SR+</small></button>
+        <button type="button" class="ten" data-a="petact" data-op="pull" data-count="10">十連孵化<small>4,500 金幣 必得SR+</small></button>
       </div>
     </section>
-    <h3 class="colhead">特惠道具 &amp; 裝扮</h3>
-    <div class="goods">${grid}<button type="button" data-a="petact" data-op="claim"><b>每日免費補給包</b><span class="price">50 金幣 + 1 飼料</span></button></div>
+    <h3 class="colhead"><img src="/img/shop/gift.svg" alt=""> 特惠道具 &amp; 裝扮</h3>
+    <div class="goods">${cards}<button type="button" data-a="petact" data-op="claim"><span class="gic"><img src="/img/shop/daily.svg" alt=""></span><b>每日免費補給包</b><span class="price coin">50 金幣 + 1 飼料</span></button></div>
+    <p class="tiny muted shop-pity">保底計數 ${econ.pity || 0}/50 · SSR 3%</p>
     ${nav('shop')}</div>`;
   }
 

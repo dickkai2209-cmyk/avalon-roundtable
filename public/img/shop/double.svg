@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 110">
+  <rect x="18" y="28" width="104" height="58" rx="10" fill="#ffe08a" stroke="#e0b03a" stroke-width="3" transform="rotate(-8 70 57)"/>
+  <circle cx="46" cy="54" r="14" fill="#f6c445" stroke="#c98410" stroke-width="2" transform="rotate(-8 70 57)"/>
+  <text x="78" y="66" font-family="Arial,sans-serif" font-size="28" font-weight="700" fill="#b86a00" transform="rotate(-8 70 57)">x2</text>
+</svg>

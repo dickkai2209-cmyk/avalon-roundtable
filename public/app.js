@@ -864,7 +864,11 @@ const modalQueue = [];
 function queueModal(fn) { if ($('#modal').classList.contains('hidden')) fn(); else modalQueue.push(fn); }
 function modalQueueNext() { const f = modalQueue.shift(); if (f) setTimeout(f, 120); }
 $('#backBtn').onclick = () => go(view === 'detail' && viewArg && viewArg.from ? viewArg.from : 'home');
-function go(v, arg) { view = v; viewArg = arg || null; window.scrollTo(0, 0); render(); }
+function go(v, arg) {
+  const modal = $('#modal');
+  if (modal && !modal.classList.contains('hidden')) closeModal();
+  view = v; viewArg = arg || null; window.scrollTo(0, 0); render();
+}
 const people = () => (S && S.game ? S.game.seats : (S ? (S.seats || []).filter(s => !s.empty) : []));
 const P = (id, list) => (list || people()).find(x => x && x.id === id) || { name: '?', avatar: 'fox', bg: '#555' };
 function photoSrc(p) {
@@ -2297,8 +2301,19 @@ function render() {
   const titleEl = $('#topTitle');
   if (view === 'room' && inRoom) {
     titleEl.innerHTML = `圓桌 <button type="button" class="top-code" data-a="copycode" title="複製房間號">${esc(S.code)}</button>`;
+  } else if (view === 'shop') {
+    titleEl.innerHTML = '<span class="tstack"><b>聖杯商城</b><small>盲盒抽蛋</small></span>';
   } else {
     titleEl.textContent = titles[view] || 'HK阿瓦隆';
+  }
+  const pills = $('#topPills');
+  if (pills) {
+    const pillHtml = view === 'home' ? currencyPills(false) : view === 'shop' ? currencyPills(true) : '';
+    if (pills._html !== pillHtml) { pills._html = pillHtml; pills.innerHTML = pillHtml; }
+  }
+  if (bar) {
+    bar.classList.toggle('homebar', view === 'home');
+    bar.classList.toggle('shopbar', view === 'shop');
   }
   if (view !== 'home' && view !== 'room') app._html = null;
   if (view === 'home') setHTML(app, homeHtml());
@@ -2363,6 +2378,7 @@ function render() {
     else app.innerHTML = '<div class="card center muted">載入中…</div>';
   }
 }
+window.render = render;
 function resumeCard() {
   const liveS = S && S.code ? S : null;
   const code = liveS ? liveS.code : (heldRoom && heldRoom.code);
@@ -2382,24 +2398,35 @@ function equippedPetLine() {
   const e = window.__econ;
   if (!e || !e.equipped || !e.pets || !e.pets[e.equipped]) return '';
   const meta = ((e.catalog && e.catalog.pets) || []).find(p => p.id === e.equipped);
-  return `<div class="petline">出戰中：${esc(meta ? meta.name : '夥伴')} Lv.${e.pets[e.equipped].level}</div>`;
+  const art = meta && meta.art ? meta.art : e.equipped;
+  return `<div class="petline">出戰中：${esc(meta ? meta.name : '夥伴')} Lv.${e.pets[e.equipped].level} <img src="/img/pets/${esc(art)}.png" alt=""></div>`;
 }
-function currencyPills() {
+function bagCountBadge() {
+  const e = window.__econ;
+  if (!e || !e.items) return '';
+  const n = Object.values(e.items).reduce((s, v) => s + (Number(v) || 0), 0);
+  return n > 0 ? `<span class="flag count">x${n}</span>` : '';
+}
+function currencyPills(plus) {
   const e = window.__econ;
   const coins = e ? Number(e.coins).toLocaleString('en-US') : '…';
   const gems = e ? Number(e.diamonds).toLocaleString('en-US') : '…';
-  return `<div class="curbar"><span class="cur gold"><i>幣</i><b>${coins}</b><button type="button" data-a="curplus" aria-label="金幣說明">+</button></span><span class="cur gem"><i>鑽</i><b>${gems}</b><button type="button" data-a="curplus" aria-label="鑽石說明">+</button></span></div>`;
+  const plusGold = plus ? '<button type="button" data-a="curplus" aria-label="金幣說明">+</button>' : '';
+  const plusGem = plus ? '<button type="button" data-a="curplus" aria-label="鑽石說明">+</button>' : '';
+  return `<div class="curbar"><span class="cur gold"><i aria-hidden="true"></i><b>${coins}</b>${plusGold}</span><span class="cur gem"><i aria-hidden="true"></i><b>${gems}</b>${plusGem}</span></div>`;
 }
 function homeHtml() {
   const inRoom = (S && S.code) || (heldRoom && heldRoom.code);
   const vc = account ? account.vetoCards : null;
-  return `  ${currencyPills()}<div class="card prof-head">
+  const signed = account && (account.username || account.google);
+  return `<div class="card prof-head">
     <div class="prof-row">
-    <div class="row" data-a="profile" style="cursor:pointer;flex:1;min-width:0">${av(profile, 60)}
-      <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div><div class="skel" style="width:80px;margin-top:6px"></div>'}${equippedPetLine()}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">回避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/10'}</div>` : ''}</div></div>
+    <div class="row home-id" data-a="profile" style="cursor:pointer;flex:1;min-width:0">${av(profile, 64)}
+      <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div>'}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">迴避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/10'}</div>` : ''}</div></div>
     <div class="prof-actions"><button type="button" class="btn sm ghost pa" data-a="profile">✎ 編輯檔案</button><button type="button" class="btn sm ghost pa" data-a="ptab" data-t="pendant">🎀 頭像掛件</button></div>
     </div>
-    <div class="acct">${account && (account.username || account.google) ? `<div class="row between acct-row"><div class="acct-status">已登入${account.google ? '<span class="badge">Google</span>' : ''}</div><button type="button" class="btn sm dark acct-out" data-a="logout">登出</button></div>` : `<div class="tiny muted">目前是訪客。註冊或用 Google 登入後，資料永久保存、換機也能找回。</div><div class="btns"><button class="btn sm" data-a="register">註冊帳號</button><button class="btn sm ghost" data-a="login">登入</button></div>`}</div>
+    ${equippedPetLine()}
+    ${signed ? `<div class="acct"><div class="row between acct-row"><div class="acct-status">已登入${account.google ? '<span class="badge">Google</span>' : ''}</div><button type="button" class="btn sm dark acct-out" data-a="logout">登出</button></div></div>` : ''}
   </div>
   ${inRoom ? resumeCard() : ''}
   ${inRoom ? '' : `<div class="bigcards">
@@ -2407,19 +2434,17 @@ function homeHtml() {
     <div class="bigcard join" data-a="join"><div class="ic">🛡️</div><b>加入房間</b><span>輸入 4 位房間號</span></div>
   </div>
   <div class="hubtiles">
-    <button type="button" class="hub" data-a="go" data-v="pets"><img src="/img/pets/owl.png" alt=""><b>圓桌夥伴</b><small>寵物系統</small></button>
-    <button type="button" class="hub" data-a="go" data-v="bag"><img src="/img/pets/shiba.png" alt=""><b>道具背包</b><small>魔法行囊</small></button>
-    <button type="button" class="hub" data-a="go" data-v="shop"><img src="/img/pets/dragon.png" alt=""><b>聖杯商城</b><small>盲盒抽蛋</small></button>
+    <button type="button" class="hub" data-a="go" data-v="pets"><span class="flag new">NEW</span><img src="/img/pets/owl.png" alt=""><b>圓桌夥伴</b><small>寵物系統</small></button>
+    <button type="button" class="hub" data-a="go" data-v="bag">${bagCountBadge()}<img src="/img/shop/backpack.svg" alt=""><b>道具背包</b><small>魔法行囊</small></button>
+    <button type="button" class="hub" data-a="go" data-v="shop"><span class="flag hot">熱門</span><img src="/img/shop/egg.svg" alt=""><b>聖杯商城</b><small>盲盒抽蛋</small></button>
   </div>`}
-  <div class="card menu" style="margin-top:14px">
-    <div class="item" data-a="go" data-v="history"><span class="ic">📜</span><span class="grow">歷史記錄</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="stats"><span class="ic">📊</span><span class="grow">數據統計</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="skins"><span class="ic">🎴</span><span class="grow">角色皮膚</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="board"><span class="ic">🏆</span><span class="grow">排行榜</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="rules"><span class="ic">📖</span><span class="grow">規則介紹</span><span class="chev">›</span></div>
-    <div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div>
-    <div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>
-    <div class="item" data-a="sys"><span class="ic">⚙️</span><span class="grow">系統設置</span><span class="chev">›</span></div>
+  <div class="card menu home-menu">
+    <div class="item" data-a="go" data-v="history"><span class="ic"><img src="/img/home/scroll.svg" alt=""></span><span class="grow">歷史記錄</span><span class="chev">›</span></div>
+    <div class="item" data-a="go" data-v="stats"><span class="ic"><img src="/img/home/chart.svg" alt=""></span><span class="grow">數據統計</span><span class="chev">›</span></div>
+    <div class="item" data-a="go" data-v="skins"><span class="ic"><img src="/img/home/skin.svg" alt=""></span><span class="grow">角色皮膚</span><span class="chev">›</span></div>
+    <div class="item" data-a="go" data-v="board"><span class="ic"><img src="/img/home/trophy.svg" alt=""></span><span class="grow">排行榜</span><span class="chev">›</span></div>
+    <div class="item" data-a="go" data-v="rules"><span class="ic"><img src="/img/home/book.svg" alt=""></span><span class="grow">規則介紹</span><span class="chev">›</span></div>
+    <div class="item" data-a="sys"><span class="ic"><img src="/img/home/gear.svg" alt=""></span><span class="grow">系統設置</span><span class="chev">›</span></div>
   </div>
   <div class="footer"><span class="credit">HK阿瓦隆 · by Amigosparty · v3.1</span><br><span class="credit2 sponsor">${AMIGOS} Amigosparty · Teddy Design Limited</span><br><span class="credit2"><a href="/privacy" target="_blank" rel="noopener">私隱政策</a> · <a href="/terms" target="_blank" rel="noopener">使用條款</a></span></div>`;
 }
@@ -4666,7 +4691,11 @@ document.addEventListener('click', async (e) => {
     case 'ptab': return editProfile(null, el.dataset.t);
     case 'about': return openModal(`<h2>關於</h2><div class="center">${LOGO}<div class="name" style="margin-top:6px">HK阿瓦隆</div><div class="small muted">版本 3.1 · 網頁版阿瓦隆多人遊戲</div><div class="small" style="margin-top:10px">by <b class="gold">Amigosparty</b></div><div class="tiny muted sponsor">${AMIGOS} Design by Teddy Design Limited</div><div class="tiny muted" style="margin-top:8px">原創美術 · 角色立繪、動物頭像、掛件皆為本作原創</div></div><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
     case 'curplus': return toast('金幣同鑽石只可以喺遊戲裡面獲得，唔會跳去付款');
-    case 'sys': return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+    case 'sys': {
+      const guest = !(account && (account.username || account.google));
+      const auth = guest ? '<div class="item" data-a="login"><span class="ic">🔑</span><span class="grow">登入</span><span class="chev">›</span></div><div class="item" data-a="register"><span class="ic">✎</span><span class="grow">註冊帳號</span><span class="chev">›</span></div>' : '';
+      return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+    }
     case 'petact': return window.AvalonPets && AvalonPets.act(el.dataset.op, el.dataset);
     case 'bubblemute': if (window.AvalonPets) AvalonPets.toggleBubbles(); return render();
     case 'bubble': return emit('pet:bubble', { text: el.dataset.t || '加油' });

@@ -21,9 +21,13 @@ const PETS = {
   panda: { id: 'panda', name: '騎士小熊貓', rarity: 'SR', goldBase: 15, goldAwake: 28, art: 'panda', skill: '團隊鼓舞', blurb: '同房每多 1 位攜帶夥伴的玩家，全場結算金幣額外 +10%（上限 +20%）。' },
   cat: { id: 'cat', name: '旺角招財貓', rarity: 'SSR', goldBase: 30, goldAwake: 50, art: 'cat', skill: '橫財就手', blurb: '每局結束掉 50–150 金幣，並有機會掉 30 顆鑽石。' },
   dragon: { id: 'dragon', name: '聖杯小龍', rarity: 'SSR', goldBase: 50, goldAwake: 120, art: 'dragon', skill: '聖杯加護', blurb: '獲得本局 MVP 時，金幣與寵物 EXP ×1.5，並解鎖金色發言邊框。' },
+  bunny: { id: 'bunny', name: '月光玉兔', rarity: 'R', goldBase: 8, goldAwake: 18, art: 'bunny', skill: '月光守護', blurb: '月光灑落時，守護全隊：每局結束額外 +30 金幣。' },
+  hamster: { id: 'hamster', name: '蜜糖倉鼠', rarity: 'R', goldBase: 8, goldAwake: 18, art: 'hamster', skill: '蜜糖儲藏', blurb: '腮幫子塞滿金幣：每局結束額外 +30 金幣。' },
+  moonwolf: { id: 'moonwolf', name: '銀月小狼', rarity: 'SR', goldBase: 20, goldAwake: 35, art: 'moonwolf', skill: '銀月嚎叫', blurb: '月夜嚎叫鼓舞隊友：同房每多 1 位攜帶夥伴的玩家，全場結算金幣額外 +8%（上限 +16%）。' },
+  fairy: { id: 'fairy', name: '星光仙子', rarity: 'SR', goldBase: 25, goldAwake: 45, art: 'fairy', skill: '星光祝福', blurb: '星光眷顧：結算時有機會觸發靈感暴擊，本局金幣額外 +40%。' },
 };
 
-const RARITY_OF = { R: ['shiba', 'blackcat'], SR: ['owl', 'panda'], SSR: ['cat', 'dragon'] };
+const RARITY_OF = { R: ['shiba', 'blackcat', 'bunny', 'hamster'], SR: ['owl', 'panda', 'moonwolf', 'fairy'], SSR: ['cat', 'dragon'] };
 const BUBBLES = ['懷疑眼神', '摸摸頭', '好飽', '加油', '守護你', '發財', '靈感'];
 const CLOTHS = ['neon', 'camelot'];
 const FRAMES = ['grail', 'cat_ear', 'merlin_hat', 'lady_bubble', 'sword_fx'];
@@ -486,7 +490,7 @@ function settle(raw, ctx, rng) {
   const scale = pet ? skillScale(stage) : 1;
   const won = !!ctx.won;
   let coins = won ? BASE_WIN : BASE_LOSE;
-  const rate = (pet ? coinPercent(petId, stage) : 0) + clamp(ctx.aura || 0, 0, 20);
+  const rate = (pet ? coinPercent(petId, stage) : 0) + clamp(ctx.aura || 0, 0, 20) + clamp(ctx.moonAura || 0, 0, 16);
   coins = Math.round(coins * (1 + rate / 100));
   const notes = [];
   if (petId === 'owl' && pet) {
@@ -494,6 +498,14 @@ function settle(raw, ctx, rng) {
     if (rng() < chance) {
       coins = Math.round(coins * 1.5);
       notes.push('靈感暴擊 +50%');
+    }
+  }
+  if (petId === 'fairy' && pet) {
+    // 星光祝福：同貓頭鷹一樣觸發率（20%／35%），唔再乘 1.5；加成 +40%。
+    const chance = stage === 'awaken' ? 0.35 : 0.20;
+    if (rng() < chance) {
+      coins = Math.round(coins * 1.4);
+      notes.push('星光祝福 · 靈感暴擊 +40%');
     }
   }
   let flat = 0;
@@ -512,6 +524,18 @@ function settle(raw, ctx, rng) {
     flat += bonus;
     notes.push('暗夜潛行 +' + bonus);
   }
+  if (petId === 'bunny' && pet) {
+    // 月光守護：每局結束額外 +30 金幣（覺醒期技能 ×1.5）。
+    const bonus = Math.round(30 * scale);
+    flat += bonus;
+    notes.push('月光守護 +' + bonus);
+  }
+  if (petId === 'hamster' && pet) {
+    // 蜜糖儲藏：每局結束額外 +30 金幣（覺醒期技能 ×1.5）。
+    const bonus = Math.round(30 * scale);
+    flat += bonus;
+    notes.push('蜜糖儲藏 +' + bonus);
+  }
   if (petId === 'cat' && pet) {
     packet = 50 + Math.floor(rng() * 101);
     packet = Math.round(packet * scale);
@@ -521,6 +545,7 @@ function settle(raw, ctx, rng) {
     notes.push('橫財就手 +' + packet + (diamonds ? ' · 30 鑽石' : ''));
   }
   if (ctx.aura) notes.push('團隊鼓舞 +' + clamp(ctx.aura, 0, 20) + '%');
+  if (ctx.moonAura) notes.push('銀月嚎叫 +' + clamp(ctx.moonAura, 0, 16) + '%');
   coins += flat;
   let exp = 0;
   if (pet) {

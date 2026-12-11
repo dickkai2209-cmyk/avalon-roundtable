@@ -1854,7 +1854,7 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .av-wrap>.pov.hat.santa,.pdv>.pov.hat.santa,.crop-ring>.pov.hat.santa{top:-56.5%}
 .av-wrap>.pov.hat.holly,.pdv>.pov.hat.holly,.crop-ring>.pov.hat.holly{top:-50.83%}
 .av-wrap>.pov.hat.witch,.pdv>.pov.hat.witch,.crop-ring>.pov.hat.witch{top:-46%}
-.av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-46%}
+.av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-38%}
 .av-wrap>.pov.hat.newmoon,.pdv>.pov.hat.newmoon,.crop-ring>.pov.hat.newmoon{top:-53.9%}
 .av-wrap>.pov.hat.wolf,.pdv>.pov.hat.wolf,.crop-ring>.pov.hat.wolf{top:-36%;height:149.8%}
 /* Room above the circle so a raised hat is not clipped and does not cover the label of the cell above. */

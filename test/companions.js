@@ -33,7 +33,7 @@ ok(companions.skillScale('young') === 1 && companions.skillScale('growth') === 1
 
 const fresh = companions.normalize(null);
 ok(fresh.coins === 500 && fresh.diamonds === 100, 'starter balances are 500 coins and 100 diamonds');
-ok(['shiba', 'blackcat'].includes(fresh.equipped) && fresh.pets[fresh.equipped].level === 1 && fresh.pets[fresh.equipped].stage === 'young', 'starter pet is one random R at Lv.1');
+ok(['shiba', 'blackcat', 'bunny', 'hamster'].includes(fresh.equipped) && fresh.pets[fresh.equipped].level === 1 && fresh.pets[fresh.equipped].stage === 'young', 'starter pet is one random R at Lv.1');
 ok(fresh.pets[fresh.equipped].exp === 0 && fresh.pets[fresh.equipped].hunger === 100 && fresh.pets[fresh.equipped].intimacy === 0, 'a fresh pet starts at 0 EXP, 100% hunger, 0 intimacy');
 ok(Object.keys(fresh.pets).length === 1, 'starter collection is a single R pet');
 ok(companions.blankPet('owl').hunger === 100 && companions.blankPet('owl').intimacy === 0, 'every new pet starts at 100% hunger and 0 intimacy');
@@ -110,11 +110,11 @@ let itemBox = companions.apply(itemTen, 'pull', { count: 10 }, { now: Date.now()
 ok(itemBox.result.rolls[9].rarity === 'SR' && itemBox.result.rolls[9].guaranteed === true, 'the guarantee replaces an item last roll with an SR pet');
 ok(itemBox.state.universal === 0 && !itemBox.result.rolls.some(r => r.item), 'the replaced item is taken back');
 
-// A veto pack is never rolled while the player already holds 10 veto cards.
+// A veto pack is never rolled while the player already holds 30 veto cards.
 let vetoFull = companions.normalize(null);
 vetoFull.coins = 500; vetoFull.pets = {};
-let noVeto = companions.apply(vetoFull, 'pull', { count: 1 }, { now: Date.now(), rng: seqRng([0.9, 0.7]), vetoCards: 10 });
-ok(noVeto.result.rolls[0].item === 'double_gold' && !noVeto.result.vetoCard, 'at 10 veto cards the item pool skips veto packs');
+let noVeto = companions.apply(vetoFull, 'pull', { count: 1 }, { now: Date.now(), rng: seqRng([0.9, 0.7]), vetoCards: 30 });
+ok(noVeto.result.rolls[0].item === 'double_gold' && !noVeto.result.vetoCard, 'at 30 veto cards the item pool skips veto packs');
 let vetoRoom = companions.normalize(null);
 vetoRoom.coins = 500; vetoRoom.pets = {};
 let yesVeto = companions.apply(vetoRoom, 'pull', { count: 1 }, { now: Date.now(), rng: seqRng([0.9, 0.7]), vetoCards: 1 });
@@ -124,7 +124,7 @@ ok(yesVeto.result.rolls[0].item === 'veto_pack' && yesVeto.result.vetoCard === 1
 let pack = companions.normalize(null);
 pack.diamonds = 180; pack.pets = {};
 let packed = pay(pack, 'starter_pack');
-ok(!packed.error && ['shiba', 'blackcat'].includes(packed.result.pet) && packed.state.pets[packed.result.pet], 'the starter pack grants a random R pet, never an SR');
+ok(!packed.error && ['shiba', 'blackcat', 'bunny', 'hamster'].includes(packed.result.pet) && packed.state.pets[packed.result.pet], 'the starter pack grants a random R pet, never an SR');
 
 let feed = companions.normalize(null);
 feed.coins = 100;
@@ -186,7 +186,7 @@ ok(companions.petArt('dragon', 'awaken') === 'dragon-awaken', 'awaken art is the
 
 // GM: unlimited coins and diamonds, and every pet unlocked.
 let gmState = companions.normalize(null, true);
-ok(Object.keys(gmState.pets).length === 6 && ['shiba', 'blackcat', 'owl', 'panda', 'cat', 'dragon'].every(id => gmState.pets[id]), 'GM normalize grants all six pets');
+ok(Object.keys(gmState.pets).length === 10 && ['shiba', 'blackcat', 'bunny', 'hamster', 'owl', 'panda', 'moonwolf', 'fairy', 'cat', 'dragon'].every(id => gmState.pets[id]), 'GM normalize grants all ten pets');
 ok(gmState.pets.cat.level === 1 && gmState.pets.cat.exp === 0 && gmState.pets.cat.hunger === 100 && gmState.pets.cat.intimacy === 0, 'GM granted pets start fresh at Lv.1');
 let gmPull = companions.apply(companions.normalize(null, true), 'pull', { count: 1 }, { now: Date.now(), rng: () => 0.5, gm: true });
 ok(!gmPull.error && gmPull.state.coins === 500 && gmPull.result.cost === 0, 'GM single pull is free with 0 coins spent');
@@ -197,7 +197,7 @@ ok(!gmFree.error && gmFree.state.coins === 0 && gmFree.result.rolls.length === 1
 let gmBuy = companions.apply(companions.normalize(null, true), 'buy', { item: 'universal_shard' }, { now: Date.now(), rng: () => 0.5, gm: true });
 ok(!gmBuy.error && gmBuy.state.diamonds === 100 && gmBuy.state.universal === 1, 'GM diamond buy is free and the item is granted');
 let gmView = companions.clientView(null, true);
-ok(Object.keys(gmView.pets).length === 6, 'GM client view lists all six pets');
+ok(Object.keys(gmView.pets).length === 10, 'GM client view lists all ten pets');
 let humanView = companions.clientView(null, false);
 ok(Object.keys(humanView.pets).length === 1, 'non-GM client view still starts with one pet');
 
@@ -224,6 +224,8 @@ function settled(state, ctx, rng) {
 }
 let win = companions.normalize(null);
 win.pendingDouble = 0;
+win.equipped = 'shiba';
+win.pets.shiba = companions.blankPet('shiba');
 let winR = settled(win, { won: true, mvp: false, evilWin: false, aura: 0, teamSizes: [] });
 ok(winR.grant.coins === Math.round(100 * (1 + companions.coinPercent(win.equipped, 'young') / 100)), 'a win pays base 100 times the equipped young rate');
 ok(winR.grant.exp === 60 && winR.state.pets[win.equipped].hunger === 90, 'a full pet gains 60 EXP and loses 10 hunger');
@@ -257,8 +259,42 @@ let dragR = settled(dragon, { won: true, mvp: true, evilWin: false, aura: 0, tea
 ok(dragR.state.speechFrame === true, 'grail dragon MVP unlocks the gold speech frame');
 ok(dragR.grant.exp === Math.round(60 * 2.25), 'awaken multiplies the dragon 1.5 by the 1.5 skill scale');
 
+// New pets: bunny / hamster flat bonus, fairy crit, moonwolf aura.
+let bunny = companions.normalize(null);
+bunny.equipped = 'bunny';
+bunny.pets.bunny = companions.blankPet('bunny');
+let bunnyR = settled(bunny, { won: true, mvp: false, evilWin: false, aura: 0, teamSizes: [] }, () => 0.99);
+ok(bunnyR.grant.flat === 30 && bunnyR.grant.notes.some(n => n === '月光守護 +30'), 'bunny moonlight guard pays a flat +30 every game');
+let bunnyA = companions.normalize(null);
+bunnyA.equipped = 'bunny';
+bunnyA.pets.bunny = Object.assign(companions.blankPet('bunny'), { stage: 'awaken' });
+let bunnyAR = settled(bunnyA, { won: true, mvp: false, evilWin: false, aura: 0, teamSizes: [] }, () => 0.99);
+ok(bunnyAR.grant.flat === 45 && bunnyAR.grant.notes.some(n => n === '月光守護 +45'), 'awaken bunny pays +45 (x1.5 skill scale)');
+
+let ham = companions.normalize(null);
+ham.equipped = 'hamster';
+ham.pets.hamster = companions.blankPet('hamster');
+let hamR = settled(ham, { won: true, mvp: false, evilWin: false, aura: 0, teamSizes: [] }, () => 0.99);
+ok(hamR.grant.flat === 30 && hamR.grant.notes.some(n => n === '蜜糖儲藏 +30'), 'hamster honey hoard pays a flat +30 every game');
+
+let fairy = companions.normalize(null);
+fairy.equipped = 'fairy';
+fairy.pets.fairy = companions.blankPet('fairy');
+let fairyR = settled(fairy, { won: true, mvp: false, evilWin: false, aura: 0, teamSizes: [] }, () => 0.0);
+ok(fairyR.grant.coins === Math.round(100 * 1.25 * 1.4) && fairyR.grant.notes.some(n => n === '星光祝福 · 靈感暴擊 +40%'), 'fairy inspiration crit pays x1.4 on a lucky roll');
+let fairyMiss = settled(fairy, { won: true, mvp: false, evilWin: false, aura: 0, teamSizes: [] }, () => 0.99);
+ok(fairyMiss.grant.coins === 125 && !fairyMiss.grant.notes.some(n => n.indexOf('星光祝福') === 0), 'fairy pays the plain 25% rate when the crit misses');
+
+let wolf = companions.normalize(null);
+wolf.equipped = 'moonwolf';
+wolf.pets.moonwolf = companions.blankPet('moonwolf');
+let wolfR = settled(wolf, { won: true, mvp: false, evilWin: false, aura: 0, moonAura: 16, teamSizes: [] }, () => 0.99);
+ok(wolfR.grant.coins === Math.round(100 * (1 + (20 + 16) / 100)) && wolfR.grant.notes.some(n => n === '銀月嚎叫 +16%'), 'moonwolf howl adds the team aura, capped at +16%');
+
 let doubled = companions.normalize(null);
 doubled.pendingDouble = 1;
+doubled.equipped = 'shiba';
+doubled.pets.shiba = companions.blankPet('shiba');
 let dubR = settled(doubled, { won: true, mvp: false, evilWin: false, aura: 20, teamSizes: [] }, () => 0.99);
 const rate = companions.coinPercent(doubled.equipped, 'young') + 20;
 ok(dubR.grant.coins === Math.round(100 * (1 + rate / 100)) * 2 && dubR.state.pendingDouble === 0, 'aura adds before the double card multiplies the total');
@@ -293,8 +329,8 @@ ok(slice.bubbles.length === 1 && slice.bubbles[0].text === '加油', 'leaky bubb
 const grant = companions.publicGrant({ coins: 80, exp: 60, diamonds: 0, notes: ['忠誠護衛 +50', '梅林投了失敗'] });
 ok(grant.notes.length === 1 && grant.notes[0].indexOf('忠誠護衛') === 0, 'settlement text keeps the skill and drops the ballot');
 
-ok(companions.PETS.dragon.art === 'dragon' && companions.PETS.cat.name === '旺角招財貓', 'the six pets use the supplied names');
-ok(Object.keys(companions.PETS).length === 6, 'there are six pets and no extra characters');
+ok(companions.PETS.dragon.art === 'dragon' && companions.PETS.cat.name === '旺角招財貓' && companions.PETS.bunny.name === '月光玉兔' && companions.PETS.fairy.name === '星光仙子', 'the ten pets use the supplied names');
+ok(Object.keys(companions.PETS).length === 10, 'there are ten pets and no extra characters');
 
 console.log('companions unit tests passed');
 
@@ -353,7 +389,7 @@ async function until(f, ms = 8000) {
     ok(made.room, 'host creates a room');
     await until(() => host.st && host.st.code === made.room);
     const pet = host.st.seats.find(s => s && s.pet);
-    ok(pet && ['shiba', 'blackcat'].includes(pet.pet.id) && Object.keys(pet.pet).sort().join() === 'id,level,rarity,stage', 'seat pet is only id, level, rarity, stage');
+    ok(pet && ['shiba', 'blackcat', 'bunny', 'hamster'].includes(pet.pet.id) && Object.keys(pet.pet).sort().join() === 'id,level,rarity,stage', 'seat pet is only id, level, rarity, stage');
     ok((await host.act('password', { pin })).ok, 'host sets a 4-digit room password');
     ok((await host.act('cloth', { cloth: 'neon' })).ok, 'host applies the neon cloth they own');
     await until(() => host.st.settings && host.st.settings.cloth === 'neon' && host.st.locked === true);

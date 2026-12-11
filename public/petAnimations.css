@@ -21,7 +21,9 @@
 
 /* 寵物元素本身要做定位容器，等 ::before / ::after 光暈可以貼住佢。 */
 .hero-pet.pa-shiba,.hero-pet.pa-blackcat,.hero-pet.pa-owl,.hero-pet.pa-panda,.hero-pet.pa-cat,.hero-pet.pa-dragon,
-.mini-pet.pa-shiba,.mini-pet.pa-blackcat,.mini-pet.pa-owl,.mini-pet.pa-panda,.mini-pet.pa-cat,.mini-pet.pa-dragon{position:absolute}
+.hero-pet.pa-bunny,.hero-pet.pa-hamster,.hero-pet.pa-moonwolf,.hero-pet.pa-fairy,
+.mini-pet.pa-shiba,.mini-pet.pa-blackcat,.mini-pet.pa-owl,.mini-pet.pa-panda,.mini-pet.pa-cat,.mini-pet.pa-dragon,
+.mini-pet.pa-bunny,.mini-pet.pa-hamster,.mini-pet.pa-moonwolf,.mini-pet.pa-fairy{position:absolute}
 .hero-pet::before,.hero-pet::after,.mini-pet::before,.mini-pet::after{
   content:"";position:absolute;pointer-events:none;opacity:0;
 }
@@ -33,6 +35,14 @@
 .hero-pet.pa-panda,.mini-pet.pa-panda{animation:paPandaIdle 2.4s ease-in-out infinite}
 .hero-pet.pa-cat,.mini-pet.pa-cat{animation:paCatIdle 3.2s ease-in-out infinite}
 .hero-pet.pa-dragon,.mini-pet.pa-dragon{animation:paDragonIdle 2.8s ease-in-out infinite}
+/* 玉兔：輕輕上下跳（柔和月光節奏）。 */
+.hero-pet.pa-bunny,.mini-pet.pa-bunny{animation:paBunnyIdle 3s ease-in-out infinite}
+/* 倉鼠：開心細碎彈跳（短促兩下小跳）。 */
+.hero-pet.pa-hamster,.mini-pet.pa-hamster{animation:paHamsterIdle 2.2s ease-in-out infinite}
+/* 小狼：俏皮歪頭（左右傾）。 */
+.hero-pet.pa-moonwolf,.mini-pet.pa-moonwolf{animation:paMoonwolfIdle 2.8s ease-in-out infinite}
+/* 仙子：輕盈上下浮動（慢速漂浮）。 */
+.hero-pet.pa-fairy,.mini-pet.pa-fairy{animation:paFairyIdle 3.4s ease-in-out infinite}
 
 @keyframes paShibaIdle{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-4%) rotate(1deg)}}
 @keyframes paBlackcatIdle{0%,100%{transform:translateY(0) rotate(1deg)}50%{transform:translateY(-3%) rotate(-1deg)}}
@@ -40,6 +50,10 @@
 @keyframes paPandaIdle{0%,100%{transform:translateY(0)}50%{transform:translateY(-5%)}}
 @keyframes paCatIdle{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-2%) rotate(1deg)}}
 @keyframes paDragonIdle{0%,100%{transform:translateY(0)}50%{transform:translateY(-4%)}}
+@keyframes paBunnyIdle{0%,100%{transform:translateY(0)}35%{transform:translateY(-6%)}70%{transform:translateY(0)}}
+@keyframes paHamsterIdle{0%,100%{transform:translateY(0)}25%{transform:translateY(-5%)}45%{transform:translateY(0)}65%{transform:translateY(-3%)}}
+@keyframes paMoonwolfIdle{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-2%) rotate(3deg)}}
+@keyframes paFairyIdle{0%,100%{transform:translateY(0)}50%{transform:translateY(-8%)}}
 
 /* ================= 待機：圖片層專屬小動作（每隻唔同） ================= */
 /* 柴犬：尾巴輕快搖擺（快速左右細擺）。 */
@@ -60,6 +74,18 @@
 /* 小龍：小翅膀輕拍（輕微縮放＋上下細浮）。 */
 .hero-pet.pa-dragon img,.mini-pet.pa-dragon img{animation:paDragonWing 1.4s ease-in-out infinite}
 @keyframes paDragonWing{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.03) translateY(-3%)}}
+/* 玉兔：長耳輕晃（左右細擺）。 */
+.hero-pet.pa-bunny img,.mini-pet.pa-bunny img{animation:paBunnySway 3s ease-in-out infinite}
+@keyframes paBunnySway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg) translateY(-1%)}}
+/* 倉鼠：腮幫子開心郁動（輕微橫向擠壓）。 */
+.hero-pet.pa-hamster img,.mini-pet.pa-hamster img{animation:paHamsterWiggle .8s ease-in-out infinite}
+@keyframes paHamsterWiggle{0%,100%{transform:scale(1,1)}50%{transform:scale(1.04,.96)}}
+/* 小狼：尾巴輕快搖擺（快速左右細擺）。 */
+.hero-pet.pa-moonwolf img,.mini-pet.pa-moonwolf img{animation:paMoonwolfWag .6s ease-in-out infinite}
+@keyframes paMoonwolfWag{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+/* 仙子：透明翅膀快速輕拍（輕微縮放＋細浮）。 */
+.hero-pet.pa-fairy img,.mini-pet.pa-fairy img{animation:paFairyFlutter .9s ease-in-out infinite}
+@keyframes paFairyFlutter{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.02) translateY(-2%)}}
 
 /* ================= 待機：::before 微光（胸甲反光／星芒／鈴鐺光） ================= */
 .hero-pet.pa-shiba::before,.mini-pet.pa-shiba::before{
@@ -81,6 +107,34 @@
   left:30%;top:8%;width:40%;height:26%;opacity:.55;
   background:radial-gradient(circle at center,rgba(255,240,170,.95),rgba(255,240,170,0) 65%);
   animation:paGlintPulse 2.8s ease-in-out infinite;
+}
+/* 玉兔：柔和月光（淡藍白月光暈）。 */
+.hero-pet.pa-bunny::before,.mini-pet.pa-bunny::before{
+  left:22%;top:4%;width:56%;height:34%;opacity:.5;
+  background:radial-gradient(circle at center,rgba(210,225,255,.9),rgba(210,225,255,0) 65%);
+  animation:paGlintPulse 3s ease-in-out infinite;
+}
+/* 倉鼠：暖金蜜糖光（金黃蜜糖暈）。 */
+.hero-pet.pa-hamster::before,.mini-pet.pa-hamster::before{
+  left:30%;top:48%;width:40%;height:26%;opacity:.55;
+  background:radial-gradient(circle at center,rgba(255,200,90,.95),rgba(255,200,90,0) 65%);
+  animation:paGlintPulse 2.2s ease-in-out infinite;
+}
+/* 小狼：銀色月印微光（冷銀月光暈）。 */
+.hero-pet.pa-moonwolf::before,.mini-pet.pa-moonwolf::before{
+  left:34%;top:6%;width:32%;height:24%;opacity:.55;
+  background:radial-gradient(circle at center,rgba(220,230,255,.95),rgba(220,230,255,0) 65%);
+  animation:paGlintPulse 2.8s ease-in-out infinite;
+}
+/* 仙子：星光拖尾（細小星點＋淡紫光暈）。 */
+.hero-pet.pa-fairy::before,.mini-pet.pa-fairy::before{
+  left:6%;top:10%;width:88%;height:60%;opacity:.5;
+  background:
+    radial-gradient(circle at 24% 30%,rgba(255,255,255,.95) 0 2%,transparent 3%),
+    radial-gradient(circle at 72% 22%,rgba(255,240,180,.95) 0 2%,transparent 3%),
+    radial-gradient(circle at 55% 58%,rgba(255,255,255,.9) 0 1.5%,transparent 3%),
+    radial-gradient(circle,rgba(200,180,255,.4),rgba(200,180,255,0) 65%);
+  animation:paGlintPulse 3.4s ease-in-out infinite;
 }
 @keyframes paGlintPulse{0%,100%{opacity:.25}50%{opacity:.65}}
 
@@ -153,6 +207,42 @@
 }
 .hero-pet.pa-mvp,.mini-pet.pa-mvp{box-shadow:0 0 0 2px #e0a100,0 0 18px rgba(224,161,0,.55);border-radius:20%}
 @keyframes paFxGlow{0%{opacity:0;transform:scale(.75)}25%{opacity:1}100%{opacity:0;transform:scale(1.15)}}
+/* 玉兔・月光守護：輕輕躍起＋月光柔暈。 */
+.hero-pet.pa-trg-moonglow img,.mini-pet.pa-trg-moonglow img{animation:paMoonRise 1s ease}
+@keyframes paMoonRise{0%,100%{transform:translateY(0) scale(1)}30%{transform:translateY(-12%) scale(1.04)}60%{transform:translateY(-3%) scale(1.01)}}
+.hero-pet.pa-trg-moonglow::after,.mini-pet.pa-trg-moonglow::after{
+  inset:-20%;opacity:0;border-radius:50%;
+  background:radial-gradient(circle,rgba(210,225,255,.9),rgba(180,200,255,.35) 45%,rgba(180,200,255,0) 68%);
+  animation:paFxGlow 1s ease-out;
+}
+/* 倉鼠・蜜糖儲藏：開心連續兩下彈跳＋暖金蜜光。 */
+.hero-pet.pa-trg-honey img,.mini-pet.pa-trg-honey img{animation:paHoneyHop 1s ease}
+@keyframes paHoneyHop{0%,100%{transform:translateY(0)}20%{transform:translateY(-14%)}40%{transform:translateY(0)}60%{transform:translateY(-10%)}80%{transform:translateY(0)}}
+.hero-pet.pa-trg-honey::after,.mini-pet.pa-trg-honey::after{
+  inset:-22%;opacity:0;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,205,90,.9),rgba(255,170,40,.35) 45%,rgba(255,170,40,0) 68%);
+  animation:paFxGlow 1s ease-out;
+}
+/* 小狼・銀月嚎叫：仰頭嚎叫（微微後仰＋輕跳）＋銀藍月光。 */
+.hero-pet.pa-trg-howl img,.mini-pet.pa-trg-howl img{animation:paHowlUp 1.1s ease}
+@keyframes paHowlUp{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-8%) rotate(-6deg) scale(1.03)}60%{transform:translateY(-2%) rotate(-3deg)}}
+.hero-pet.pa-trg-howl::after,.mini-pet.pa-trg-howl::after{
+  inset:-20%;opacity:0;border-radius:50%;
+  background:radial-gradient(circle,rgba(200,220,255,.9),rgba(150,180,255,.4) 45%,rgba(150,180,255,0) 68%);
+  animation:paFxGlow 1.1s ease-out;
+}
+/* 仙子・星光祝福：輕盈浮起＋星芒爆發。 */
+.hero-pet.pa-trg-fairy img,.mini-pet.pa-trg-fairy img{animation:paFairyRise 1s ease}
+@keyframes paFairyRise{0%,100%{transform:translateY(0) scale(1)}30%{transform:translateY(-16%) scale(1.05)}60%{transform:translateY(-4%) scale(1.02)}}
+.hero-pet.pa-trg-fairy::after,.mini-pet.pa-trg-fairy::after{
+  inset:-24%;opacity:0;
+  background:
+    radial-gradient(circle at 25% 28%,rgba(255,255,255,.95) 0 2%,transparent 3%),
+    radial-gradient(circle at 72% 20%,rgba(255,240,170,.95) 0 2%,transparent 3%),
+    radial-gradient(circle at 60% 64%,rgba(255,255,255,.9) 0 1.5%,transparent 3%),
+    radial-gradient(circle,rgba(200,180,255,.45),rgba(200,180,255,0) 65%);
+  animation:paFxGlow 1s ease-out;
+}
 
 /* ================= 輕量互動氣泡 ================= */
 .pa-bub{
@@ -175,9 +265,13 @@
  * 改用短暫 transition 做一個輕微即時上彈，等玩家撳落去依然有回饋。 */
 @media (prefers-reduced-motion: reduce){
   .hero-pet.pa-shiba,.hero-pet.pa-blackcat,.hero-pet.pa-owl,.hero-pet.pa-panda,.hero-pet.pa-cat,.hero-pet.pa-dragon,
+  .hero-pet.pa-bunny,.hero-pet.pa-hamster,.hero-pet.pa-moonwolf,.hero-pet.pa-fairy,
   .mini-pet.pa-shiba,.mini-pet.pa-blackcat,.mini-pet.pa-owl,.mini-pet.pa-panda,.mini-pet.pa-cat,.mini-pet.pa-dragon,
+  .mini-pet.pa-bunny,.mini-pet.pa-hamster,.mini-pet.pa-moonwolf,.mini-pet.pa-fairy,
   .hero-pet.pa-shiba img,.hero-pet.pa-blackcat img,.hero-pet.pa-owl img,.hero-pet.pa-panda img,.hero-pet.pa-cat img,.hero-pet.pa-dragon img,
+  .hero-pet.pa-bunny img,.hero-pet.pa-hamster img,.hero-pet.pa-moonwolf img,.hero-pet.pa-fairy img,
   .mini-pet.pa-shiba img,.mini-pet.pa-blackcat img,.mini-pet.pa-owl img,.mini-pet.pa-panda img,.mini-pet.pa-cat img,.mini-pet.pa-dragon img,
+  .mini-pet.pa-bunny img,.mini-pet.pa-hamster img,.mini-pet.pa-moonwolf img,.mini-pet.pa-fairy img,
   .hero-pet.pa-talk img,.mini-pet.pa-talk img,
   .hero-pet.pa-blink img,.mini-pet.pa-blink img,
   .hero-pet::before,.mini-pet::before,
@@ -186,13 +280,21 @@
   .hero-pet.pa-trg-starlight::after,.mini-pet.pa-trg-starlight::after,
   .hero-pet.pa-trg-cheer::after,.mini-pet.pa-trg-cheer::after,
   .hero-pet.pa-trg-lucky::after,.mini-pet.pa-trg-lucky::after,
-  .hero-pet.pa-trg-mvp::after,.mini-pet.pa-trg-mvp::after{animation:none !important}
+  .hero-pet.pa-trg-mvp::after,.mini-pet.pa-trg-mvp::after,
+  .hero-pet.pa-trg-moonglow::after,.mini-pet.pa-trg-moonglow::after,
+  .hero-pet.pa-trg-honey::after,.mini-pet.pa-trg-honey::after,
+  .hero-pet.pa-trg-howl::after,.mini-pet.pa-trg-howl::after,
+  .hero-pet.pa-trg-fairy::after,.mini-pet.pa-trg-fairy::after{animation:none !important}
   .hero-pet.pa-trg-salute img,.mini-pet.pa-trg-salute img,
   .hero-pet.pa-trg-suspicion img,.mini-pet.pa-trg-suspicion img,
   .hero-pet.pa-trg-starlight img,.mini-pet.pa-trg-starlight img,
   .hero-pet.pa-trg-cheer img,.mini-pet.pa-trg-cheer img,
   .hero-pet.pa-trg-lucky img,.mini-pet.pa-trg-lucky img,
-  .hero-pet.pa-trg-mvp img,.mini-pet.pa-trg-mvp img{animation:none !important}
+  .hero-pet.pa-trg-mvp img,.mini-pet.pa-trg-mvp img,
+  .hero-pet.pa-trg-moonglow img,.mini-pet.pa-trg-moonglow img,
+  .hero-pet.pa-trg-honey img,.mini-pet.pa-trg-honey img,
+  .hero-pet.pa-trg-howl img,.mini-pet.pa-trg-howl img,
+  .hero-pet.pa-trg-fairy img,.mini-pet.pa-trg-fairy img{animation:none !important}
   /* 點擊回饋：改用 0.12s 即時上彈（transition，唔係 animation）。 */
   .hero-pet img,.mini-pet img{transition:transform .12s ease}
   .hero-pet.pa-jump img,.mini-pet.pa-jump img{animation:none !important;transform:translateY(-8%)}

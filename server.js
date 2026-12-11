@@ -312,6 +312,8 @@ async function settleCompanions(room, g) {
   const carriers = g.seats.filter(s => s.pet && s.pet.id).length;
   const panda = g.seats.some(s => s.pet && s.pet.id === 'panda');
   const aura = panda ? Math.min(20, Math.max(0, carriers - 1) * 10) : 0;
+  const moonwolf = g.seats.some(s => s.pet && s.pet.id === 'moonwolf');
+  const moonAura = moonwolf ? Math.min(16, Math.max(0, carriers - 1) * 8) : 0;
   const rewards = [];
   for (const s of g.seats) {
     if (!s.pid) continue;
@@ -325,6 +327,7 @@ async function settleCompanions(room, g) {
           mvp: g.mvp === s.id,
           evilWin: g.winner === 'evil',
           aura,
+          moonAura,
           teamSizes: sizes,
         }, Math.random);
         await db.saveEconomy(s.pid, r.state);

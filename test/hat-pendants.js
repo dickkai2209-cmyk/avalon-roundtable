@@ -19,8 +19,8 @@ const HATS = {
   crown: { top: -0.5728, name: '小王冠' },
   santa: { top: -0.565, name: '聖誕小帽' },
   holly: { top: -0.5083, name: '冬青花環', hug: 1 },
-  witch: { top: -0.5962, name: '月夜女巫' },
-  merlinhat: { top: -0.6015, name: '梅林法師帽' },
+  witch: { top: -0.46, name: '月夜女巫' },
+  merlinhat: { top: -0.38, name: '梅林法師帽' },
   newmoon: { top: -0.539, name: '新月狼人' },
   wolf: { top: -0.36, name: '滿月狼人', height: 1.498, attach: 1 },
 };
@@ -156,7 +156,7 @@ const SAMPLE = `window.__hatSample = (img, face) => {
   const html = read('public/index.html');
   const app = read('public/app.js');
   const css = read('public/style.css');
-  assert(html.includes('style.css?v=115') && html.includes('app.js?v=124'), 'style cache is 115 and app cache is 124');
+  assert(html.includes('style.css?v=116') && html.includes('app.js?v=124'), 'style cache is 115 and app cache is 124');
   assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous style 103 and app 107 are not reused');
   assert(html.includes('review.js?v=4') && html.includes('voice.js?v=7'), 'review stays 4 and voice stays 7');
   assert(app.includes('const PD_V = 12'), 'pendant image cache key is 12');
@@ -166,7 +166,7 @@ const SAMPLE = `window.__hatSample = (img, face) => {
   for (const id of STAY) assert(!hatBlock.includes(id + ':'), id + ' is not lifted');
   assert(app.includes('pdPovClass(k)') && app.includes('pdPovClass(pend)') && app.includes('pdPovClass(x[0])'), 'picker, seat, and crop ring share the hat class');
   assert(css.includes('.av-wrap>.pov.hat,\n.pdv>.pov.hat,\n.crop-ring>.pov.hat{right:auto;bottom:auto;z-index:4}'), 'picker, seat, and crop ring share the hat hook');
-  const tops = { crown: '-57.28%', santa: '-56.5%', holly: '-50.83%', witch: '-59.62%', merlinhat: '-60.15%', newmoon: '-53.9%', wolf: '-36%' };
+  const tops = { crown: '-57.28%', santa: '-56.5%', holly: '-50.83%', witch: '-46%', merlinhat: '-38%', newmoon: '-53.9%', wolf: '-36%' };
   for (const [id, top] of Object.entries(tops)) assert(css.includes('.pov.hat.' + id) && css.includes('top:' + top), id + ' top offset is ' + top);
   assert(css.includes('.pov.hat.wolf{top:-36%;height:149.8%}'), 'wolf box is shorter so the ears attach');
   assert(css.includes('.card.tbl:has(.pov.hat){padding-top:52px}'), 'lobby table leaves room above a raised hat');

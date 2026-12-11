@@ -18,7 +18,11 @@
         '忠誠護衛': { pet: 'shiba', event: 'fullPartyVote' },
         '暗夜潛行': { pet: 'blackcat', event: 'settlementBonus' },
         '橫財就手': { pet: 'cat', event: 'coinDrop' },
-        '聖杯加護': { pet: 'dragon', event: 'mvp' }
+        '聖杯加護': { pet: 'dragon', event: 'mvp' },
+        '月光守護': { pet: 'bunny', event: 'moonlightGuard' },
+        '蜜糖儲藏': { pet: 'hamster', event: 'honeyHoard' },
+        '銀月嚎叫': { pet: 'moonwolf', event: 'moonHowl' },
+        '星光祝福': { pet: 'fairy', event: 'inspirationCrit' }
       }
     },
     pets: {
@@ -51,7 +55,26 @@
         triggers: {
           mvp: { event: 'mvp', anim: 'paMvp', bubbles: ['MVP！聖杯加護！', '本局 MVP！', '金冠加冕！'] },
           awaken: { event: 'awaken', anim: 'paMvp', bubbles: ['覺醒！', '聖杯之光！', '完全覺醒！'] }
-        } }
+        } },
+      bunny: { id: 'bunny', name: '月光玉兔', rarity: 'R', skill: '月光守護', cssClass: 'pa-bunny',
+        idle: { breathMs: 3000, blinkMs: 4000 },
+        click: { anim: 'paJump', bubbles: ['月光守護你！', '蹦蹦！', '月光灑落～'] },
+        triggers: { moonlightGuard: { event: 'moonlightGuard', anim: 'paMoonGlow', bubbles: ['月光守護！', '月光加護！', '守護全隊！'] } } },
+      hamster: { id: 'hamster', name: '蜜糖倉鼠', rarity: 'R', skill: '蜜糖儲藏', cssClass: 'pa-hamster',
+        idle: { breathMs: 2600, blinkMs: 3600 },
+        click: { anim: 'paJump', bubbles: ['蜜糖滿滿！', '腮幫子塞滿晒！', '甜蜜蜜！'] },
+        triggers: { honeyHoard: { event: 'honeyHoard', anim: 'paHoneyBounce', bubbles: ['蜜糖儲藏！', '金幣塞滿腮幫子！', '甜到漏！'] } } },
+      moonwolf: { id: 'moonwolf', name: '銀月小狼', rarity: 'SR', skill: '銀月嚎叫', cssClass: 'pa-moonwolf',
+        idle: { breathMs: 2800, blinkMs: 3800 },
+        click: { anim: 'paJump', bubbles: ['嗷嗚～出發！', '月夜出動！', '跟住我！'] },
+        triggers: {
+          teammateJoin: { event: 'teammateJoin', anim: 'paHowl', bubbles: ['嗷嗚～！', '銀月嚎叫！', '夥伴集合！'] },
+          moonHowl: { event: 'moonHowl', anim: 'paHowl', bubbles: ['嗷嗚～！', '銀月嚎叫！', '月夜鼓舞！'] }
+        } },
+      fairy: { id: 'fairy', name: '星光仙子', rarity: 'SR', skill: '星光祝福', cssClass: 'pa-fairy',
+        idle: { breathMs: 2600, blinkMs: 3400 },
+        click: { anim: 'paJump', bubbles: ['星光祝福你！', '星星眨眼～', '閃爍✦'] },
+        triggers: { inspirationCrit: { event: 'inspirationCrit', anim: 'paFairyBurst', bubbles: ['星光祝福！', '靈感暴擊！', '星光眷顧！'] } } }
     }
   };
 
@@ -63,9 +86,13 @@
     paCheer: { cls: 'pa-trg-cheer', ms: 1100 },
     paLucky: { cls: 'pa-trg-lucky', ms: 1000 },
     paMvp: { cls: 'pa-trg-mvp', ms: 1200, frame: true },
+    paMoonGlow: { cls: 'pa-trg-moonglow', ms: 1000 },
+    paHoneyBounce: { cls: 'pa-trg-honey', ms: 1000 },
+    paHowl: { cls: 'pa-trg-howl', ms: 1100 },
+    paFairyBurst: { cls: 'pa-trg-fairy', ms: 1000 },
     paJump: { cls: 'pa-jump', ms: 500 }
   };
-  var TRG_CLASSES = ['pa-trg-salute', 'pa-trg-suspicion', 'pa-trg-starlight', 'pa-trg-cheer', 'pa-trg-lucky', 'pa-trg-mvp'];
+  var TRG_CLASSES = ['pa-trg-salute', 'pa-trg-suspicion', 'pa-trg-starlight', 'pa-trg-cheer', 'pa-trg-lucky', 'pa-trg-mvp', 'pa-trg-moonglow', 'pa-trg-honey', 'pa-trg-howl', 'pa-trg-fairy'];
 
   var config = FALLBACK;
   var configLoaded = false;
@@ -85,7 +112,7 @@
     if (!el) return '';
     if (el.dataset && el.dataset.pet) return String(el.dataset.pet);
     if (el.dataset && el.dataset.paPet) return String(el.dataset.paPet);
-    var m = (el.className || '').match(/pa-(shiba|blackcat|owl|panda|cat|dragon)/);
+    var m = (el.className || '').match(/pa-(shiba|blackcat|owl|panda|cat|dragon|bunny|hamster|moonwolf|fairy)/);
     return m ? m[1] : '';
   }
   // 搵指定寵物嘅顯示元素：夥伴頁英雄優先，否則搵座位上嗰隻。
@@ -206,13 +233,14 @@
     pet.classList.toggle('pa-talk', want);
   }
 
-  // ---- 隊友加入（熊貓鼓舞） ----
+  // ---- 隊友加入（熊貓鼓舞／銀月小狼嚎叫） ----
   // app.js 偵測到有攜帶夥伴嘅玩家新加入房間時叫呢個；只會喺自己裝備咗
-  // 騎士小熊貓嗰陣先播，唔係就靜靜哋唔做嘢。
+  // 騎士小熊貓或銀月小狼嗰陣先播，唔係就靜靜哋唔做嘢。
   function onTeammateJoin() {
     var me = myPet();
-    if (me.id !== 'panda') return false;
-    return trigger('panda', 'teammateJoin', findPetEl('panda', null));
+    if (me.id === 'panda') return trigger('panda', 'teammateJoin', findPetEl('panda', null));
+    if (me.id === 'moonwolf') return trigger('moonwolf', 'teammateJoin', findPetEl('moonwolf', null));
+    return false;
   }
 
   // ---- 結算／MVP／金幣掉落 ----

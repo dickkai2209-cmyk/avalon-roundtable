@@ -488,6 +488,11 @@ main{padding:8px 16px 96px}
 .modal{background:rgba(20,25,40,.45)}
 .sheet{background:#fff;color:#1d2333;border:0;box-shadow:0 -8px 30px rgba(0,0,0,.15)}
 .sheet h2{color:#1d2333;font-family:inherit;font-weight:900;letter-spacing:1px}
+/* Settings sheet header: title stays centred, 完成 is always at the
+   top-right, and the whole header sticks while the sheet scrolls. */
+.cfg-head{position:sticky;top:-20px;z-index:5;background:#fff;margin:-20px -18px 12px;padding:20px 18px 10px;border-bottom:1px solid #eef0f4}
+.cfg-head h2{margin:0;text-align:center}
+.cfg-head .cfg-done{position:absolute;top:50%;right:18px;transform:translateY(-50%)}
 .toast{background:#1d2333;color:#fff}
 .bottombar{background:rgba(255,255,255,.97) !important;border-top:1px solid var(--line) !important;box-shadow:0 -4px 16px rgba(0,0,0,.06)}
 .veto-ic{background:#eef3ff;border:1.5px solid #c9d9ff}

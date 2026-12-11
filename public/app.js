@@ -2767,7 +2767,7 @@ function cfgSheetHtml() {
   const fixed = locked || pastorLock;
   const tg = (k, title, desc, icon, lock) => `<div class="toggle${lock ? ' is-lock' : ''}">${icon || ''}<div class="grow"><b>${title}</b><div class="muted small">${desc}</div></div><button class="sw ${s[k] && !lock ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis || lock ? 'disabled' : ''}></button></div>`;
   const boardBtn = (id, title, desc) => `<button type="button" class="boardpick ${board === id ? 'sel' : ''}" data-a="pickboard" data-b="${id}" ${dis} aria-pressed="${board === id ? 'true' : 'false'}"><b>${title}</b><span>${desc}</span></button>`;
-  return `<h2>${boardLabel(s)} · ${n} 人局設定</h2>${host ? '' : '<div class="center small muted">由房主設定，所有人即時同步</div>'}
+  return `<div class="cfg-head"><h2>${boardLabel(s)} · ${n} 人局設定</h2><button type="button" class="btn sm cfg-done" data-a="cfgclose">完成</button></div>${host ? '' : '<div class="center small muted">由房主設定，所有人即時同步</div>'}
     <div class="small muted" style="margin-top:6px">板子</div>
     <div class="boards" role="radiogroup" aria-label="板子">
       ${boardBtn('standard', '標準版', '5–12 人，可調人數、湖中仙女、王者之劍同蘭斯洛特')}
@@ -2790,8 +2790,7 @@ function cfgSheetHtml() {
     ${tg('excalibur', '王者之劍', '隊長把劍交給隊員，任務後可翻轉一張任務卡')}
     ${tg('lancelot', '蘭斯洛特', locked ? '不忠僕從版陣容已固定，不能同時加入蘭斯洛特' : pastorLock ? '牧師板子陣容已固定，不能同時加入蘭斯洛特' : '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）', '', fixed)}
     ${locked ? '<div class="tiny muted" style="margin-top:8px">不忠僕從版陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。</div>' : pastorLock ? '<div class="tiny muted" style="margin-top:8px">牧師板子陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。第 1 個任務後由牧師私下查驗首位隊長。</div>' : `<div class="adv"><button class="btn ghost sm" data-a="adv" ${dis}>${s.advanced ? '收起進階角色調整' : '進階：自行調整角色（選用）'}</button></div>
-    ${s.advanced ? `<div class="small muted" style="margin-top:8px">進階模式會改寫上方預設陣容</div>${[['percival','派西維爾'],['morgana','莫甘娜'],['mordred','莫德雷德'],['oberon','奧伯倫']].map(([k, nm]) => `<div class="toggle"><div class="grow"><b>${nm}</b></div><button class="sw ${s[k] ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis}></button></div>`).join('')}` : ''}`}
-    <button class="btn" data-a="cfgclose" style="margin-top:12px">完成</button>`;
+    ${s.advanced ? `<div class="small muted" style="margin-top:8px">進階模式會改寫上方預設陣容</div>${[['percival','派西維爾'],['morgana','莫甘娜'],['mordred','莫德雷德'],['oberon','奧伯倫']].map(([k, nm]) => `<div class="toggle"><div class="grow"><b>${nm}</b></div><button class="sw ${s[k] ? 'on' : ''}" data-a="tg" data-k="${k}" ${dis}></button></div>`).join('')}` : ''}`}`;
 }
 // Waiting lobby only: your own face and charm open the existing profile editor.
 // A live game, a spectator, and anyone else's seat do not.

@@ -10,8 +10,8 @@
  * 同埋講話光環（頭像邊緣）。mini-pet 喺 .av-wrap 入面，left 68% 令佢右緣
  * 啱啱貼住頭像右邊，唔會伸出座位。pointer-events 開返，等玩家撳到。 */
 .mini-pet{
-  width:calc(var(--av, 52px) * .32);
-  height:calc(var(--av, 52px) * .32);
+  width:calc(var(--av, 52px) * .40);
+  height:calc(var(--av, 52px) * .40);
   left:68%;
   top:32%;
   pointer-events:auto;

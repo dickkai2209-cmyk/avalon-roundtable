@@ -1383,7 +1383,7 @@ async function editProfile(after, startTab) {
     el.innerHTML = `<div class="pe">
       <h2>編輯檔案</h2>
       <div class="pe-top">
-        <div class="pe-av" data-cam="1">${av(d, 64)}${homePetBadge()}<span class="pe-cam" title="上載相片">📷</span></div>
+        <div class="pe-av" data-cam="1">${av(d, 64)}${homePetBadge()}</div>
         <div class="pe-nick">
           <div class="pe-lab">暱稱</div>
           <input class="inp" id="nm" maxlength="10" placeholder="輸入暱稱" value="${esc(n)}" autocomplete="off">

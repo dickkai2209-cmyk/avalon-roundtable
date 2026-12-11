@@ -2549,7 +2549,7 @@ function homeHtml() {
   <div class="hubtiles">
     <button type="button" class="hub" data-a="go" data-v="pets"><span class="flag new">NEW</span><img src="/img/pets/owl.png" alt=""><b>圓桌夥伴</b><small>寵物系統</small></button>
     <button type="button" class="hub" data-a="go" data-v="bag">${bagCountBadge()}<img src="/img/shop/backpack.svg" alt=""><b>道具背包</b><small>魔法行囊</small></button>
-    <button type="button" class="hub" data-a="go" data-v="shop"><span class="flag hot">熱門</span><img src="/img/shop/egg.svg" alt=""><b>聖杯商城</b><small>盲盒抽蛋</small></button>
+    <button type="button" class="hub" data-a="go" data-v="shop"><span class="flag hot">熱門</span><img src="/img/shop/egg.svg?v=3" alt=""><b>聖杯商城</b><small>盲盒抽蛋</small></button>
   </div>`}
   <div class="card menu home-menu">
     <div class="item" data-a="go" data-v="history"><span class="ic"><img src="/img/home/scroll.svg" alt=""></span><span class="grow">歷史記錄</span><span class="chev">›</span></div>

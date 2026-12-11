@@ -608,6 +608,7 @@ function publicGrant(grant) {
 function clientView(raw, gm) {
   const s = normalize(raw, gm);
   return {
+    gm: !!gm,
     coins: s.coins,
     diamonds: s.diamonds,
     pity: s.pity,

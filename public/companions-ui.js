@@ -246,7 +246,9 @@
   async function hatchPull(data) {
     const count = data && data.count === 10 ? 10 : 1;
     const cost = count === 10 ? 4500 : 500;
-    if (econ && econ.coins < cost) throw new Error(count === 10 ? '金幣不足，十連要 4,500' : '金幣不足，單抽要 500');
+    // GM never pays: the server makes pulls free, so the client-side coin
+    // check must not block a GM ten-pull when their shown balance is low.
+    if (econ && !econ.gm && econ.coins < cost) throw new Error(count === 10 ? '金幣不足，十連要 4,500' : '金幣不足，單抽要 500');
     const t0 = Date.now();
     openHatchOv(count);
     try {

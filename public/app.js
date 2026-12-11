@@ -2751,10 +2751,9 @@ function clothName() {
   return c === 'neon' || c === 'camelot' ? c : '';
 }
 function roomTools() {
-  const mute = window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted();
   const mine = (S.seats || []).find(p => p && p.id === S.meId);
   const cat = mine && mine.pet && mine.pet.id === 'blackcat';
-  return `<div class="room-tools"><button type="button" class="chip" data-a="go" data-v="pets">✦ 夥伴</button><button type="button" class="chip${mute ? ' on' : ''}" data-a="bubblemute">${mute ? '氣泡已靜音' : '靜音氣泡'}</button>${cat ? '<button type="button" class="chip" data-a="bubble" data-t="懷疑眼神">懷疑眼神</button>' : ''}</div>`;
+  return `<div class="room-tools"><button type="button" class="chip" data-a="go" data-v="pets">✦ 夥伴</button>${cat ? '<button type="button" class="chip" data-a="bubble" data-t="懷疑眼神">懷疑眼神</button>' : ''}</div>`;
 }
 function voiceDock() {
   if (!S || !S.settings || S.settings.mic !== true) return '';

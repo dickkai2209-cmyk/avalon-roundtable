@@ -1843,7 +1843,7 @@ function roundTable(seats, o = {}) {
     const pres = (window.AvalonVoice && AvalonVoice.presence(!!s.online)) || '';
     const speakCls = (S && S.settings && S.settings.mic === true && S.floor && S.floor.speaker === s.id) ? ' is-speak' : '';
     const goldSay = s.speechFrame ? ' gold-say' : '';
-    const petHtml = s.pet && s.pet.id ? `<span class="mini-pet pa-${esc(s.pet.id)}" data-pet="${esc(s.pet.id)}"><img src="${esc(petSrc(petStageArt(s.pet.id, s.pet.stage)))}" alt=""></span>` : '';
+    const petHtml = s.pet && s.pet.id ? `<span class="mini-pet pa-${esc(s.pet.id)}" data-pet="${esc(s.pet.id)}" data-stage="${esc(s.pet.stage === 'awaken' ? 'awaken' : s.pet.stage === 'growth' ? 'growth' : 'base')}"><img src="${esc(petSrc(petStageArt(s.pet.id, s.pet.stage)))}" alt=""></span>` : '';
     const lastBub = (S && Array.isArray(S.bubbles) ? S.bubbles : []).filter(b => b && b.id === s.id).slice(-1)[0];
     const bubOn = !(window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted());
     const bubHtml = lastBub && bubOn ? `<span class="pet-bub${s.frame === 'lady_bubble' ? ' lady' : ''}">${esc(lastBub.text)}</span>` : '';

@@ -48,7 +48,7 @@ assert(sees('liar').sort().join() === 'mordred,morgana' && sees('percival').sort
 
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
-assert(html.includes('app.js?v=120') && html.includes('style.css?v=112'), 'app cache is 116 and style cache is 109');
+assert(html.includes('app.js?v=121') && html.includes('style.css?v=112'), 'app cache is 116 and style cache is 109');
 assert(app.includes('第二個任務開始前') && app.includes('不能再選擇'), 'rules say the liar chooses before quest 2 and then cannot');
 assert(app.includes("boardBtn('pastor', '牧師'") && app.includes('牧師板子只供 10 人') && app.includes('data-pastor-table="1"'), 'picker, refusal and the rules table are in the client');
 assert(app.includes('三人互坑邏輯') && app.includes('概率信息') && app.includes('確定信息'), 'rules intro keeps the probability table');

@@ -60,6 +60,46 @@
         <button type="button" data-a="petact" data-op="evolve" data-pet="${esc(id)}"><b>升星進化</b><small>${row.stage === 'awaken' ? '已覺醒' : row.stage === 'growth' ? '覺醒期' : '成長期'}</small></button>
       </div>`;
   }
+  // Evolution preview: tapping 升星進化 shows the next two stages
+  // (growth then awaken for a base pet; awaken only for a growth pet)
+  // with art, requirements and cost, before the player confirms.
+  const EVO_STAGES = {
+    growth: { stage: 'growth', lv: 20, love: 60, coins: 500, shards: 10, note: '外型變少少' },
+    awaken: { stage: 'awaken', lv: 40, love: 90, coins: 2000, shards: 30, note: '外型更成熟 · 解鎖金色發言邊框' }
+  };
+  function evolvePreviewHtml(id) {
+    const row = econ && econ.pets[id];
+    const meta = id ? petMeta(id) : null;
+    if (!meta || !row) return '<div class="card">未有這隻夥伴</div>';
+    const next = row.stage === 'awaken' ? [] : row.stage === 'growth' ? [EVO_STAGES.awaken] : [EVO_STAGES.growth, EVO_STAGES.awaken];
+    if (!next.length) return `<div class="pdetail"><div class="pd-head"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"><div><h2>${esc(meta.name)}</h2><div class="tiny muted">已經覺醒</div></div></div><p class="center">已經係最高階段，冇得再進化。</p></div>`;
+    const haveShards = (row.shards || 0) + (econ.universal || 0);
+    const cards = next.map((s, i) => {
+      const okLv = row.level >= s.lv, okLove = row.intimacy >= s.love, okCoins = (econ.coins || 0) >= s.coins, okShards = haveShards >= s.shards;
+      const ok = okLv && okLove && okCoins && okShards;
+      return `<div class="evo-stage${i === 0 ? ' next' : ''}">
+        <img src="${esc(petSrc(stageArt(meta.art, s.stage)))}" alt="${esc(stageName(s.stage))}">
+        <div class="grow"><b>${i === 0 ? '下一階段' : '再之後'} · ${esc(stageName(s.stage))}</b>
+        <div class="tiny">對局金幣 +${rate(id, s.stage)}% · ${esc(s.note)}</div>
+        <div class="tiny ${okLv ? '' : 'need'}">等級 Lv.${s.lv}${okLv ? ' ✓' : `（而家 Lv.${row.level}）`}</div>
+        <div class="tiny ${okLove ? '' : 'need'}">親密度 ${s.love}%${okLove ? ' ✓' : `（而家 ${row.intimacy}%）`}</div>
+        <div class="tiny ${okCoins ? '' : 'need'}">金幣 ${comma(s.coins)}${okCoins ? ' ✓' : `（而家 ${comma(econ.coins || 0)}）`}</div>
+        <div class="tiny ${okShards ? '' : 'need'}">碎片 ${s.shards} 塊${okShards ? ' ✓' : `（而家 ${haveShards} 塊）`}</div></div>
+        ${i === 0 ? `<span class="evo-state">${ok ? '可以進化' : '條件未夠'}</span>` : ''}
+      </div>`;
+    }).join('<div class="evo-arrow">↓</div>');
+    const first = next[0];
+    const canNext = row.level >= first.lv && row.intimacy >= first.love && (econ.coins || 0) >= first.coins && haveShards >= first.shards;
+    return `<div class="pdetail"><div class="pd-head"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"><div><h2>${esc(meta.name)} · 進化預覽</h2><div class="tiny muted">而家 Lv.${row.level} · ${esc(stageName(row.stage))}</div></div></div>
+      ${cards}
+      <button type="button" class="btn wide" data-a="petact" data-op="evolveconfirm" data-pet="${esc(id)}"${canNext ? '' : ' disabled'}>${canNext ? `確認進化去${stageName(first.stage)}` : '條件未夠，未可以進化'}</button>
+      <button type="button" class="btn ghost wide" data-a="petact" data-op="detail" data-pet="${esc(id)}">返回</button>
+    </div>`;
+  }
+  function openEvolvePreview(id) {
+    if (!econ || !id) return;
+    modalOpen(evolvePreviewHtml(id));
+  }
   function petDetailHtml(id) {
     const row = econ && econ.pets[id];
     const meta = id ? petMeta(id) : null;
@@ -130,11 +170,15 @@
   async function act(op, data) {
     // Opening a pet detail sheet is a view, not a server action.
     if (op === 'detail') { openPetDetail(data && data.pet); return; }
+    // 升星進化 first shows the next two stages; the confirm inside the
+    // preview posts the real evolve.
+    if (op === 'evolve') { openEvolvePreview(data && data.pet); return; }
     if (busy) return;
     busy = true;
     try {
       if (op === 'pull') { await hatchPull(data); return; }
-      const body = Object.assign({ op }, data || {});
+      const serverOp = op === 'evolveconfirm' ? 'evolve' : op;
+      const body = Object.assign({}, data || {}, { op: serverOp });
       const r = await authed('/api/companions', { method: 'POST', body: JSON.stringify(body) });
       econ = r;
       window.__econ = r;

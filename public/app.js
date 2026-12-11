@@ -986,7 +986,10 @@ function faceCirc(p) {
 }
 function av(p, size = 36, palSide = '', hitLook = false, hitRelease = false) {
   const src = esc(photoSrc(p));
-  const bg = esc((p && p.bg) || '#ffffff');
+  // Avatar background is always white: a profile bg colour shows through
+  // the transparent padding of the avatar art as a coloured ring (the
+  // "red frame"), which the owner does not want.
+  const bg = '#ffffff';
   const k = (p && p.pendant) || 'none';
   // Photo/circle is clipped inside .av only. Pendant overlays and the charm sit higher in an unclipped wrapper.
   // Own face keeps the profile editor. Another face, for the host in the waiting lobby only, releases that seat.

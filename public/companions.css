@@ -269,3 +269,14 @@ body{background:#f5f7fa}
 .pd-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .pd-head img{width:72px;height:72px;object-fit:contain}
 .pd-head h2{margin:0;font-size:17px}
+
+/* Evolution preview (升星進化): next two stages with requirements. */
+.evo-stage{display:flex;gap:10px;align-items:flex-start;background:#f8f9fb;border:1px solid #e6e9ef;border-radius:14px;padding:10px;margin-top:10px}
+.evo-stage.next{border-color:#e8c87a;background:#fffaf0}
+.evo-stage img{width:64px;height:64px;object-fit:contain;border-radius:12px;background:#fff;flex-shrink:0}
+.evo-stage .grow{flex:1;min-width:0}
+.evo-stage .tiny{line-height:1.5}
+.evo-stage .tiny.need{color:#d23a52;font-weight:700}
+.evo-state{font-size:12px;font-weight:700;color:#2f6fe8;background:#e8f0ff;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.evo-arrow{text-align:center;color:#8a909c;font-size:18px;line-height:1;margin-top:6px}
+.pdetail .btn.wide{margin-top:10px}

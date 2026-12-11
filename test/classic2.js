@@ -25,7 +25,7 @@ function webpSize(buf) {
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
-assert(html.includes('style.css?v=112') && html.includes('app.js?v=120'), 'style cache is 112 and app cache is 120');
+assert(html.includes('style.css?v=112') && html.includes('app.js?v=121'), 'style cache is 112 and app cache is 121');
 assert(!html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('style.css?v=105') && !html.includes('style.css?v=105'), 'previous style cache 96 and app cache 93 are not reused');
 
 const imgDir = path.join(root, 'public/img');

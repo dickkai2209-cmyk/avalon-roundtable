@@ -1,15 +1,16 @@
-// Room mini-pet size: every pet-stage must render at ~48% of the avatar
-// diameter in a game-room seat (the size Leung picked from the reference
-// screenshot, 2026-12-11). The art itself fills its canvas differently per
-// pet/stage, so petAnimations.css carries a per-pet-per-stage correction
-// factor; this test locks the arithmetic, not just the presence of rules.
+// Room mini-pet size: every pet-stage must render at ~56% of the avatar
+// diameter in a game-room seat (Leung said the 48% size was still too
+// small, 2026-12-11, and asked for bigger). The art itself fills its canvas
+// differently per pet/stage, so petAnimations.css carries a per-pet-per-stage
+// correction factor; this test locks the arithmetic, not just the presence
+// of rules.
 //
 // Fill heights below were measured from the art files themselves:
 // base art in /img/pets/*.png (old 6 pets) and growth/awaken + new-pet base
 // art in public/pet-evo-art.js (WebP data URIs). fillH = height of the
 // non-transparent bounding box / canvas height. Factor = 0.80 / fillH, with
 // 0.80 = the owl base fill used as the reference. Rendered height is then
-// box (0.60 of --av) x factor x fillH, which must land at 48% +/- 1pp.
+// box (0.70 of --av) x factor x fillH, which must land at 56% +/- 1pp.
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -35,22 +36,22 @@ const FILL_H = {
   fairy:    { base: 0.8262, growth: 0.8242, awaken: 0.9375 },
 };
 
-// The seat mini-pet box is 60% of the avatar, bottom-right outside.
+// The seat mini-pet box is 70% of the avatar, bottom-right outside.
 const base = css.match(/\.mini-pet\{\s*width:calc\(var\(--av, 52px\) \* ([\d.]+)\);\s*height:calc\(var\(--av, 52px\) \* ([\d.]+)\);\s*left:([\d.]+)%\s*;\s*top:([\d.]+)%/);
 ok(base, 'mini-pet base rule exists');
-ok(+base[1] === 0.60 && +base[2] === 0.60, 'mini-pet box is 60% of the avatar');
+ok(+base[1] === 0.70 && +base[2] === 0.70, 'mini-pet box is 70% of the avatar');
 ok(base[3] === '70' && base[4] === '60', 'mini-pet stays bottom-right outside (left 70%, top 60%)');
 
-// Every pet-stage has a correction rule, and each renders at 48% +/- 1pp.
+// Every pet-stage has a correction rule, and each renders at 56% +/- 1pp.
 for (const [pet, stages] of Object.entries(FILL_H)) {
   for (const [stage, fillH] of Object.entries(stages)) {
     const re = new RegExp(
-      `\\.mini-pet\\.pa-${pet}\\[data-stage="${stage}"\\]\\{width:calc\\(var\\(--av, 52px\\) \\* \\.60 \\** ([\\d.]+)\\);height:calc\\(var\\(--av, 52px\\) \\* \\.60 \\** [\\d.]+\\)\\}`);
+      `\\.mini-pet\\.pa-${pet}\\[data-stage="${stage}"\\]\\{width:calc\\(var\\(--av, 52px\\) \\* \\.70 \\** ([\\d.]+)\\);height:calc\\(var\\(--av, 52px\\) \\* \\.70 \\** [\\d.]+\\)\\}`);
     const m = css.match(re);
     ok(m, `mini-pet correction rule exists for ${pet}/${stage}`);
-    const rendered = 0.60 * parseFloat(m[1]) * fillH;
-    ok(Math.abs(rendered - 0.48) <= 0.01,
-      `${pet}/${stage} renders at ${(rendered * 100).toFixed(1)}% of the avatar (want 48%)`);
+    const rendered = 0.70 * parseFloat(m[1]) * fillH;
+    ok(Math.abs(rendered - 0.56) <= 0.01,
+      `${pet}/${stage} renders at ${(rendered * 100).toFixed(1)}% of the avatar (want 56%)`);
   }
 }
 
@@ -61,7 +62,7 @@ ok(appJs.includes("s.pet.stage === 'awaken' ? 'awaken' : s.pet.stage === 'growth
   'seat data-stage maps awaken/growth/base');
 
 // Version bumps so browsers fetch the new CSS + seat HTML.
-ok(html.includes('petAnimations.css?v=5'), 'petAnimations.css cache is v5');
+ok(html.includes('petAnimations.css?v=6'), 'petAnimations.css cache is v6');
 ok(html.includes('app.js?v=128'), 'app cache is v128');
 
-console.log('mini-pet size: all 10 pets x 3 stages render at ~48% of the avatar');
+console.log('mini-pet size: all 10 pets x 3 stages render at ~56% of the avatar');

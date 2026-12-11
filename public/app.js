@@ -267,6 +267,32 @@ const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v =
 let selected = new Set(), lastSeatIds = [];
 // 再選 hides the full-team ask without clearing the seats. It arms again once the team is no longer full.
 let teamAskOff = false;
+// Stage 3 (online single-screen): team history starts collapsed to one line;
+// the player taps the bar to expand the drawer.
+let teamHistOpen = false;
+// Stage 3: one shared 500ms ticker for every .phase-time[data-deadline]
+// countdown (server deadline from game.phaseEndsAt). Started lazily so
+// pages that never enter a game pay nothing.
+let phaseTickTimer = null;
+function tickPhaseClock() {
+  const els = document.querySelectorAll('.phase-time[data-deadline]');
+  if (!els.length) return;
+  const now = Date.now();
+  els.forEach(el => {
+    const dl = Number(el.dataset.deadline || 0);
+    if (!dl) return;
+    const left = Math.max(0, dl - now);
+    const sec = Math.ceil(left / 1000);
+    const text = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('urgent', left <= 10000 && left > 0);
+  });
+}
+function ensurePhaseClock() {
+  if (phaseTickTimer) return;
+  phaseTickTimer = setInterval(tickPhaseClock, 500);
+  tickPhaseClock();
+}
 const FX_EVERY = 60000;
 const FX_HOLD = 2800;
 const fxBurst = new Map();
@@ -1998,7 +2024,7 @@ function handleEvent(st) {
   const fresh = seenEvent !== 0 || ev.type === 'start';
   sessionStorage.setItem(key, String(ev.seq));
   if (!fresh) return;
-  if (ev.type === 'start') queueModal(() => showRole(true));
+  if (ev.type === 'start') { teamHistOpen = false; queueModal(() => showRole(true)); }
   else if (ev.type === 'vote') queueModal(() => showVote(ev));
   else if (ev.type === 'quest') {
     queueModal(() => showQuest(ev));
@@ -2065,20 +2091,41 @@ function showRole(first) {
       ${ladyMine ? `<div class="matepanel"><div class="mp-h">🌊 湖中仙女查驗結果</div>${ladyMine}</div>` : ''}
       ${pastorMine ? `<div class="matepanel"><div class="mp-h">牧師查驗 · 只有你看到</div>${pastorMine}</div>` : ''}
     </div>
-    <div class="cover" id="cov">翻開前請確認旁邊沒有人偷看</div>
+    <div class="cover" id="cov">按住卡片查看身份牌 · 放開即重新遮蔽</div>
     ${!first && me.canAssassinate && !['end', 'assassin'].includes(g.phase) ? '<button class="btn evil big" id="early">🗡️ 提前刺殺</button>' : ''}
     <button class="btn big" id="ok">我記住了</button></div>`, (el) => {
     const eb = $('#early', el); if (eb) eb.onclick = () => { const hunt = g.settings && g.settings.board === 'unfaithful'; if (!confirm(hunt ? '確定提前刺殺？\n紅方會即時亮明身份（奧伯倫除外）。你可以先指認不忠僕從，也可以跳過，直接刺殺。' : '確定提前刺殺？\n紅方會即時亮明身份（奧伯倫除外），你要喺圓桌上揀一位玩家刺殺：刺中梅林紅方即勝，刺錯藍方即勝。')) return; closeModal(); act('earlyassassin'); };
     const f = $('#flip', el); const rv = $('.reveal', el);
-    f.onclick = () => {
-      const on = !f.classList.contains('on');
-      f.classList.toggle('on', on);
-      f.classList.toggle('shut', !on);
-      rv.classList.toggle('opened', on);
-      $('#kn', el).classList.toggle('hidden', !on);
-      $('#cov', el).classList.toggle('hidden', on);
-      if (on) { burst($('#fxc', el), side); if (window.AvalonAudio) AvalonAudio.cue('card'); }
+    // Anti-peek (Stage 3): the card is masked by default. Press-and-hold to
+    // view; releasing (or lifting the finger) masks it again immediately, so
+    // nobody beside you or on a shared screen can read it over your shoulder.
+    // "我記住了" is the confirm-read close. Keyboard: hold Enter/Space.
+    let revealed = false, burstDone = false;
+    const reveal = () => {
+      if (revealed) return; revealed = true;
+      f.classList.add('on'); f.classList.remove('shut');
+      rv.classList.add('opened');
+      $('#kn', el).classList.remove('hidden');
+      $('#cov', el).classList.add('hidden');
+      if (!burstDone) { burstDone = true; burst($('#fxc', el), side); if (window.AvalonAudio) AvalonAudio.cue('card'); }
     };
+    const mask = () => {
+      if (!revealed) return; revealed = false;
+      f.classList.remove('on'); f.classList.add('shut');
+      rv.classList.remove('opened');
+      $('#kn', el).classList.add('hidden');
+      $('#cov', el).classList.remove('hidden');
+    };
+    f.setAttribute('tabindex', '0');
+    f.setAttribute('role', 'button');
+    f.setAttribute('aria-label', '按住查看身份牌，放開即遮蔽');
+    f.addEventListener('pointerdown', (e) => { e.preventDefault(); reveal(); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => f.addEventListener(ev, mask));
+    f.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); reveal(); } });
+    f.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') mask(); });
+    // Losing the window (e.g. switching apps mid-hold) must never leave the
+    // card revealed on screen.
+    window.addEventListener('blur', mask, { once: true });
     $('#ok', el).onclick = closeModal;
   }, !!first);
 }
@@ -2929,13 +2976,64 @@ function teamAskHtml(g) {
     </div>
   </div>`;
 }
+// Stage 3: online top status strip — round, reject count, phase name and a
+// ticking countdown driven by the SERVER deadline (game.phaseEndsAt), never
+// a local estimate. Only in online (mic on) games with a live deadline;
+// face-to-face keeps the old untimed layout with no strip at all.
+const PHASE_LABELS = { night: '黑夜查驗', team: '組隊討論', vote: '組隊投票', quest: '任務執行', sword: '王者之劍', swordflip: '王者之劍', lady: '湖中仙女', pastor: '牧師查驗', assassin: '刺殺階段', end: '結算' };
+function phaseClockHtml(g) {
+  if (!S || !S.settings || S.settings.mic !== true || !g || !g.phaseEndsAt) return '';
+  const label = PHASE_LABELS[g.phase] || '對局中';
+  const left = Math.max(0, g.phaseEndsAt - Date.now());
+  ensurePhaseClock();
+  return `<div class="card phasebar" data-phase="${esc(g.phase)}"><div class="phase-line"><span class="phase-round">第 ${g.round + 1} 輪</span><span class="phase-rej">流局 ${g.rejects || 0}/5</span><span class="phase-name">${label}</span><span class="phase-time" role="timer" data-deadline="${g.phaseEndsAt}">${floorClock(left)}</span></div></div>`;
+}
+// Stage 3: team history starts collapsed to one summary line so the round
+// table keeps the screen. Tapping the bar expands the full drawer.
+function teamHistSummary(g) {
+  const rounds = g.rounds || [];
+  let total = 0, last = null;
+  rounds.forEach(props => (props || []).forEach(p => { total++; last = p; }));
+  if (!total) return '組隊記錄 · 尚未投票';
+  return `組隊記錄 · 第 ${g.round + 1} 輪 · 已投票 ${total} 次 · 最近${last.approved ? '通過' : '否決'}`;
+}
+function teamHistCardHtml(g, ended) {
+  if (!teamHistOpen) {
+    return `<div class="card thist thist-closed" id="teamhist"><button type="button" class="thist-bar" data-a="teamhist" aria-expanded="false"><span class="thist-sum">${esc(teamHistSummary(g))}</span><span class="thist-chev" aria-hidden="true">›</span></button></div>`;
+  }
+  return `<div class="card thist" id="teamhist"><button type="button" class="thist-bar" data-a="teamhist" aria-expanded="true"><span class="thist-sum">組隊記錄 · 撳收起</span><span class="thist-chev open" aria-hidden="true">›</span></button>${teamHistoryHtml(g)}${ended ? '' : markLegend()}</div>`;
+}
+// Stage 3: fixed bottom action bar for the live game — the primary action
+// for the current phase plus the mic toggle, always in the thumb zone so
+// nobody scrolls to find them. Vote / quest already use bottom-sheet
+// popups, so they are deliberately NOT duplicated here.
+function gamebarHtml(g, me, isLeader, teamOpen, selCount, need) {
+  if (!g || g.phase === 'end' || !me) return '';
+  const micOn = !!(S && S.settings && S.settings.mic === true);
+  let primary = '';
+  if (g.phase === 'team' && teamOpen && selCount === need) {
+    primary = `<button type="button" class="btn gamebar-primary" data-a="propose">提交出征隊伍</button>`;
+  } else if (g.phase === 'assassin' && g.servantHunt === 'choose' && me.role === 'assassin' && selCount === 1) {
+    primary = `<button type="button" class="btn evil gamebar-primary" data-a="identify">指認不忠僕從</button>`;
+  } else if (g.phase === 'assassin' && selCount === 1 && (me.canAssassinate || g.defectorId === S.meId)) {
+    primary = `<button type="button" class="btn evil gamebar-primary" data-a="assassinate">確認刺殺</button>`;
+  }
+  if (!primary && !micOn) return '';
+  return `<div class="gamebar" role="toolbar" aria-label="對局操作">${micOn ? `<button type="button" class="btn ghost gamebar-mic" data-a="mic" aria-label="開關麥克風">🎙️ 開／關麥</button>` : ''}${primary}</div>`;
+}
 function gameHtml() {
   const g = S.game; const me = g.me; const meId = S.meId;
   const need = g.teamSizes[g.round]; const isLeader = g.leaderId === meId; const isLady = g.ladyId === meId;
   let panel = '', center = '', actionPop = '';
   const selCount = selected.size;
   let pickLive = false;
-  if (g.phase === 'team') {
+  if (g.phase === 'night') {
+    // Online only: roles are dealt, 15s to check your own card in private.
+    // The reveal modal auto-opens on start; this panel is the way back if
+    // the player closed it early.
+    center = `<b>黑夜</b>派牌查驗中`;
+    panel = `<div class="phase">🌙 黑夜 · 派牌查驗</div><div class="small muted">身份牌已經派好，黑夜結束後進入第 1 輪組隊討論。按住身份牌查看，放開即重新遮蔽，唔好俾人偷睇。</div><button class="btn" data-a="role">查看我的身份牌</button>`;
+  } else if (g.phase === 'team') {
     const micOn = !!(S.settings && S.settings.mic === true);
     const picking = micOn && S.floor && S.floor.status === 'select';
     const talking = micOn && S.floor && S.floor.status !== 'select';
@@ -3041,14 +3139,17 @@ function gameHtml() {
     ].filter(Boolean).join(' '),
     marks: liveMark,
     marker: s => ended && s.id === g.assassinTarget ? '🗡️' : '',
-    label: s => ended ? `<span class="lbl ${ROLE[s.role].side === 'good' ? 'g' : 'e'}">${pairName(s.role) || ROLE[s.role].n}</span>` : (s.evil ? '<span class="lbl e">壞人</span>' : ''),
+    // Stage 3: a red crosshair locks onto the assassin's picked target, and
+    // team members wear an explicit 「出征隊員」 badge during vote / quest.
+    badge: s => (!ended && g.phase === 'assassin' && selected.has(s.id) && me && (me.canAssassinate || g.defectorId === meId || (g.servantHunt === 'choose' && me.role === 'assassin'))) ? '<span class="assassin-lock" aria-label="已鎖定刺殺目標"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="none" stroke="#e5484d" stroke-width="2.5"/><circle cx="20" cy="20" r="3" fill="#e5484d"/><path d="M20 0v10M20 30v10M0 20h10M30 20h10" stroke="#e5484d" stroke-width="2.5"/></svg></span>' : '',
+    label: s => ended ? `<span class="lbl ${ROLE[s.role].side === 'good' ? 'g' : 'e'}">${pairName(s.role) || ROLE[s.role].n}</span>` : (((g.team || []).includes(s.id) && ['vote', 'quest'].includes(g.phase)) ? '<span class="lbl y">出征隊員</span>' : (s.evil ? '<span class="lbl e">壞人</span>' : '')),
     center,
   });
   const micCard = S.isHost ? `<div class="card micmode"><div class="toggle"><div class="grow"><b>麥克風模式</b><div class="muted small">${S.settings && S.settings.mic ? '已開啟。每人要自己點頭像右下角。' : '未開啟。頭像上不會顯示咪。'}</div></div><button type="button" class="sw ${S.settings && S.settings.mic ? 'on' : ''}" data-a="tg" data-k="mic" aria-label="麥克風模式"></button></div></div>` : '';
   const reward = ended ? petRewardHtml(g) : '';
-  return `${(window.AvalonVoice && AvalonVoice.barHtml()) || ''}${floorCard}${!me ? '<div class="specbar" data-spec="live">👁 觀戰中 · 唔會看到隱藏身分</div>' : ''}<div class="card">${trackHtml(g)}</div>
+  return `${(window.AvalonVoice && AvalonVoice.barHtml()) || ''}${floorCard}${!me ? '<div class="specbar" data-spec="live">👁 觀戰中 · 唔會看到隱藏身分</div>' : ''}${phaseClockHtml(g)}<div class="card">${trackHtml(g)}</div>
   <div class="card room-card tbl${clothName() ? ' cloth-' + clothName() : ''}${pickLive ? ' pick-live' : ''}" style="padding:42px 10px 40px">${roomTools()}${table}</div>
-  <div class="card thist" id="teamhist">${teamHistoryHtml(g)}${ended ? '' : markLegend()}</div>
+  ${teamHistCardHtml(g, ended)}
   ${micCard}
   ${ladyChainHtml(g.ladyLog, g.seats, ended) ? `<div class="card">${ladyChainHtml(g.ladyLog, g.seats, ended)}</div>` : ''}
   ${veilCard}
@@ -3056,7 +3157,7 @@ function gameHtml() {
   ${ended ? `<div id="detail">${detailHtml(liveRecord(g))}</div>` : ''}
   ${ended ? `<div class="end-next">${S.isHost ? '<button type="button" class="btn" data-a="lobby">🔁 再來一局（保留座位）</button>' : '<p class="end-wait">等待房主開新一局（座位保留）</p>'}</div>` : ''}
   ${me && !ended ? `<button type="button" class="myrole-fab" data-a="role" aria-label="我的身份"><span class="mini-back" style="background-image:url(${thumb(cardBackOf())})"></span><span>我的身份</span></button>` : ''}
-  ${reward}${voiceDock()}${micSayHtml()}${actionPop}`;
+  ${gamebarHtml(g, me, isLeader, teamOpen, selCount, need)}${reward}${voiceDock()}${micSayHtml()}${actionPop}`;
 }
 function petRewardHtml(g) {
   const row = (g.petRewards || []).find(r => r && r.id === S.meId);
@@ -4946,6 +5047,7 @@ document.addEventListener('click', async (e) => {
       return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>${gmItem}${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
     }
     case 'gmhistory': return go('gmhistory');
+    case 'teamhist': teamHistOpen = !teamHistOpen; render(); return;
     case 'petact': return window.AvalonPets && AvalonPets.act(el.dataset.op, el.dataset);
     case 'bubblemute': if (window.AvalonPets) AvalonPets.toggleBubbles(); return render();
     case 'bubble': return emit('pet:bubble', { text: el.dataset.t || '加油' });

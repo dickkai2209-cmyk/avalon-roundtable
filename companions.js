@@ -113,13 +113,17 @@ function hkStamp(now) {
   return { day, week: dt.getUTCFullYear() + '-W' + String(week).padStart(2, '0') };
 }
 
+const STARTER_COINS = 2000;
+const REGISTRATION_BONUS_COINS = 2000;
 function starter() {
-  // New account: 500 coins, 100 diamonds, one random R pet. SR/SSR are
-  // never granted here — they only come from the gacha.
+  // New account: 2000 coins, 100 diamonds, one random R pet. SR/SSR are
+  // never granted here — they only come from the gacha. Registering the
+  // account (username/password or first Google link) adds a one-time
+  // +2000 coins via grantRegistrationBonus, for 4000 total.
   const rPets = RARITY_OF.R;
   const first = rPets[Math.floor(Math.random() * rPets.length) % rPets.length];
   return {
-    coins: 500,
+    coins: STARTER_COINS,
     diamonds: 100,
     pity: 0,
     pulls: 0,
@@ -136,7 +140,19 @@ function starter() {
     weekly: { week: '', vetoPacks: 0 },
     pendingDouble: 0,
     speechFrame: false,
+    regBonus: false,
   };
+}
+
+// One-time +2000 coins when an account first registers. Idempotent: the
+// regBonus flag survives normalize/save, so a later username change, a
+// Google link after a username registration, or a repeat Google login
+// can never grant it twice. Pure function over the economy state.
+function grantRegistrationBonus(s) {
+  if (s.regBonus) return { granted: false, state: s };
+  s.coins = clamp((s.coins || 0) + REGISTRATION_BONUS_COINS, 0, 9999999);
+  s.regBonus = true;
+  return { granted: true, state: s };
 }
 
 function normalize(raw, gm) {
@@ -155,6 +171,7 @@ function normalize(raw, gm) {
   s.universal = clamp(s.universal || 0, 0, 99999);
   s.pendingDouble = clamp(s.pendingDouble || 0, 0, 99);
   s.speechFrame = !!s.speechFrame;
+  s.regBonus = !!s.regBonus;
   s.pets = s.pets && typeof s.pets === 'object' ? s.pets : {};
   for (const id of Object.keys(s.pets)) {
     if (!PETS[id]) { delete s.pets[id]; continue; }
@@ -665,6 +682,6 @@ function ownsCloth(raw, cloth) {
 module.exports = {
   PETS, ITEMS, BUBBLES, CLOTHS, FRAMES, BASE_WIN, BASE_LOSE,
   expToNext, grantExp, blankPet, coinPercent, skillScale, hkStamp, petArt,
-  normalize, apply, settle, starter,
+  normalize, apply, settle, starter, grantRegistrationBonus, STARTER_COINS, REGISTRATION_BONUS_COINS,
   publicPet, publicPetFromState, publicBubble, publicRoomSlice, publicGrant, clientView, ownsCloth,
 };

@@ -32,12 +32,24 @@ ok(companions.coinPercent('dragon', 'awaken') === 120, 'dragon awaken rate is th
 ok(companions.skillScale('young') === 1 && companions.skillScale('growth') === 1 && companions.skillScale('awaken') === 1.5, 'skill x1.5 only at awaken');
 
 const fresh = companions.normalize(null);
-ok(fresh.coins === 500 && fresh.diamonds === 100, 'starter balances are 500 coins and 100 diamonds');
+ok(fresh.coins === 2000 && fresh.diamonds === 100, 'starter balances are 2000 coins and 100 diamonds');
+ok(fresh.regBonus === false, 'a fresh account has not received the registration bonus');
 ok(['shiba', 'blackcat', 'bunny', 'hamster'].includes(fresh.equipped) && fresh.pets[fresh.equipped].level === 1 && fresh.pets[fresh.equipped].stage === 'young', 'starter pet is one random R at Lv.1');
 ok(fresh.pets[fresh.equipped].exp === 0 && fresh.pets[fresh.equipped].hunger === 100 && fresh.pets[fresh.equipped].intimacy === 0, 'a fresh pet starts at 0 EXP, 100% hunger, 0 intimacy');
 ok(Object.keys(fresh.pets).length === 1, 'starter collection is a single R pet');
 ok(companions.blankPet('owl').hunger === 100 && companions.blankPet('owl').intimacy === 0, 'every new pet starts at 100% hunger and 0 intimacy');
 ok(fresh.items.feed === 8, 'starter backpack holds 8 feed');
+
+// Registration bonus: starter 2000 + one-time 2000 = 4000, never twice.
+let reg = companions.normalize(null);
+let first = companions.grantRegistrationBonus(reg);
+ok(first.granted === true && first.state.coins === 4000 && first.state.regBonus === true, 'first registration pays +2000 for 4000 total');
+let second = companions.grantRegistrationBonus(first.state);
+ok(second.granted === false && second.state.coins === 4000, 'a second registration pays nothing');
+let kept = companions.normalize(JSON.parse(JSON.stringify(first.state)));
+ok(kept.regBonus === true && kept.coins === 4000, 'the bonus flag survives a save/load round-trip');
+let old = companions.normalize({ coins: 500, diamonds: 100 });
+ok(old.regBonus === false, 'an economy saved before the bonus keeps the flag off');
 
 function pay(state, item) {
   return companions.apply(state, 'buy', { item }, { now: Date.parse('2026-12-10T04:00:00Z'), rng: () => 0.5, vetoCards: 1, gm: false });
@@ -156,7 +168,7 @@ ok(!gmPack.error && gmPack.result.gmVeto === true && gmPack.state.coins === 400,
 let day = companions.normalize(null);
 const morning = Date.parse('2026-12-10T01:00:00Z');
 let claim = companions.apply(day, 'claim', {}, { now: morning, rng: () => 0.5 });
-ok(!claim.error && claim.state.coins === 500 + 50 && claim.state.items.feed === 9, 'daily pack gives 50 coins and 1 feed');
+ok(!claim.error && claim.state.coins === 2000 + 50 && claim.state.items.feed === 9, 'daily pack gives 50 coins and 1 feed');
 ok(companions.apply(claim.state, 'claim', {}, { now: morning, rng: () => 0.5 }).error, 'daily pack is once per Hong Kong day');
 
 let evo = companions.normalize(null);
@@ -189,7 +201,7 @@ let gmState = companions.normalize(null, true);
 ok(Object.keys(gmState.pets).length === 10 && ['shiba', 'blackcat', 'bunny', 'hamster', 'owl', 'panda', 'moonwolf', 'fairy', 'cat', 'dragon'].every(id => gmState.pets[id]), 'GM normalize grants all ten pets');
 ok(gmState.pets.cat.level === 1 && gmState.pets.cat.exp === 0 && gmState.pets.cat.hunger === 100 && gmState.pets.cat.intimacy === 0, 'GM granted pets start fresh at Lv.1');
 let gmPull = companions.apply(companions.normalize(null, true), 'pull', { count: 1 }, { now: Date.now(), rng: () => 0.5, gm: true });
-ok(!gmPull.error && gmPull.state.coins === 500 && gmPull.result.cost === 0, 'GM single pull is free with 0 coins spent');
+ok(!gmPull.error && gmPull.state.coins === 2000 && gmPull.result.cost === 0, 'GM single pull is free with 0 coins spent');
 let gmBroke = companions.normalize(null, true);
 gmBroke.coins = 0;
 let gmFree = companions.apply(gmBroke, 'pull', { count: 10 }, { now: Date.now(), rng: () => 0.5, gm: true });
@@ -411,9 +423,30 @@ async function until(f, ms = 8000) {
 
     const auth = await fetch(URL + '/api/auth/guest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ guestKey: 'petguest' + Date.now() }) }).then(r => r.json());
     const pull = await fetch(URL + '/api/companions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + auth.token }, body: JSON.stringify({ op: 'pull', count: 1 }) }).then(r => r.json());
-    ok(pull.ok && pull.pulls === 1 && pull.coins === 500 - 500, 'server pull spends 500 and counts pity');
+    ok(pull.ok && pull.pulls === 1 && pull.coins === 2000 - 500, 'server pull spends 500 and counts pity');
+    // Starter is 2000: three more single pulls drain it to 0, then a fifth is refused.
+    for (let i = 0; i < 3; i++) {
+      const drain = await fetch(URL + '/api/companions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + auth.token }, body: JSON.stringify({ op: 'pull', count: 1 }) }).then(r => r.json());
+      ok(drain.ok && drain.coins === 1500 - 500 * (i + 1), 'drain pull ' + (i + 2) + ' leaves ' + (1500 - 500 * (i + 1)));
+    }
     const again = await fetch(URL + '/api/companions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + auth.token }, body: JSON.stringify({ op: 'pull', count: 1 }) }).then(r => r.json());
-    ok(again.error, 'a second pull with 0 coins left is refused');
+    ok(again.error, 'a fifth pull with 0 coins left is refused');
+
+    // Registration bonus over HTTP: guest starts at 2000, first registration
+    // pays +2000 for 4000 total, a later username change pays nothing.
+    const regGuest = await fetch(URL + '/api/auth/guest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ guestKey: 'regguest' + Date.now() }) }).then(r => r.json());
+    const before = await fetch(URL + '/api/companions', { headers: { authorization: 'Bearer ' + regGuest.token } }).then(r => r.json());
+    ok(before.coins === 2000, 'a fresh guest starts at 2000 coins');
+    const reg1 = await fetch(URL + '/api/auth/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + regGuest.token }, body: JSON.stringify({ username: 'regtest1', password: 'pw1234' }) }).then(r => r.json());
+    ok(!reg1.error, 'first registration succeeds');
+    const afterReg = await fetch(URL + '/api/companions', { headers: { authorization: 'Bearer ' + reg1.token } }).then(r => r.json());
+    ok(afterReg.coins === 4000, 'first registration pays +2000 for 4000 total');
+    const reg2 = await fetch(URL + '/api/auth/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + reg1.token }, body: JSON.stringify({ username: 'regtest2', password: 'pw1234' }) }).then(r => r.json());
+    ok(!reg2.error, 'a username change succeeds');
+    const afterChange = await fetch(URL + '/api/companions', { headers: { authorization: 'Bearer ' + reg2.token } }).then(r => r.json());
+    ok(afterChange.coins === 4000, 'a username change pays no second bonus');
+    const login = await fetch(URL + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'regtest2', password: 'pw1234' }) }).then(r => r.json());
+    ok(!login.error && login.token, 'login with the changed username works');
 
     const players = [host, guest];
     for (let i = 0; i < 3; i++) players.push(await mk('騎士' + i));

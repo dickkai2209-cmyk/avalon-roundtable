@@ -1577,7 +1577,15 @@ app.post('/api/auth/register', async (req, res) => {
       const guestKey = String(req.body.guestKey || crypto.randomUUID());
       u = await db.createGuest({ guestKey, name: cleanName(req.body.name) });
     }
+    // Capture before registerOrUpgrade: in json mode it mutates the same
+    // user object in place, so checking u.username afterwards would always
+    // see the new name and the bonus would never pay.
+    const hadUsername = !!u.username;
     const upd = await db.registerOrUpgrade(u, req.body.username, req.body.password);
+    // First-time registration pays the one-time +2000 bonus (starter 2000 +
+    // bonus 2000 = 4000). A username/password change pays nothing: the
+    // user already had a username, and grantRegistrationBonus is idempotent.
+    if (!hadUsername) await db.grantRegistrationBonus(upd.id);
     const token = await db.createSession(upd.id);
     const ready = await db.ensureSupportFrames(upd);
     res.json({ token, user: db.pubUser(ready), stats: await db.getStats(ready.id) });
@@ -1763,8 +1771,8 @@ app.get('/auth/google/callback', async (req, res) => {
     const info = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + tok.access_token } }).then(r => r.json());
     if (!info.sub) throw new Error('no sub');
     let u = await db.getUserByGoogle(info.sub);
-    if (!u && st.linkId) { const cur = await db.getUser(st.linkId); if (cur && !cur.google_sub) u = await db.linkGoogle(cur.id, info.sub, info.email); }
-    if (!u) { u = await db.createGuest({ guestKey: 'g:' + info.sub, name: cleanName(info.given_name || info.name) }); u = await db.linkGoogle(u.id, info.sub, info.email); }
+    if (!u && st.linkId) { const cur = await db.getUser(st.linkId); if (cur && !cur.google_sub) { u = await db.linkGoogle(cur.id, info.sub, info.email); await db.grantRegistrationBonus(u.id); } }
+    if (!u) { u = await db.createGuest({ guestKey: 'g:' + info.sub, name: cleanName(info.given_name || info.name) }); u = await db.linkGoogle(u.id, info.sub, info.email); await db.grantRegistrationBonus(u.id); }
     const token = await db.createSession(u.id);
     res.redirect('/#gauth=' + token + (st.room ? '&room=' + encodeURIComponent(st.room) : ''));
   } catch (e) { console.error('google oauth', e.message); res.redirect('/?gerr=google'); }

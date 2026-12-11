@@ -3,6 +3,10 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Display-only: the black cat's "懷疑眼神" bubble shows with a distinctive 👀.
+// The server bubble value stays exactly '懷疑眼神' (data-t / emit text
+// untouched) so settlement and records are unaffected.
+const bubText = (t) => t === '懷疑眼神' ? '👀 懷疑眼神' : t;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ================= data =================
@@ -263,7 +267,7 @@ function saveHeld() {
   } catch (e) {}
 }
 function clearHeld() { heldRoom = null; waitingRoom = null; saveHeld(); }
-const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail' || v === 'pets' || v === 'bag' || v === 'shop' || v === 'gmhistory';
+const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail' || v === 'pets' || v === 'bag' || v === 'shop' || v === 'gmhistory' || v === 'gmconsole';
 let selected = new Set(), lastSeatIds = [];
 // 再選 hides the full-team ask without clearing the seats. It arms again once the team is no longer full.
 let teamAskOff = false;
@@ -1892,7 +1896,7 @@ function roundTable(seats, o = {}) {
     const petHtml = s.pet && s.pet.id ? `<span class="mini-pet pa-${esc(s.pet.id)}" data-pet="${esc(s.pet.id)}" data-stage="${esc(s.pet.stage === 'awaken' ? 'awaken' : s.pet.stage === 'growth' ? 'growth' : 'base')}"><img src="${esc(petSrc(petStageArt(s.pet.id, s.pet.stage)))}" alt=""></span>` : '';
     const lastBub = (S && Array.isArray(S.bubbles) ? S.bubbles : []).filter(b => b && b.id === s.id).slice(-1)[0];
     const bubOn = !(window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted());
-    const bubHtml = lastBub && bubOn ? `<span class="pet-bub${s.frame === 'lady_bubble' ? ' lady' : ''}">${esc(lastBub.text)}</span>` : '';
+    const bubHtml = lastBub && bubOn ? `<span class="pet-bub${s.frame === 'lady_bubble' ? ' lady' : ''}">${esc(bubText(lastBub.text))}</span>` : '';
     const pickArt = String(cls).includes('gold-pick') ? PICK_FLAG + PICK_STARS : '';
     const face = av(s, avSize, palSide, ownLook, hostRelease);
     const facePet = petHtml ? face.replace(/<\/span>$/, petHtml + '</span>') : face;
@@ -2493,7 +2497,7 @@ function render() {
   if (view === 'room' && !inRoom && !waitingRoom) view = 'home';
   if (window.AvalonAudio) AvalonAudio.scene(view === 'room' && S && S.code && S.game && S.game.phase !== 'end' ? 'game' : 'lobby');
   $('#backBtn').classList.toggle('hidden', view === 'home');
-  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', gmhistory: '全部遊戲歷史', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
+  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', gmhistory: '全部遊戲歷史', gmconsole: 'GM 控制台', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
   const inRoomView = !!(view === 'room' && inRoom);
   const liveGame = !!(inRoomView && S.game && S.game.phase !== 'end');
   const bar = document.querySelector('.topbar');
@@ -2598,6 +2602,7 @@ function render() {
   else if (view === 'rules') { app.innerHTML = rulesHtml(); mountRules(); }
   else if (view === 'history') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadHistory(); }
   else if (view === 'gmhistory') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadGmHistory(); }
+  else if (view === 'gmconsole') { app.innerHTML = gmConsoleHtml(); }
   else if (view === 'stats') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadStats(); }
   else if (view === 'ach') { app.innerHTML = '<div class="card center muted">載入中…</div>'; refreshStats().catch(() => {}).then(() => { if (view === 'ach') app.innerHTML = achHtml(); }); }
   else if (view === 'board') loadBoard();
@@ -2661,8 +2666,10 @@ function bagCountBadge() {
 }
 function currencyPills(plus) {
   const e = window.__econ;
-  const coins = e ? Number(e.coins).toLocaleString('en-US') : '…';
-  const gems = e ? Number(e.diamonds).toLocaleString('en-US') : '…';
+  // GM never pays, so the stored balance is meaningless: show ∞, the same
+  // way the veto-card display does for GM.
+  const coins = e ? (e.gm ? '∞' : Number(e.coins).toLocaleString('en-US')) : '…';
+  const gems = e ? (e.gm ? '∞' : Number(e.diamonds).toLocaleString('en-US')) : '…';
   const plusGold = plus ? '<button type="button" data-a="curplus" aria-label="金幣說明">+</button>' : '';
   const plusGem = plus ? '<button type="button" data-a="curplus" aria-label="鑽石說明">+</button>' : '';
   return `<div class="curbar"><span class="cur gold"><i aria-hidden="true"></i><b>${coins}</b>${plusGold}</span><span class="cur gem"><i aria-hidden="true"></i><b>${gems}</b>${plusGem}</span></div>`;
@@ -2890,7 +2897,7 @@ function clothName() {
 function roomTools() {
   const mine = (S.seats || []).find(p => p && p.id === S.meId);
   const cat = mine && mine.pet && mine.pet.id === 'blackcat';
-  return `<div class="room-tools"><button type="button" class="chip" data-a="go" data-v="pets">✦ 夥伴</button>${cat ? '<button type="button" class="chip" data-a="bubble" data-t="懷疑眼神">懷疑眼神</button>' : ''}</div>`;
+  return `<div class="room-tools"><button type="button" class="chip" data-a="go" data-v="pets">✦ 夥伴</button>${cat ? '<button type="button" class="chip" data-a="bubble" data-t="懷疑眼神">👀 懷疑眼神</button>' : ''}</div>`;
 }
 function voiceDock() {
   if (!S || !S.settings || S.settings.mic !== true) return '';
@@ -3338,6 +3345,27 @@ async function loadDetail(gid) {
   const r = await api(`/api/game/${encodeURIComponent(gid)}`).catch(() => null);
   if (view !== 'detail') return;
   $('#app').innerHTML = r && !r.error ? detailHtml(r) : '<div class="card center muted">找不到此對局</div>';
+}
+// GM-only console (linked from 系統設置）. Free pulls reuse the shop's
+// petact pull handler, so the hatch animation and the server-side free
+// pull are exactly the same as in the shop; the server charges GM 0.
+// Non-GM can never reach this view (no link renders for them), but the
+// guard below keeps a direct view switch from showing GM tools.
+function gmConsoleHtml() {
+  if (!isGM()) return '<div class="card center muted">只有 GM 可以使用 GM 控制台</div>';
+  return `<div class="petpage"><section class="shop-box">
+      <h2>GM 控制台 <span class="up">GM</span></h2>
+      <p class="small">你是遊戲管理員（GM）。抽卡同買嘢全部免費，金幣／鑽石無限，唔會扣減；保底計數（每 50 抽必中 SSR）照常累積。</p>
+      <div class="pulls">
+        <button type="button" class="one" data-a="petact" data-op="pull" data-count="1">單次孵化<small>GM 免費</small></button>
+        <button type="button" class="ten" data-a="petact" data-op="pull" data-count="10">十連孵化<small>GM 免費 · 必得SR+</small></button>
+      </div>
+    </section>
+    <div class="card menu">
+      <div class="item" data-a="gmhistory"><span class="ic">📜</span><span class="grow">全部遊戲歷史</span><span class="chev">›</span></div>
+      <div class="item" data-a="go" data-v="shop"><span class="ic">🥚</span><span class="grow">聖杯商城</span><span class="chev">›</span></div>
+    </div>
+    <p class="tiny muted">免費十連抽同商城抽蛋一樣，由伺服器免費處理。商城入面嘅抽蛋掣同商品對 GM 亦會顯示「GM 免費」。</p></div>`;
 }
 // GM-only: all rooms' completed-game history, as a full page like the
 // personal history list. Each row opens the same game-detail page; the
@@ -5109,13 +5137,20 @@ document.addEventListener('click', async (e) => {
     case 'about': return openModal(`<h2>關於</h2><div class="center">${LOGO}<div class="name" style="margin-top:6px">HK阿瓦隆</div><div class="small muted">版本 3.1 · 網頁版阿瓦隆多人遊戲</div><div class="small" style="margin-top:10px">by <b class="gold">Amigosparty</b></div><div class="tiny muted sponsor">${AMIGOS} Design by Teddy Design Limited</div><div class="tiny muted" style="margin-top:8px">原創美術 · 角色立繪、動物頭像、掛件皆為本作原創</div></div><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
     case 'curplus': return toast('金幣同鑽石只可以喺遊戲裡面獲得，唔會跳去付款');
     case 'sys': {
+      // Wait for the session restore before deciding which rows to show:
+      // account is null until /api/me returns, so a GM opening settings
+      // right after load would otherwise see no GM rows at all. After the
+      // first restore ensureSession is memoised and returns immediately.
+      try { await ensureSession(); } catch (e) {}
       const guest = !(account && (account.username || account.google));
       const auth = guest ? '<div class="item" data-a="login"><span class="ic">🔑</span><span class="grow">登入</span><span class="chev">›</span></div><div class="item" data-a="register"><span class="ic">✎</span><span class="grow">註冊帳號</span><span class="chev">›</span></div>' : '';
-      // GM-only: view every room's completed-game history. Non-GM never sees this row.
-      const gmItem = isGM() ? '<div class="item" data-a="gmhistory"><span class="ic">📜</span><span class="grow">全部遊戲歷史</span><span class="chev">›</span></div>' : '';
+      // GM-only: view every room's completed-game history, and the GM console
+      // (free pulls, GM tools). Non-GM never sees these rows.
+      const gmItem = isGM() ? '<div class="item" data-a="gmhistory"><span class="ic">📜</span><span class="grow">全部遊戲歷史</span><span class="chev">›</span></div><div class="item" data-a="gmconsole"><span class="ic">🛡️</span><span class="grow">GM 控制台</span><span class="chev">›</span></div>' : '';
       return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>${gmItem}${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
     }
     case 'gmhistory': return go('gmhistory');
+    case 'gmconsole': return go('gmconsole');
     case 'teamhist': teamHistOpen = !teamHistOpen; render(); return;
     case 'petact': return window.AvalonPets && AvalonPets.act(el.dataset.op, el.dataset);
     case 'bubblemute': if (window.AvalonPets) AvalonPets.toggleBubbles(); return render();

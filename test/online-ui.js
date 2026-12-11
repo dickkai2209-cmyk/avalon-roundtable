@@ -48,6 +48,40 @@ assert(appSrc.includes("S.settings.mic !== true"), 'countdown strip only appears
 assert(cssSrc.includes('.phasebar'), 'phasebar CSS exists');
 assert(cssSrc.includes('.phase-time.urgent'), 'countdown turns red under 10 seconds');
 
+// 2b. Black cat "懷疑眼神" bubble shows with a distinctive 👀 (display-only:
+//    the server bubble value stays exactly '懷疑眼神', see test/companions.js).
+assert(appSrc.includes("const bubText = (t) => t === '懷疑眼神' ? '👀 懷疑眼神' : t;"), 'seat bubbles map 懷疑眼神 to 👀 懷疑眼神 for display');
+assert(appSrc.includes('esc(bubText(lastBub.text))'), 'the in-room seat bubble renders through the display map');
+assert(appSrc.includes('data-t="懷疑眼神">👀 懷疑眼神</button>'), 'the room-tools chip shows 👀 but still sends the plain server value');
+const uiSrc = fs.readFileSync(path.join(ROOT, 'public', 'companions-ui.js'), 'utf8');
+assert(uiSrc.includes("function bubbleText(t) { return t === '懷疑眼神' ? '👀 懷疑眼神' : t; }"), 'companions-ui exposes the same display map');
+assert(uiSrc.includes('esc(blurbText(meta.blurb))'), 'the black cat skill blurb shows 👀 懷疑眼神');
+
+// 2c. GM free pulls and buys: the server charges GM 0 (see test/companions.js),
+//    so the shop must show the free price and never grey GM out for a low
+//    shown balance. The pull's client-side coin check already skips GM.
+assert(uiSrc.includes("econ.gm ? 'GM 免費' : '500 金幣'"), 'single pull shows GM 免費 for GM');
+assert(uiSrc.includes("econ.gm ? 'GM 免費 · 必得SR+' : '4,500 金幣"), 'ten pull shows GM 免費 for GM');
+assert(uiSrc.includes('const afford = econ.gm || bal >= it.cost;'), 'shop cards always afford for GM');
+assert(uiSrc.includes("econ.gm ? 'GM 免費' : comma(it.cost)"), 'shop card price shows GM 免費 for GM');
+assert(uiSrc.includes("價格：GM 免費"), 'buy confirm shows GM 免費 for GM');
+assert(uiSrc.includes('!econ.gm && econ.coins < cost'), 'pull coin check is skipped for GM');
+
+// 2d. GM console in settings: the settings sheet waits for the session
+//    restore (account is null until /api/me returns, so a GM opening
+//    settings right after load would otherwise see no GM rows), lists a
+//    GM-only GM 控制台 row, and the console view is wired as a browsing
+//    view with free-pull buttons reusing the shop pull handler.
+assert(appSrc.includes('await ensureSession();'), 'settings waits for the session restore before rendering rows');
+assert(appSrc.includes('data-a="gmconsole"'), 'settings lists a GM 控制台 row for GM');
+assert(appSrc.includes("case 'gmconsole': return go('gmconsole');"), 'GM console row opens the console view');
+assert(appSrc.includes("|| v === 'gmconsole'"), 'GM console is a browsing view (no kick back to the room)');
+assert(appSrc.includes("gmconsole: 'GM 控制台'"), 'GM console has a top-bar title');
+assert(appSrc.includes("view === 'gmconsole'"), 'GM console view renders');
+assert(appSrc.includes('function gmConsoleHtml()'), 'GM console page exists');
+assert(appSrc.includes('data-a="petact" data-op="pull" data-count="10"'), 'GM console offers the free ten-pull');
+assert(appSrc.includes("e.gm ? '∞'"), 'currency pills show ∞ for GM');
+
 // 3. Night phase has a panel (online games start in night, 15s).
 assert(appSrc.includes("g.phase === 'night'"), 'gameHtml handles the night phase');
 assert(appSrc.includes('查看我的身份牌'), 'night panel offers a way back to the identity card');
@@ -81,7 +115,7 @@ assert(cssSrc.includes('pointer-events:none'), 'crosshair never blocks seat taps
 assert(cssSrc.includes('.reveal .flip{touch-action:none'), 'role card disables touch scrolling while holding');
 
 // 8. Versions bumped together.
-assert(indexSrc.includes('app.js?v=141'), 'index.html loads app.js v141');
+assert(indexSrc.includes('app.js?v=142'), 'index.html loads app.js v141');
 assert(indexSrc.includes('style.css?v=123'), 'index.html loads style.css v123');
 
 // 9. Live server: boot, create an online (mic on) room, start a game, and
@@ -105,7 +139,7 @@ async function until(fn, ms = 8000) {
 (async () => {
   const port = 3450 + (process.pid % 200) + 50;
   const { url } = await boot(port);
-  const served = await get(url + '/app.js?v=141');
+  const served = await get(url + '/app.js?v=142');
   assert(served.includes('function phaseClockHtml'), 'served app.js carries the phase countdown strip');
   assert(served.includes('function gamebarHtml'), 'served app.js carries the bottom action bar');
   assert(served.includes("f.addEventListener('pointerdown'"), 'served app.js carries the press-and-hold identity card');

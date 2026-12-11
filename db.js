@@ -514,6 +514,19 @@ async function saveEconomy(id, econ) {
   }
   return clean;
 }
+// One-time +2000 registration bonus (see companions.grantRegistrationBonus).
+// Idempotent via the economy's regBonus flag: a username change, a Google
+// link after a username registration, or a repeat Google login never pays
+// twice. Serialised through withEconomy so concurrent register/link calls
+// cannot double-grant. Returns true only when the bonus was paid now.
+async function grantRegistrationBonus(id) {
+  return withEconomy(id, async () => {
+    const econ = await getEconomy(id);
+    const r = require('./companions').grantRegistrationBonus(econ);
+    if (r.granted) await saveEconomy(id, r.state);
+    return r.granted;
+  });
+}
 async function addVeto(id, n) {
   n = Math.max(0, Math.round(Number(n) || 0));
   const u0 = await getUser(id);
@@ -808,5 +821,5 @@ module.exports = {
   createGuest, updateUser, setPhoto, getPhoto,
   validUsername, validPassword, registerOrUpgrade, verifyLogin,
   createSession, deleteSession, saveGame, listHistory, listAllHistory, getGame, getStats, leaderboard, leaderboardView, cmpBoard,
-  getVetoCards, consumeVeto, addVeto, getEconomy, saveEconomy, withEconomy, getUserByGoogle, linkGoogle,
+  getVetoCards, consumeVeto, addVeto, getEconomy, saveEconomy, withEconomy, grantRegistrationBonus, getUserByGoogle, linkGoogle,
 };

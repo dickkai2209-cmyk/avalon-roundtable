@@ -9,6 +9,11 @@
 
   function bubblesMuted() { try { return localStorage.getItem(mutedKey) === '1'; } catch (e) { return false; } }
   function toggleBubbles() { try { localStorage.setItem(mutedKey, bubblesMuted() ? '0' : '1'); } catch (e) {} }
+  // Display-only: the black cat's "懷疑眼神" bubble gets a distinctive 👀
+  // wherever it is shown. The server bubble value stays exactly '懷疑眼神'
+  // (BUBBLES / publicBubble untouched) so settlement and records are unaffected.
+  function bubbleText(t) { return t === '懷疑眼神' ? '👀 懷疑眼神' : t; }
+  function blurbText(b) { return String(b || '').split('懷疑眼神').join('👀懷疑眼神'); }
 
   function petMeta(id) {
     return ((econ && econ.catalog && econ.catalog.pets) || []).find(p => p.id === id) || { id, name: id, rarity: '', art: id, skill: '', blurb: '', goldBase: 0, goldAwake: 0 };
@@ -53,7 +58,7 @@
       </div>
       <div class="bonus-box">
         <div>加成屬性：對局金幣 +${rate(id, row.stage)}%</div>
-        <div>特殊技能：${esc(meta.skill)}（${esc(meta.blurb)}）</div>
+        <div>特殊技能：${esc(meta.skill)}（${esc(blurbText(meta.blurb))}）</div>
       </div>`;
   }
   // The three pet actions — feed / pet / evolve-preview. Buttons show
@@ -118,7 +123,7 @@
     if (!row) return `<div class="pdetail">
       <div class="pd-head"><img src="${esc(petSrc(meta.art))}" alt="${esc(meta.name)}"><div><h2>${esc(meta.name)} <span class="rarity ${esc(meta.rarity)}">${esc(meta.rarity)}</span></h2><div class="tiny muted">未擁有</div></div></div>
       <div class="bonus-box">
-        <div>特殊技能：${esc(meta.skill)}（${esc(meta.blurb)}）</div>
+        <div>特殊技能：${esc(meta.skill)}（${esc(blurbText(meta.blurb))}）</div>
         <div>對局金幣加成：+${esc(String(meta.goldBase))}%（覺醒後 +${esc(String(meta.goldAwake))}%）</div>
       </div>
       <p class="tiny muted center">未擁有呢隻夥伴，喺聖杯商城抽蛋有機會獲得。</p>
@@ -424,9 +429,11 @@
     const art = SHOP_ART[it.id] || '/img/shop/starter.svg?v=2';
     // Unaffordable cards are greyed out and disabled so a tap can never
     // spend money the player does not have (the server re-checks anyway).
+    // GM never pays (the server makes buys free), so a GM always affords
+    // even when the shown balance is below the price.
     const bal = it.currency === 'diamonds' ? (econ.diamonds || 0) : (econ.coins || 0);
-    const afford = bal >= it.cost;
-    return `<button type="button" data-a="petact" data-op="buy" data-item="${esc(it.id)}"${afford ? '' : ' disabled class="cant"'}><span class="gic"><img src="${art}" alt="" loading="lazy" decoding="async"></span><b>${esc(name)}</b><span class="price ${kind}">${comma(it.cost)} ${unit}</span>${afford ? '' : `<span class="cant-note">${it.currency === 'diamonds' ? '鑽石不足' : '金幣不足'}</span>`}</button>`;
+    const afford = econ.gm || bal >= it.cost;
+    return `<button type="button" data-a="petact" data-op="buy" data-item="${esc(it.id)}"${afford ? '' : ' disabled class="cant"'}><span class="gic"><img src="${art}" alt="" loading="lazy" decoding="async"></span><b>${esc(name)}</b><span class="price ${kind}">${econ.gm ? 'GM 免費' : comma(it.cost) + ' ' + unit}</span>${afford ? '' : `<span class="cant-note">${it.currency === 'diamonds' ? '鑽石不足' : '金幣不足'}</span>`}</button>`;
   }
   // Purchase confirmation: tapping a shop card shows name, price and
   // current balance first; only the confirm inside posts the real buy.
@@ -436,7 +443,7 @@
     const art = SHOP_ART[it.id] || '/img/shop/starter.svg?v=2';
     const name = SHOP_LABEL[it.id] || it.name;
     return `<div class="pdetail"><div class="pd-head"><img src="${esc(art)}" alt=""><div><h2>確認購買</h2><div class="tiny muted">${esc(name)}</div></div></div>
-      <div class="bonus-box"><div>價格：${comma(it.cost)} ${unit}</div><div>你而家有：${comma(bal)} ${unit}</div><div>買完剩低：${comma(bal - it.cost)} ${unit}</div></div>
+      <div class="bonus-box">${econ.gm ? '<div>價格：GM 免費</div><div>GM 買嘢唔扣錢，餘額不變</div>' : `<div>價格：${comma(it.cost)} ${unit}</div><div>你而家有：${comma(bal)} ${unit}</div><div>買完剩低：${comma(bal - it.cost)} ${unit}</div>`}</div>
       <button type="button" class="btn wide" data-a="petact" data-op="buyconfirm" data-item="${esc(it.id)}">確認購買</button>
       <button type="button" class="btn ghost wide" data-a="petact" data-op="buycancel">取消</button></div>`;
   }
@@ -459,8 +466,8 @@
       </div>
       <p class="small">每次抽蛋必得夥伴或道具，10連保底 SR+</p>
       <div class="pulls">
-        <button type="button" class="one" data-a="petact" data-op="pull" data-count="1">單次孵化<small>500 金幣</small></button>
-        <button type="button" class="ten" data-a="petact" data-op="pull" data-count="10">十連孵化<small>4,500 金幣 · 9折 · 必得SR+</small></button>
+        <button type="button" class="one" data-a="petact" data-op="pull" data-count="1">單次孵化<small>${econ.gm ? 'GM 免費' : '500 金幣'}</small></button>
+        <button type="button" class="ten" data-a="petact" data-op="pull" data-count="10">十連孵化<small>${econ.gm ? 'GM 免費 · 必得SR+' : '4,500 金幣 · 9折 · 必得SR+'}</small></button>
       </div>
       <details class="rates">
         <summary>機率公示</summary>
@@ -494,7 +501,7 @@
   });
 
   window.AvalonPets = {
-    mount, load, bubblesMuted, toggleBubbles,
+    mount, load, bubblesMuted, toggleBubbles, bubbleText,
     act(op, el) {
       const data = {};
       if (el && el.item) data.item = el.item;

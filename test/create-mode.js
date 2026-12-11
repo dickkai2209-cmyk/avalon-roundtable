@@ -108,7 +108,6 @@ async function guest(name) {
   assert(cssSrc.includes('.rt{max-width:560px}'), 'tablet enlarges the round table');
   assert(cssSrc.includes('@media (min-width: 1024px)'), 'large-tablet breakpoint exists');
   assert(cssSrc.includes('.rt{max-width:640px}'), 'large tablet enlarges the round table further');
-  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   assert(appSrc.includes("window.innerWidth >= 768"), 'avatar size is responsive to tablet width');
   assert(appSrc.includes("lastWideBand"), 'rotation across breakpoints re-renders');
 

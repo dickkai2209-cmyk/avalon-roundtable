@@ -108,8 +108,16 @@ async function guest(name) {
   assert(cssSrc.includes('.rt{max-width:560px}'), 'tablet enlarges the round table');
   assert(cssSrc.includes('@media (min-width: 1024px)'), 'large-tablet breakpoint exists');
   assert(cssSrc.includes('.rt{max-width:640px}'), 'large tablet enlarges the round table further');
-  assert(appSrc.includes("window.innerWidth >= 768"), 'avatar size is responsive to tablet width');
+  assert(appSrc.includes("vw >= 1600"), 'avatar size is responsive to desktop width');
+  assert(appSrc.includes("vw >= 1280"), 'avatar size is responsive to desktop width');
+  assert(appSrc.includes("vw >= 768"), 'avatar size is responsive to tablet width');
   assert(appSrc.includes("lastWideBand"), 'rotation across breakpoints re-renders');
+  // Desktop layout: 1280px+ widens the main column and enlarges the table again.
+  assert(cssSrc.includes('@media (min-width: 1280px)'), 'desktop breakpoint exists');
+  assert(cssSrc.includes('main{max-width:1080px'), 'desktop widens the main column');
+  assert(cssSrc.includes('.rt{max-width:720px}'), 'desktop enlarges the round table');
+  assert(cssSrc.includes('@media (min-width: 1600px)'), 'large-desktop breakpoint exists');
+  assert(cssSrc.includes('.rt{max-width:760px}'), 'large desktop enlarges the round table further');
 
   console.log('create-mode tests passed');
   killAll();

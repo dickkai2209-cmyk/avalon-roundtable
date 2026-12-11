@@ -2447,3 +2447,28 @@ body:has(.bottombar):has(.mic-say) main{padding-bottom:calc(156px + env(safe-are
   .rt .table .ctr{font-size:15px}
   .rt .table .ctr b{font-size:21px}
 }
+
+/* ============ 桌面版 ============
+   1280px 起再放寬主內容、放大圓桌；1600px 起再放寬一級。
+   圓桌係 aspect-ratio:1，座位按百分比定位，放大唔會走位；
+   底部開始掣係 sticky bottombar，喺正常文件流，唔會壓住圓桌中央。 */
+@media (min-width: 1280px) {
+  main{max-width:1080px;padding:16px 28px 96px}
+  .rt{max-width:720px}
+  .rt .st{width:104px;margin:-52px 0 0 -52px}
+  .rt .st .nm{font-size:15px}
+  .rt .st .no{width:22px;height:22px;font-size:12px;line-height:20px}
+  .rt .st .lbl{font-size:12px;bottom:8px}
+  .rt .st .mk{font-size:20px}
+  .rt .table .ctr{font-size:16px}
+  .rt .table .ctr b{font-size:23px}
+  .av-empty{width:64px;height:64px;font-size:30px}
+  .topbar .title{font-size:22px}
+}
+@media (min-width: 1600px) {
+  main{max-width:1200px}
+  .rt{max-width:760px}
+  .rt .st{width:112px;margin:-56px 0 0 -56px}
+  .rt .st .nm{font-size:16px}
+  .rt .table .ctr b{font-size:24px}
+}

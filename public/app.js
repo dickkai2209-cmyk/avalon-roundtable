@@ -1825,10 +1825,14 @@ function roundTable(seats, o = {}) {
   // clears that numeral without dragging the digits toward the centre.
   const numR = n >= 12 ? 21.5 : n >= 10 ? 22 : 23.1;
   const R = n >= 12 ? 44 : n >= 10 ? 44.5 : n >= 8 ? 43.5 : 44;
-  // iPad / 平板：畫面闊過 768px 用大一級頭像，等圓桌放大後頭像唔會顯細。
+  // iPad / 平板／桌面：畫面闊度決定頭像大小，等圓桌放大後頭像唔會顯細。
   // （CSS media query 同步放大 .rt 同座位盒；.mini-pet 跟 --av 自動放大。）
-  const wide = typeof window !== 'undefined' && window.innerWidth >= 768;
-  const avSize = o.avSize || (wide ? (n >= 12 ? 60 : n >= 10 ? 68 : 76) : (n >= 12 ? 46 : n >= 10 ? 52 : 58));
+  // 闊度帶：<768 電話，768–1023 平板，1024–1279 大平板，1280–1599 桌面，1600+ 大桌面。
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const avSize = o.avSize || (vw >= 1600 ? (n >= 12 ? 72 : n >= 10 ? 80 : 88)
+    : vw >= 1280 ? (n >= 12 ? 66 : n >= 10 ? 74 : 82)
+    : vw >= 768 ? (n >= 12 ? 60 : n >= 10 ? 68 : 76)
+    : (n >= 12 ? 46 : n >= 10 ? 52 : 58));
   const nums = [];
   const st = canonicalSlots(seats).map((s, i) => {
     const seatNo = i + 1;
@@ -2549,11 +2553,12 @@ function render() {
   }
 }
 window.render = render;
-// iPad / 平板：轉向（直向↔橫向）跨過 768px／1024px 斷點嗰陣重新 render，
-// 等頭像尺寸（avSize）跟返新闊度。只喺跨斷點先 render，唔會拖慢平時縮放。
-let lastWideBand = typeof window !== 'undefined' ? (window.innerWidth >= 1024 ? 2 : window.innerWidth >= 768 ? 1 : 0) : 0;
+// iPad / 平板／桌面：轉向或改闊視窗跨過 768／1024／1280／1600px 斷點嗰陣
+// 重新 render，等頭像尺寸（avSize）跟返新闊度。只喺跨斷點先 render，唔會拖慢平時縮放。
+function wideBand() { const w = window.innerWidth; return w >= 1600 ? 4 : w >= 1280 ? 3 : w >= 1024 ? 2 : w >= 768 ? 1 : 0; }
+let lastWideBand = typeof window !== 'undefined' ? wideBand() : 0;
 window.addEventListener('resize', () => {
-  const band = window.innerWidth >= 1024 ? 2 : window.innerWidth >= 768 ? 1 : 0;
+  const band = wideBand();
   if (band !== lastWideBand) { lastWideBand = band; render(); }
 });
 function resumeCard() {

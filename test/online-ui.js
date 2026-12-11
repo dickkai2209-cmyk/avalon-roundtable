@@ -82,6 +82,13 @@ assert(appSrc.includes('function gmConsoleHtml()'), 'GM console page exists');
 assert(appSrc.includes('data-a="petact" data-op="pull" data-count="10"'), 'GM console offers the free ten-pull');
 assert(appSrc.includes("e.gm ? '∞'"), 'currency pills show ∞ for GM');
 
+// 2e. Companions pages (pets / bag) render their own currency bar at the
+//    top of the page, not the main top bar — it must show ∞ for GM too
+//    (same rule as currencyPills), while non-GM players still see their
+//    real stored balance.
+assert(uiSrc.includes("const coins = econ.gm ? '∞' : comma(econ.coins);"), 'companions pills show ∞ coins for GM, real balance otherwise');
+assert(uiSrc.includes("const gems = econ.gm ? '∞' : comma(econ.diamonds);"), 'companions pills show ∞ diamonds for GM, real balance otherwise');
+
 // 3. Night phase has a panel (online games start in night, 15s).
 assert(appSrc.includes("g.phase === 'night'"), 'gameHtml handles the night phase');
 assert(appSrc.includes('查看我的身份牌'), 'night panel offers a way back to the identity card');
@@ -145,6 +152,8 @@ async function until(fn, ms = 8000) {
   assert(served.includes("f.addEventListener('pointerdown'"), 'served app.js carries the press-and-hold identity card');
   assert(served.includes('出征隊員'), 'served app.js carries the expedition badge');
   assert(served.includes('assassin-lock'), 'served app.js carries the assassin crosshair');
+  const servedUi = await get(url + '/companions-ui.js?v=24');
+  assert(servedUi.includes("econ.gm ? '∞'"), 'served companions-ui.js carries the GM ∞ pills');
 
   // Online game starts in night with a server deadline for the countdown.
   const mk = async (name) => {

@@ -365,7 +365,12 @@
   }
   function pills() {
     if (!econ) return '';
-    return `<div class="curbar"><span class="cur gold"><i aria-hidden="true"></i><b>${comma(econ.coins)}</b><button type="button" data-a="curplus" aria-label="金幣說明">+</button></span><span class="cur gem"><i aria-hidden="true"></i><b>${comma(econ.diamonds)}</b><button type="button" data-a="curplus" aria-label="鑽石說明">+</button></span></div>`;
+    // GM never pays, so the stored balance is meaningless: show ∞, the
+    // same way the main top bar (currencyPills in app.js) does for GM.
+    // Non-GM players still see their real stored balance.
+    const coins = econ.gm ? '∞' : comma(econ.coins);
+    const gems = econ.gm ? '∞' : comma(econ.diamonds);
+    return `<div class="curbar"><span class="cur gold"><i aria-hidden="true"></i><b>${coins}</b><button type="button" data-a="curplus" aria-label="金幣說明">+</button></span><span class="cur gem"><i aria-hidden="true"></i><b>${gems}</b><button type="button" data-a="curplus" aria-label="鑽石說明">+</button></span></div>`;
   }
 
   function petsHtml() {

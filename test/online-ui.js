@@ -24,13 +24,16 @@ const appSrc = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 
-// 1. Anti-peek identity card: press-and-hold to view, release to mask.
-//    The old click-to-flip toggle must be gone from showRole.
-assert(appSrc.includes("f.addEventListener('pointerdown'"), 'role card reveals on pointerdown (press-and-hold)');
-assert(appSrc.includes("['pointerup', 'pointerleave', 'pointercancel'].forEach"), 'role card masks again on release / pointer leave / cancel');
-assert(appSrc.includes("window.addEventListener('blur', mask"), 'role card masks when the window loses focus');
-assert(appSrc.includes('按住卡片查看身份牌'), 'role card cover explains press-and-hold');
-assert(!/f\.onclick = \(\) => \{\s*\n?\s*const on = !f\.classList\.contains\('on'\)/.test(appSrc), 'old click-to-flip toggle is gone from showRole');
+// 1. Anti-peek identity card: press-and-hold to view, release to mask —
+//    ONLINE (mic on) only. Face-to-face (mic off) keeps the old click-to-flip
+//    toggle: tap once to reveal, stays open.
+assert(appSrc.includes("const peek = !!(S && S.settings && S.settings.mic === true)"), 'showRole splits peek (online) from click-to-flip (face-to-face)');
+assert(appSrc.includes("f.addEventListener('pointerdown'"), 'role card reveals on pointerdown (press-and-hold) in online mode');
+assert(appSrc.includes("['pointerup', 'pointerleave', 'pointercancel'].forEach"), 'role card masks again on release / pointer leave / cancel in online mode');
+assert(appSrc.includes("window.addEventListener('blur', mask"), 'role card masks when the window loses focus in online mode');
+assert(appSrc.includes('按住卡片查看身份牌'), 'role card cover explains press-and-hold in online mode');
+assert(appSrc.includes("f.addEventListener('click', toggle)"), 'face-to-face mode keeps the old click-to-flip toggle');
+assert(appSrc.includes('撳一下翻開身份牌'), 'role card cover explains tap-to-flip in face-to-face mode');
 assert(appSrc.includes("f.setAttribute('tabindex', '0')"), 'role card is keyboard focusable');
 assert(appSrc.includes("e.key === 'Enter'"), 'keyboard hold (Enter/Space) also reveals the card');
 
@@ -78,7 +81,7 @@ assert(cssSrc.includes('pointer-events:none'), 'crosshair never blocks seat taps
 assert(cssSrc.includes('.reveal .flip{touch-action:none'), 'role card disables touch scrolling while holding');
 
 // 8. Versions bumped together.
-assert(indexSrc.includes('app.js?v=138'), 'index.html loads app.js v138');
+assert(indexSrc.includes('app.js?v=139'), 'index.html loads app.js v138');
 assert(indexSrc.includes('style.css?v=121'), 'index.html loads style.css v121');
 
 // 9. Live server: boot, create an online (mic on) room, start a game, and
@@ -102,7 +105,7 @@ async function until(fn, ms = 8000) {
 (async () => {
   const port = 3450 + (process.pid % 200) + 50;
   const { url } = await boot(port);
-  const served = await get(url + '/app.js?v=138');
+  const served = await get(url + '/app.js?v=139');
   assert(served.includes('function phaseClockHtml'), 'served app.js carries the phase countdown strip');
   assert(served.includes('function gamebarHtml'), 'served app.js carries the bottom action bar');
   assert(served.includes("f.addEventListener('pointerdown'"), 'served app.js carries the press-and-hold identity card');

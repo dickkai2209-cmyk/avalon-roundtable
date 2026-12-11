@@ -2071,6 +2071,9 @@ const ROLE_INFO = {
 };
 function showRole(first) {
   const g = S && S.game; const me = g && g.me; if (!me) return;
+  // 網殺 (mic on): anti-peek — press-and-hold to view, release to mask.
+  // 面殺 (mic off): old click-to-flip — tap once to reveal, stays open.
+  const peek = !!(S && S.settings && S.settings.mic === true);
   const r = ROLE[me.role] || {}; const side = me.side || r.side;
   const seatNo = (id) => g.seats.findIndex(s => s.id === id) + 1;
   const mates = (me.knows || []).map(k => { const p = P(k.id, g.seats); const hot = k.label.includes('壞') || k.label === '刺客'; return `<div class="mate">${av(p, 40)}<div class="grow"><b>${esc(p.name)}</b><div class="tiny muted">${esc(k.label)}</div></div><span class="seatpill ${hot ? 'e' : ''}">${seatNo(k.id)}號</span></div>`; }).join('');
@@ -2091,15 +2094,18 @@ function showRole(first) {
       ${ladyMine ? `<div class="matepanel"><div class="mp-h">🌊 湖中仙女查驗結果</div>${ladyMine}</div>` : ''}
       ${pastorMine ? `<div class="matepanel"><div class="mp-h">牧師查驗 · 只有你看到</div>${pastorMine}</div>` : ''}
     </div>
-    <div class="cover" id="cov">按住卡片查看身份牌 · 放開即重新遮蔽</div>
+    <div class="cover" id="cov">${peek ? '按住卡片查看身份牌 · 放開即重新遮蔽' : '撳一下翻開身份牌'}</div>
     ${!first && me.canAssassinate && !['end', 'assassin'].includes(g.phase) ? '<button class="btn evil big" id="early">🗡️ 提前刺殺</button>' : ''}
     <button class="btn big" id="ok">我記住了</button></div>`, (el) => {
     const eb = $('#early', el); if (eb) eb.onclick = () => { const hunt = g.settings && g.settings.board === 'unfaithful'; if (!confirm(hunt ? '確定提前刺殺？\n紅方會即時亮明身份（奧伯倫除外）。你可以先指認不忠僕從，也可以跳過，直接刺殺。' : '確定提前刺殺？\n紅方會即時亮明身份（奧伯倫除外），你要喺圓桌上揀一位玩家刺殺：刺中梅林紅方即勝，刺錯藍方即勝。')) return; closeModal(); act('earlyassassin'); };
     const f = $('#flip', el); const rv = $('.reveal', el);
-    // Anti-peek (Stage 3): the card is masked by default. Press-and-hold to
-    // view; releasing (or lifting the finger) masks it again immediately, so
-    // nobody beside you or on a shared screen can read it over your shoulder.
-    // "我記住了" is the confirm-read close. Keyboard: hold Enter/Space.
+    // 網殺 (mic on): anti-peek (Stage 3) — the card is masked by default.
+    // Press-and-hold to view; releasing (or lifting the finger) masks it
+    // again immediately, so nobody beside you or on a shared screen can
+    // read it over your shoulder. "我記住了" is the confirm-read close.
+    // Keyboard: hold Enter/Space.
+    // 面殺 (mic off): old click-to-flip — tap once to reveal, stays open;
+    // tap again to mask. Keyboard: Enter/Space toggles.
     let revealed = false, burstDone = false;
     const reveal = () => {
       if (revealed) return; revealed = true;
@@ -2116,16 +2122,23 @@ function showRole(first) {
       $('#kn', el).classList.add('hidden');
       $('#cov', el).classList.remove('hidden');
     };
+    const toggle = () => { revealed ? mask() : reveal(); };
     f.setAttribute('tabindex', '0');
     f.setAttribute('role', 'button');
-    f.setAttribute('aria-label', '按住查看身份牌，放開即遮蔽');
-    f.addEventListener('pointerdown', (e) => { e.preventDefault(); reveal(); });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => f.addEventListener(ev, mask));
-    f.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); reveal(); } });
-    f.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') mask(); });
-    // Losing the window (e.g. switching apps mid-hold) must never leave the
-    // card revealed on screen.
-    window.addEventListener('blur', mask, { once: true });
+    if (peek) {
+      f.setAttribute('aria-label', '按住查看身份牌，放開即遮蔽');
+      f.addEventListener('pointerdown', (e) => { e.preventDefault(); reveal(); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => f.addEventListener(ev, mask));
+      f.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); reveal(); } });
+      f.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') mask(); });
+      // Losing the window (e.g. switching apps mid-hold) must never leave the
+      // card revealed on screen.
+      window.addEventListener('blur', mask, { once: true });
+    } else {
+      f.setAttribute('aria-label', '撳一下翻開身份牌');
+      f.addEventListener('click', toggle);
+      f.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); toggle(); } });
+    }
     $('#ok', el).onclick = closeModal;
   }, !!first);
 }

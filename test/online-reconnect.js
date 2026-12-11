@@ -88,6 +88,8 @@ async function waitSelect(host) {
   assert(seatOf(host.st, p2.st.meId) && !seatOf(host.st, p2.st.meId).empty, 'seat is kept while reconnecting');
   assert(host.st.seated === 5, 'members are kept while reconnecting');
   const p2b = await mk(url, '五2', p2.pid);
+  // A re-hello does not guarantee the first state has landed yet.
+  await until(() => p2b.st, 5000);
   await until(() => { const s = seatOf(host.st, p2.st.meId); return s && s.online === true && !s.reconnecting; }, 3000);
   assert(p2b.st.mySeat === 2, 'reconnected player keeps their seat');
   assert(p2b.st.code === room, 'reconnected player is back in the same room');
@@ -193,6 +195,9 @@ async function waitSelect(host) {
   const p4b = await mk(url2, '乙4', p4.pid);
   const p2e = await mk(url2, '乙2', p2d.pid);
   ds[3] = p4b; ds[1] = p2e;
+  // A fresh hello does not guarantee the first state has landed yet; wait
+  // for it before anyone reads these clients' state.
+  await until(() => p4b.st && p2e.st, 5000);
   await until(() => h.st.game.seats.every(s => s.online === true), 5000);
 
   // G. Reconnect mid-game: p3 drops during the round-1 vote, then comes back
@@ -221,8 +226,8 @@ async function waitSelect(host) {
   assert(appSrc.includes('recon-pill'), 'reconnecting pill class is used');
   assert(appSrc.includes('s.reconnecting'), 'seat render reads the reconnecting flag');
   assert(cssSrc.includes('.recon-pill'), 'reconnecting pill is styled');
-  assert(indexSrc.includes('app.js?v=140'), 'index.html loads app.js v140');
-  assert(indexSrc.includes('style.css?v=122'), 'index.html loads style.css v122');
+  assert(indexSrc.includes('app.js?v=141'), 'index.html loads app.js v141');
+  assert(indexSrc.includes('style.css?v=123'), 'index.html loads style.css v123');
 
   console.log('online-reconnect tests passed');
   killAll();

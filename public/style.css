@@ -1661,6 +1661,12 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .floor-pause{margin-left:8px;color:#9a3412;font-size:13px}
 .floor-acts{display:flex;gap:8px;flex-wrap:wrap}
 .floor-acts .btn{margin:0}
+/* Stage 4: raised-hands list, host duration pills, push-to-talk held state. */
+.hands-list{display:flex;flex-wrap:wrap;gap:6px}
+.speak-durs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.speak-durs button{border:1px solid var(--gold);background:#fff;border-radius:999px;padding:4px 10px;font-size:13px;color:#1d2333;cursor:pointer}
+.speak-durs button.on{background:linear-gradient(180deg,#f6dc96,#cf9f45);border-color:#d8a93b;font-weight:800}
+.gamebar-ptt:active{background:#ffe9a8}
 .card.pick-ready{border:2px solid #9a3412}
 .card.pick-live{box-shadow:inset 0 0 0 3px #e23b00}
 .phase.pick-team{color:#9a3412;font-size:20px;font-weight:900}

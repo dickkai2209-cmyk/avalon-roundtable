@@ -419,13 +419,16 @@ function armPhaseTimer(room) {
   // Phase clocks are an online-mode (mic on) feature. Face-to-face keeps the
   // old untimed flow: no countdown, no auto-defaults.
   if (!micMode(room)) { clearPhaseTimer(room); g.phaseEndsAt = 0; g._timedKey = ''; return; }
+  let ms = PHASE_MS[g.phase];
+  // Stage 4: the team discussion clock follows the speaking mode — the
+  // open-mic round length (or no clock when unlimited), the full-speaker
+  // backstop in turn mode, the old backstop in hand mode.
+  if (g.phase === 'team') ms = teamDiscussMs(room);
+  if (!ms) { clearPhaseTimer(room); g.phaseEndsAt = 0; g._timedKey = ''; return; }
   const key = phaseKey(g);
   if (g._timedKey === key) return;
   clearPhaseTimer(room);
   g._timedKey = key;
-  let ms = PHASE_MS[g.phase];
-  if (g.phase === 'team') ms = TEAM_DISCUSS_MS;
-  if (!ms) { g.phaseEndsAt = 0; return; }
   g.phaseEndsAt = Date.now() + ms;
   const token = key;
   phaseTimers.set(room.code, setTimeout(() => {
@@ -447,6 +450,10 @@ async function phaseTimeout(room) {
       // Discussion time is up: force the floor into select so the leader picks.
       const f = floors.get(room.code);
       if (f && f.status === 'speak') finishSpeaking(room);
+      // Hand mode has no floor: end the grant and clear raised hands so the
+      // leader can pick. Open mode needs nothing — the leader can already
+      // propose at any time.
+      if (voiceMode(room) === 'hand') { revokeGrant(room); room.hands = {}; }
       break;
     }
     case 'vote': {
@@ -665,7 +672,7 @@ async function act(room, pid, type, data) {
       if (!isHost) return '只有房主可以修改';
       const live = g && g.phase !== 'end';
       const keys = Object.keys(data || {});
-      const onlyLive = keys.every(k => k === 'mic' || k === 'voice');
+      const onlyLive = keys.every(k => k === 'mic' || k === 'voice' || k === 'speakSecs' || k === 'handSecs' || k === 'openSecs');
       if (live && !onlyLive) return '遊戲進行中';
       if ('mic' in data) {
         room.settings.mic = !!data.mic;
@@ -676,7 +683,25 @@ async function act(room, pid, type, data) {
         if (!v) return '無效發言規則';
         room.settings.voice = v;
         room.settings.mic = true;
-        if (v !== 'hand') { room.hands = {}; room.voiceGrant = null; }
+        if (v !== 'hand') { room.hands = {}; revokeGrant(room); }
+      }
+      // Stage 4: speaking durations are host-only and live-changeable, even
+      // mid-game. A new value applies to the next speaker / grant / round;
+      // the running timer is only changed by ＋15 秒.
+      if ('speakSecs' in data) {
+        const v = Number(data.speakSecs);
+        if (!SPEAK_SECS.includes(v)) return '發言秒數無效';
+        room.settings.speakSecs = v;
+      }
+      if ('handSecs' in data) {
+        const v = Number(data.handSecs);
+        if (!HAND_SECS.includes(v)) return '放麥秒數無效';
+        room.settings.handSecs = v;
+      }
+      if ('openSecs' in data) {
+        const v = Number(data.openSecs);
+        if (!OPEN_SECS.includes(v)) return '自由麥秒數無效';
+        room.settings.openSecs = v;
       }
       if (onlyLive) return null;
       if ('board' in data) {
@@ -909,8 +934,16 @@ async function act(room, pid, type, data) {
       if (!isSeatedPid(room, pid)) return '請先就座';
       room.hands = room.hands || {};
       const id = pubId(pid);
-      if (data && data.up) room.hands[id] = true;
-      else { delete room.hands[id]; if (room.voiceGrant === id) room.voiceGrant = null; }
+      if (data && data.up) {
+        // Stage 4: at most 2 raises per player per discussion round.
+        const key = raiseKey(room);
+        if (!room.raiseCounts || room.raiseCounts.key !== key) room.raiseCounts = { key, counts: {} };
+        const counts = room.raiseCounts.counts;
+        if (room.hands[id]) return null;
+        if ((counts[id] || 0) >= 2) return '每輪最多舉手兩次';
+        counts[id] = (counts[id] || 0) + 1;
+        room.hands[id] = true;
+      } else { delete room.hands[id]; if (room.voiceGrant === id) revokeGrant(room); }
       return null;
     }
     case 'grant': {
@@ -918,8 +951,10 @@ async function act(room, pid, type, data) {
       const leader = g && g.phase !== 'end' && g.seats[g.leader] ? g.seats[g.leader] : null;
       if (room.hostPid !== pid && !(leader && leader.pid === pid)) return '只有房主或隊長可以放麥';
       const id = String((data && data.id) || '');
+      if (id && !(room.hands || {})[id]) return '請先舉手';
+      revokeGrant(room);
       room.voiceGrant = id || null;
-      if (id) muteExcept(room, null);
+      if (id) { delete room.hands[id]; muteExcept(room, null); armGrantTimer(room); }
       return null;
     }
     case 'discover': {
@@ -955,10 +990,48 @@ async function act(room, pid, type, data) {
       }
       if (data.op === 'skip') {
         if (room.hostPid !== pid) return '只有房主可以跳過發言';
+        // Stage 4: in hand mode the current speaker is the grant holder.
+        if (voiceMode(room) === 'hand') {
+          if (!room.voiceGrant) return '依家冇人發言';
+          revokeGrant(room);
+          return null;
+        }
+        if (voiceMode(room) === 'open') return '自由麥沒有指定發言者';
         const f = floors.get(room.code);
         if (!f || f.status !== 'speak' || !f.speaker || f.key !== (g.gid + ':' + (g.discuss || 0))) return '現在沒有發言輪次';
         if (Number(data.token) !== f.token) return null;
         advanceFloor(room, f.token);
+        return null;
+      }
+      if (data.op === 'add15') {
+        // Stage 4 host control: ＋15 秒 — the current speaker in turn mode,
+        // the grant holder in hand mode, the round clock in open mode.
+        if (room.hostPid !== pid) return '只有房主可以加時';
+        const mode = voiceMode(room);
+        if (mode === 'turn') {
+          const f = floors.get(room.code);
+          if (!f || f.status !== 'speak' || !f.speaker || f.key !== (g.gid + ':' + (g.discuss || 0))) return '現在沒有發言輪次';
+          if (Number(data.token) !== f.token) return null;
+          return addFloorTime(room, 15000);
+        }
+        if (mode === 'hand') {
+          if (!room.voiceGrant) return '依家冇人發言';
+          rearmGrantTimer(room, Date.now() + Math.max(0, (room.voiceGrantDeadline || 0) - Date.now()) + 15000);
+          return null;
+        }
+        if (!g.phaseEndsAt) return '無限時唔使加時';
+        return extendPhaseTimer(room, 15000);
+      }
+      if (data.op === 'tovote') {
+        // Stage 4 host control: 立即進入投票 — end the discussion at once so
+        // the leader picks the team now (the vote itself follows the pick).
+        if (room.hostPid !== pid) return '只有房主可以跳過討論';
+        const f = floors.get(room.code);
+        if (f && f.status === 'speak') finishSpeaking(room);
+        revokeGrant(room);
+        room.hands = {};
+        clearPhaseTimer(room);
+        g.phaseEndsAt = 0;
         return null;
       }
       if (data.op === 'end') {
@@ -981,9 +1054,19 @@ async function act(room, pid, type, data) {
       const blocked = g.vetoBlocked[g.round] || [];
       if (ids.some(id => blocked.includes(id))) return '本輪被回避的玩家不能再入隊';
       if (micMode(room)) {
-        const f = floors.get(room.code);
-        const key = g.gid + ':' + (g.discuss || 0);
-        if (!f || f.status !== 'select' || f.key !== key) return '請先完成發言，再選擇隊伍';
+        // Stage 4: the speech gate follows the speaking mode. Turn mode
+        // waits for the floor to finish; hand mode waits for the grant to
+        // end; open mic never blocks the leader. (Before Stage 4 this
+        // required a turn-mode floor in every mode, so hand / open rooms
+        // could never propose at all.)
+        const mode = voiceMode(room);
+        if (mode === 'turn') {
+          const f = floors.get(room.code);
+          const key = g.gid + ':' + (g.discuss || 0);
+          if (!f || f.status !== 'select' || f.key !== key) return '請先完成發言，再選擇隊伍';
+        } else if (mode === 'hand') {
+          if (room.voiceGrant) return '請先等發言結束，再選擇隊伍';
+        }
       }
       g.team = ids; g.votes = {}; g.phase = 'vote';
       return null;
@@ -1188,6 +1271,8 @@ function viewFor(room, pid) {
     bubbles: companions.publicRoomSlice(room).bubbles,
     hands: Object.keys(room.hands || {}),
     voiceGrant: room.voiceGrant || null,
+    grant: grantView(room),
+    raiseCounts: currentRaiseCounts(room),
     preset, teamSizes: TEAM_SIZES[room.capacity], evilCount: EVIL_COUNT[room.capacity],
     game: null,
   };
@@ -1286,6 +1371,7 @@ function dropRoom(code) {
   const room = rooms.get(code);
   if (room) {
     clearPhaseTimer(room);
+    clearGrantTimer(room);
     for (const k of [...reconnectTimers.keys()]) if (k.startsWith(code + ':')) { clearTimeout(reconnectTimers.get(k)); reconnectTimers.delete(k); }
     for (const pid of memberList(room)) forgetPid(code, pid);
     for (const p of room.seats || []) if (p) forgetPid(code, p.pid);
@@ -1315,6 +1401,9 @@ function reviveRoom(raw) {
   // A restored mid-game room lost its live timer in the restart: drop the
   // stale key/deadline so armPhaseTimer starts a fresh phase clock.
   if (room.game) { delete room.game._timedKey; room.game.phaseEndsAt = 0; }
+  // Stage 4: a restored room also lost its live grant timer — drop the stale
+  // grant and raised hands rather than letting a dead mic stay open.
+  room.voiceGrant = null; room.voiceGrantDeadline = 0; room.hands = {};
   return room;
 }
 async function restoreRooms() {
@@ -1793,6 +1882,100 @@ function playerReconnecting(room, pid) {
   return !!(at && Date.now() - at >= PRESENCE_GRACE_MS && Date.now() - at < RECONNECT_MS);
 }
 const SPEAK_TURN_MS = Number(process.env.SPEAK_MS) > 0 ? Number(process.env.SPEAK_MS) : SPEAK_MS;
+// Stage 4 (online speaking modes): host-adjustable durations, live-changeable
+// through the settings action. Defaults follow the spec: turn 60s, hand 45s,
+// open 60s (0 = unlimited). An explicit SPEAK_MS / HAND_MS env (used by
+// tests for fast turns) wins over the room setting.
+const SPEAK_SECS = [30, 45, 60, 90, 120];
+const HAND_SECS = [30, 45, 60, 90];
+const OPEN_SECS = [0, 30, 45, 60, 90, 120];
+const HAND_MS_ENV = Number(process.env.HAND_MS) > 0 ? Number(process.env.HAND_MS) : 0;
+function speakMs(room) {
+  if (Number(process.env.SPEAK_MS) > 0) return SPEAK_TURN_MS;
+  const s = room && room.settings && room.settings.speakSecs;
+  return SPEAK_SECS.includes(s) ? s * 1000 : 60000;
+}
+function handMs(room) {
+  if (HAND_MS_ENV) return HAND_MS_ENV;
+  const s = room && room.settings && room.settings.handSecs;
+  return HAND_SECS.includes(s) ? s * 1000 : 45000;
+}
+function openMs(room) {
+  const s = room && room.settings && room.settings.openSecs;
+  if (s === 0) return 0;
+  if (OPEN_SECS.includes(s)) return s * 1000;
+  return TEAM_DISCUSS_MS;
+}
+// Whole-discussion clock for the team phase, by speaking mode. Turn mode
+// keeps the full round open long enough for every speaker (at least the old
+// 60s backstop); an explicit TEAM_DISCUSS_MS env still wins, so the older
+// tests that force selection with a 400ms clock keep working. Hand mode
+// keeps the old backstop. Open mode uses the host's round length, or no
+// clock at all when unlimited.
+const TEAM_DISCUSS_ENV = Number(process.env.TEAM_DISCUSS_MS) > 0;
+function teamDiscussMs(room) {
+  const mode = voiceMode(room);
+  if (mode === 'open') return openMs(room);
+  if (TEAM_DISCUSS_ENV) return TEAM_DISCUSS_MS;
+  if (mode === 'turn') {
+    const g = room && room.game;
+    const n = g && Array.isArray(g.seats) ? g.seats.length : 5;
+    return Math.max(60000, n * speakMs(room));
+  }
+  return TEAM_DISCUSS_MS;
+}
+// Hand-mode grant timers live in this module-level map, NOT on the room:
+// roomSnapshot() JSON-serialises the room and a Timeout is circular (same
+// reason as phaseTimers and reconnectTimers).
+const grantTimers = new Map();
+function clearGrantTimer(room) {
+  if (!room) return;
+  const t = grantTimers.get(room.code);
+  if (t) { clearTimeout(t); grantTimers.delete(room.code); }
+}
+// Revoke the current grant (timeout, host skip, disconnect, mode change):
+// the holder's published mic is dropped so nobody keeps talking.
+function revokeGrant(room) {
+  if (!room) return;
+  clearGrantTimer(room);
+  const id = room.voiceGrant;
+  room.voiceGrant = null;
+  room.voiceGrantDeadline = 0;
+  if (!id) return;
+  const m = voicePub.get(room.code);
+  if (!m) return;
+  for (const pid of [...m.keys()]) if (pubId(pid) === id) voiceDrop(room, pid);
+}
+function armGrantTimer(room) {
+  const ms = handMs(room);
+  room.voiceGrantMs = ms;
+  rearmGrantTimer(room, Date.now() + ms);
+}
+function rearmGrantTimer(room, deadline) {
+  clearGrantTimer(room);
+  room.voiceGrantDeadline = deadline;
+  grantTimers.set(room.code, setTimeout(() => {
+    grantTimers.delete(room.code);
+    if (!rooms.has(room.code)) return;
+    revokeGrant(room);
+    broadcast(room);
+  }, Math.max(0, deadline - Date.now())));
+}
+function grantView(room) {
+  const id = room && room.voiceGrant;
+  if (!id) return null;
+  const dl = room.voiceGrantDeadline || 0;
+  return { id, ms: room.voiceGrantMs || handMs(room), deadline: dl, remainingMs: Math.max(0, dl - Date.now()) };
+}
+function raiseKey(room) {
+  const g = room && room.game;
+  return g ? g.gid + ':' + (g.discuss || 0) : 'lobby';
+}
+function currentRaiseCounts(room) {
+  const rc = room && room.raiseCounts;
+  if (!rc || rc.key !== raiseKey(room)) return {};
+  return { ...(rc.counts || {}) };
+}
 let floorSerial = 1;
 const DISCOVER_RADIUS_KM = 15;
 const DISCOVER_TTL_MS = Number(process.env.DISCOVER_TTL_MS) > 0 ? Number(process.env.DISCOVER_TTL_MS) : 15 * 60 * 1000;
@@ -1802,6 +1985,9 @@ function silenceRoom(room) {
   if (!room) return;
   room.says = [];
   clearFloor(room);
+  clearGrantTimer(room);
+  room.voiceGrant = null;
+  room.voiceGrantDeadline = 0;
   const m = voicePub.get(room.code);
   voicePub.delete(room.code);
   if (m) for (const pid of m.keys()) { const id = pubId(pid); io.to(room.code).emit('voice:state', { id, on: false }); io.to(room.code).emit('voice:gone', { id }); }
@@ -1886,6 +2072,9 @@ function markMaybeOffline(room, pid) {
     const f = floors.get(room.code);
     const speaking = f && !f.paused && f.order[f.index] && f.order[f.index].pid === pid;
     if (speaking) advanceFloor(room, f.token);
+    // Stage 4: a disconnected grant holder loses the mic at once (same
+    // grace as the speaking skip above); the host can grant someone else.
+    if (room.voiceGrant && room.voiceGrant === pubId(pid)) revokeGrant(room);
     // Stage 2: a confirmed-gone player in an online game defaults their
     // pending vote / quest card at once, so the phase settles as soon as
     // the remaining online players have acted instead of waiting out the
@@ -1974,6 +2163,51 @@ function finishSpeaking(room) {
   muteExcept(room, null);
   return true;
 }
+function scheduleFloorTimeout(room) {
+  const f = floors.get(room.code);
+  if (!f || f.status === 'select' || f.paused || !f.speaker) return;
+  clearTimeout(f.timer);
+  const wait = Math.max(0, (f.deadline || 0) - Date.now());
+  if (!wait) return;
+  const token = f.token;
+  f.timer = setTimeout(() => {
+    if (!rooms.has(room.code)) return;
+    const cur = floors.get(room.code);
+    if (!cur || cur.paused || cur.token !== token) return;
+    if (advanceFloor(room, token)) broadcast(room);
+  }, wait);
+}
+// Stage 4 host control: ＋15 秒 on the current speaker's turn. The token is
+// unchanged, so the speaker's own 結束發言 button keeps working.
+function addFloorTime(room, extraMs) {
+  const f = floors.get(room.code);
+  if (!f || f.status === 'select' || !f.speaker) return '現在沒有發言輪次';
+  clearTimeout(f.timer);
+  f.timer = null;
+  if (f.paused) f.remainingMs = Math.max(0, f.remainingMs || 0) + extraMs;
+  else {
+    f.deadline = Date.now() + Math.max(0, (f.deadline || 0) - Date.now()) + extraMs;
+    f.remainingMs = f.deadline - Date.now();
+    scheduleFloorTimeout(room);
+  }
+  return null;
+}
+// Stage 4 host control: ＋15 秒 on the current phase clock (open mode).
+// Mirrors armPhaseTimer's timer body so the same phaseTimeout runs.
+function extendPhaseTimer(room, extraMs) {
+  const g = room && room.game;
+  if (!g || !g.phaseEndsAt) return '依家冇計時';
+  const left = Math.max(0, g.phaseEndsAt - Date.now()) + extraMs;
+  clearPhaseTimer(room);
+  g.phaseEndsAt = Date.now() + left;
+  const token = g._timedKey;
+  phaseTimers.set(room.code, setTimeout(() => {
+    phaseTimers.delete(room.code);
+    if (!rooms.has(room.code) || !room.game || room.game._timedKey !== token) return;
+    phaseTimeout(room).catch(e => console.error('phaseTimeout', e));
+  }, left));
+  return null;
+}
 function armFloor(room) {
   const f = floors.get(room.code);
   if (!f || f.status === 'select') return;
@@ -1989,16 +2223,14 @@ function armFloor(room) {
   f.speakerPid = cur.pid;
   f.seat = cur.seat;
   f.paused = false;
-  f.remainingMs = f.ms;
-  f.deadline = Date.now() + f.ms;
+  // Stage 4: each speaker takes the host's current per-speaker setting, so
+  // a mid-discussion change applies to the next speaker, not the last one.
+  const ms = speakMs(room);
+  f.ms = ms;
+  f.remainingMs = ms;
+  f.deadline = Date.now() + ms;
   f.token += 1;
-  const token = f.token;
-  f.timer = setTimeout(() => {
-    if (!rooms.has(room.code)) return;
-    const cur = floors.get(room.code);
-    if (!cur || cur.paused || cur.token !== token) return;
-    if (advanceFloor(room, token)) broadcast(room);
-  }, f.ms);
+  scheduleFloorTimeout(room);
   if (prevPid && prevPid !== cur.pid) voiceDrop(room, prevPid);
   muteExcept(room, cur.pid);
 }
@@ -2023,13 +2255,7 @@ function resumeFloor(room) {
   f.paused = false;
   const wait = f.remainingMs;
   f.deadline = Date.now() + wait;
-  const token = f.token;
-  f.timer = setTimeout(() => {
-    if (!rooms.has(room.code)) return;
-    const cur = floors.get(room.code);
-    if (!cur || cur.paused || cur.token !== token) return;
-    if (advanceFloor(room, token)) broadcast(room);
-  }, wait);
+  scheduleFloorTimeout(room);
   return null;
 }
 function advanceFloor(room, token) {
@@ -2057,12 +2283,15 @@ function beginFloor(room) {
   const idxs = speakOrder(g.n, g.leader, g.seats.map(s => !!s));
   const order = idxs.map(i => ({ id: g.seats[i].id, pid: g.seats[i].pid, seat: i + 1 }));
   if (!order.length) return;
-  floors.set(room.code, { id: floorSerial++, token: 0, discuss: g.discuss || 0, key: g.gid + ':' + (g.discuss || 0), status: 'speak', selectId: null, skipped: false, paused: false, remainingMs: SPEAK_TURN_MS, order, index: 0, ms: SPEAK_TURN_MS, timer: null, speaker: null, speakerPid: null, seat: null, deadline: 0 });
+  const ms = speakMs(room);
+  floors.set(room.code, { id: floorSerial++, token: 0, discuss: g.discuss || 0, key: g.gid + ':' + (g.discuss || 0), status: 'speak', selectId: null, skipped: false, paused: false, remainingMs: ms, order, index: 0, ms, timer: null, speaker: null, speakerPid: null, seat: null, deadline: 0 });
   armFloor(room);
 }
 function syncFloor(room) {
   if (!room) return;
   const g = room.game;
+  // A grant only lives while the game is in a hand-mode team discussion.
+  if (!micMode(room) || !g || g.phase !== 'team' || voiceMode(room) !== 'hand') revokeGrant(room);
   if (!micMode(room) || !g || g.phase !== 'team' || voiceMode(room) !== 'turn') { clearFloor(room); return; }
   const key = g.gid + ':' + (g.discuss || 0);
   const cur = floors.get(room.code);

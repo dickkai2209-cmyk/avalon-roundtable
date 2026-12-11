@@ -24,6 +24,69 @@
   const seated = () => { try { return !!hooks.seated(); } catch (e) { return false; } };
   const inRoom = () => { try { return !!hooks.inRoom(); } catch (e) { return false; } };
   const modeOn = () => { try { return hooks.mode() === true; } catch (e) { return false; } };
+  const voiceMode = () => { try { return (hooks.voiceMode && hooks.voiceMode()) || 'turn'; } catch (e) { return 'turn'; } };
+  // Stage 4: push-to-talk — holding the button talks, releasing mutes. If
+  // the user releases before getUserMedia resolves, pttStopPending turns
+  // the mic straight back off once it lands.
+  let pttStopPending = false;
+  function ptt(down) {
+    if (!modeOn()) return;
+    if (down) { pttStopPending = false; if (!micOn && !starting) toggle(); }
+    else if (micOn) toggle();
+    else if (starting) pttStopPending = true;
+  }
+  function micState() { return micOn; }
+  // Stage 4: 10s-left warning beep (two short tones). The visual half is
+  // the shared .phase-time.urgent style, applied by the app's phase ticker
+  // to any countdown span carrying .phase-time[data-deadline].
+  const warnedKeys = new Set();
+  function beep() {
+    const ctx = ensureCtx();
+    if (!ctx || ctx.state !== 'running') return;
+    try {
+      const t0 = ctx.currentTime;
+      [0, 0.16].forEach(dt => {
+        const o = ctx.createOscillator(), gn = ctx.createGain();
+        o.frequency.value = 880;
+        gn.gain.setValueAtTime(0.0001, t0 + dt);
+        gn.gain.exponentialRampToValueAtTime(0.08, t0 + dt + 0.02);
+        gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.12);
+        o.connect(gn); gn.connect(ctx.destination);
+        o.start(t0 + dt); o.stop(t0 + dt + 0.14);
+      });
+    } catch (e) {}
+  }
+  function warnOnce(key) { if (warnedKeys.has(key)) return; warnedKeys.add(key); beep(); }
+  // Stage 4: open-mic hand-over reminder — anyone talking continuously for
+  // 45s gets a light nudge. Turn / hand modes already have timers.
+  const talkSince = Object.create(null);
+  const remindedTalk = Object.create(null);
+  function seatName(id) {
+    if (!id) return '有人';
+    try {
+      const el = document.querySelector('.rt .st[data-id="' + id + '"]');
+      const seat = el && (el.dataset.seat || el.dataset.sid);
+      return seat ? seat + '號座' : '有人';
+    } catch (e) { return '有人'; }
+  }
+  function checkLongTalk() {
+    if (!modeOn() || voiceMode() !== 'open') return;
+    const now = Date.now();
+    for (const id of Object.keys(talking)) {
+      if (talking[id]) {
+        if (!talkSince[id]) talkSince[id] = now;
+        else if (now - talkSince[id] >= 45000 && !remindedTalk[id]) {
+          remindedTalk[id] = true;
+          const who = (id === myId() || id === 'self') ? '你' : seatName(id);
+          const text = who + '已經連續講咗 45 秒，不如交棒俾其他人講下啦';
+          setNote(text, '');
+          if (typeof window !== 'undefined' && window.dispatchEvent) {
+            try { window.dispatchEvent(new CustomEvent('avalon:note', { detail: text })); } catch (e) {}
+          }
+        }
+      } else { delete talkSince[id]; delete remindedTalk[id]; }
+    }
+  }
 
   function setNote(text, cls) { note = text || ''; noteCls = cls || ''; paint(); }
   function stripIcons() {
@@ -44,23 +107,33 @@
   }
   function tickFloor() {
     const el = document.querySelector('.floor-time');
-    if (!floor || !modeOn()) return;
-    if (floor.paused) {
-      const sec = Math.max(0, Math.ceil((floor.remainingMs || 0) / 1000));
-      const held = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-      if (el && el.textContent !== held) el.textContent = held;
-      return;
+    if (floor && modeOn()) {
+      if (floor.paused) {
+        const sec = Math.max(0, Math.ceil((floor.remainingMs || 0) / 1000));
+        const held = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+        if (el && el.textContent !== held) el.textContent = held;
+      } else {
+        const left = Math.max(0, floor.deadline - Date.now());
+        const sec = Math.ceil(left / 1000);
+        const text = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+        if (el && el.textContent !== text) el.textContent = text;
+        if (left <= 10000 && left > 0) warnOnce('floor:' + floor.token);
+        if (left <= 0 && floor.token !== floorStopped && floor.speaker === myId() && micOn) {
+          floorStopped = floor.token;
+          token++; micOn = false; starting = false;
+          stopLocal(); dropSenders();
+          if (socket) socket.emit('voice:mic', { on: false }, () => {});
+        }
+      }
     }
-    const left = Math.max(0, floor.deadline - Date.now());
-    const sec = Math.ceil(left / 1000);
-    const text = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-    if (el && el.textContent !== text) el.textContent = text;
-    if (left <= 0 && floor.token !== floorStopped && floor.speaker === myId() && micOn) {
-      floorStopped = floor.token;
-      token++; micOn = false; starting = false;
-      stopLocal(); dropSenders();
-      if (socket) socket.emit('voice:mic', { on: false }, () => {});
-    }
+    if (!modeOn()) return;
+    // Stage 4: the same 10s beep for a hand-mode grant countdown.
+    document.querySelectorAll('.grant-time[data-deadline]').forEach(elm => {
+      const dl = Number(elm.dataset.deadline || 0);
+      if (!dl) return;
+      const left = dl - Date.now();
+      if (left <= 10000 && left > 0) warnOnce('grant:' + dl);
+    });
   }
   function ensureFloorClock() {
     if (!floorTimer) floorTimer = setInterval(tickFloor, 250);
@@ -185,6 +258,7 @@
       if (next !== prev) { talking[id] = next; changed = true; }
     }
     if (changed) markTalk();
+    checkLongTalk();
     document.querySelectorAll('.rt .st').forEach(el => {
       const id = el.dataset.id;
       const talk = !!(id && liveFor(id) && talking[id]);
@@ -211,6 +285,9 @@
   }
   function roomOff() {
     token++; micOn = false; starting = false; floor = null; floorStopped = 0;
+    pttStopPending = false;
+    for (const k of Object.keys(talkSince)) delete talkSince[k];
+    for (const k of Object.keys(remindedTalk)) delete remindedTalk[k];
     const id = myId(); if (id) roster[id] = false;
     stopLocal(); dropSenders(); closeAll();
     for (const k of Object.keys(roster)) delete roster[k];
@@ -384,6 +461,7 @@
       localStream = stream; localTrack = stream.getAudioTracks()[0] || null;
       if (!localTrack) { stream.getTracks().forEach(t => t.stop()); starting = false; setNote('找不到可用的麥克風。', 'bad'); return; }
       micOn = true; starting = false;
+      if (pttStopPending) { pttStopPending = false; toggle(); return; }
       const id = myId(); if (id) roster[id] = true;
       watch(id || 'self', stream);
       if (!socket) { roomOff(); setNote('未連上伺服器，已停止麥克風。', 'bad'); return; }
@@ -444,5 +522,5 @@
     if (audio) audio.muted = !!mutedPeers[id];
     return !!mutedPeers[id];
   }
-  window.AvalonVoice = { attach, sync, paint, toggle, listen, hardOff, roomOff, glyph, presence, afterRender, barHtml, debug, audioStats, stripIcons, mutePeer };
+  window.AvalonVoice = { attach, sync, paint, toggle, ptt, micState, listen, hardOff, roomOff, glyph, presence, afterRender, barHtml, debug, audioStats, stripIcons, mutePeer };
 })();

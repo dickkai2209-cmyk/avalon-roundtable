@@ -2902,9 +2902,20 @@ function voiceDock() {
   if (mode === 'hand') {
     const up = (S.hands || []).includes(S.meId);
     const canGrant = S.isHost || (S.game && S.game.phase !== 'end' && S.game.leaderId === S.meId);
-    hands = `<div class="hands"><button type="button" class="btn sm ${up ? 'ghost' : ''}" data-a="hand" data-up="${up ? '0' : '1'}">${up ? '放下手' : '舉手'}</button>${canGrant ? (S.hands || []).map(id => `<button type="button" class="btn sm ghost" data-a="grant" data-id="${esc(id)}">放麥 ${esc(id.slice(0, 4))}</button>`).join('') + '<button type="button" class="btn sm ghost" data-a="grant" data-id="">收回</button>' : ''}</div>`;
+    const myRaises = (S.raiseCounts && S.raiseCounts[S.meId]) || 0;
+    const grantName = (id) => { const p = P(id); return (p && p.name && p.name !== '?') ? p.name : id.slice(0, 4); };
+    hands = `<div class="hands"><button type="button" class="btn sm ${up ? 'ghost' : ''}" data-a="hand" data-up="${up ? '0' : '1'}">${up ? '放下手' : '舉手'}</button><span class="tiny muted">你已舉手 ${myRaises}/2</span>${canGrant ? (S.hands || []).map(id => `<button type="button" class="btn sm ghost" data-a="grant" data-id="${esc(id)}">放麥 ${esc(grantName(id))}（${(S.raiseCounts && S.raiseCounts[id]) || 0}/2）</button>`).join('') + (S.voiceGrant ? '<button type="button" class="btn sm ghost" data-a="grant" data-id="">收回</button>' : '') : ''}</div>`;
   }
-  return `<div class="voice-dock" data-voice="${mode}"><div class="row between"><b>麥克風 · ${label}</b><button type="button" class="btn sm voice-main" data-a="mic">${mode === 'hand' ? '開麥' : '開／關麥'}</button></div><div class="tiny muted">瀏覽器會做回音消除同降噪。未有付費 TURN，部分網絡未必接通。</div>${switches}${hands}</div>`;
+  return `<div class="voice-dock" data-voice="${mode}"><div class="row between"><b>麥克風 · ${label}</b><button type="button" class="btn sm voice-main" data-a="mic">${mode === 'hand' ? '開麥' : '開／關麥'}</button></div><div class="tiny muted">瀏覽器會做回音消除同降噪。未有付費 TURN，部分網絡未必接通。</div>${switches}${S.isHost ? speakDurHtml(mode) : ''}${hands}</div>`;
+}
+// Stage 4: host-adjustable speaking durations. Turn: per-speaker seconds.
+// Hand: seconds per grant. Open: whole-round seconds, or unlimited.
+function speakDurHtml(mode) {
+  const s = (S && S.settings) || {};
+  const btns = (k, cur, opts) => opts.map(v => `<button type="button" data-a="speakset" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${v === 0 ? '無限' : v + '秒'}</button>`).join('');
+  if (mode === 'turn') return `<div class="speak-durs"><span class="tiny muted">每人發言</span>${btns('speakSecs', s.speakSecs || 60, [30, 45, 60, 90, 120])}</div>`;
+  if (mode === 'hand') return `<div class="speak-durs"><span class="tiny muted">每次放麥</span>${btns('handSecs', s.handSecs || 45, [30, 45, 60, 90])}</div>`;
+  return `<div class="speak-durs"><span class="tiny muted">全輪討論</span>${btns('openSecs', s.openSecs == null ? 60 : s.openSecs, [30, 45, 60, 90, 120, 0])}</div>`;
 }
 function clothDock() {
   if (!S || !S.isHost || (S.game && S.game.phase !== 'end')) return '';
@@ -3034,7 +3045,11 @@ function gamebarHtml(g, me, isLeader, teamOpen, selCount, need) {
     primary = `<button type="button" class="btn evil gamebar-primary" data-a="assassinate">確認刺殺</button>`;
   }
   if (!primary && !micOn) return '';
-  return `<div class="gamebar" role="toolbar" aria-label="對局操作">${micOn ? `<button type="button" class="btn ghost gamebar-mic" data-a="mic" aria-label="開關麥克風">🎙️ 開／關麥</button>` : ''}${primary}</div>`;
+  // Stage 4: push-to-talk — hold to speak, release to mute. Only offered
+  // when this player is allowed to talk right now.
+  const mode = (S.settings && S.settings.voice) || 'turn';
+  const canPtt = micOn && g.phase === 'team' && (mode === 'open' || (mode === 'turn' && S.floor && S.floor.speaker === S.meId) || (mode === 'hand' && S.voiceGrant === S.meId));
+  return `<div class="gamebar" role="toolbar" aria-label="對局操作">${micOn ? `<button type="button" class="btn ghost gamebar-mic" data-a="mic" aria-label="開關麥克風">🎙️ 開／關麥</button>` : ''}${canPtt ? `<button type="button" class="btn ghost gamebar-ptt" data-a="ptt" aria-label="按住講話">🎙️ 按住講話</button>` : ''}${primary}</div>`;
 }
 function gameHtml() {
   const g = S.game; const me = g.me; const meId = S.meId;
@@ -3059,6 +3074,7 @@ function gameHtml() {
     if (isLeader && skipped) panel = `<div class="phase pick-team">請選擇隊伍</div><div class="small skip-note">已連續兩次派隊不通過，直接由隊長選隊</div>${countLine}`;
     else if (isLeader && picking) panel = `<div class="phase pick-team">請選擇隊伍</div>${countLine}`;
     else if (isLeader && talking) panel = `<div class="phase">👑 你是隊長</div><div class="small muted">全員發言後先可以選擇隊伍</div>`;
+    else if (isLeader && micOn && ((S.settings && S.settings.voice) || 'turn') === 'hand' && S.voiceGrant) panel = `<div class="phase">👑 你是隊長</div><div class="small muted">有人發言緊，等佢講完先可以選擇隊伍</div>`;
     else if (isLeader) panel = `<div class="phase">👑 你是隊長</div>${countLine}`;
     else if (skipped) panel = `<div class="phase">已連續兩次派隊不通過，直接由隊長選隊</div>`;
     else if (picking) panel = `<div class="phase">隊長正在選擇隊伍</div>`;
@@ -3124,7 +3140,10 @@ function gameHtml() {
     panel = '';
   }
   center += sayLinesHtml();
-  const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (S.floor && S.floor.status === 'select'));
+  // Stage 4: team selection opens by speaking mode — turn waits for the
+  // floor to finish, hand waits for the grant to end, open never blocks.
+  const speakMode = (S.settings && S.settings.voice) || 'turn';
+  const teamOpen = g.phase === 'team' && isLeader && (!(S.settings && S.settings.mic === true) || (speakMode === 'turn' ? !!(S.floor && S.floor.status === 'select') : speakMode === 'hand' ? !S.voiceGrant : true));
   if (!actionPop && teamOpen && selCount === need && !teamAskOff) actionPop = teamAskHtml(g);
   const ladyPicking = g.phase === 'lady' && isLady && !(me && me.ladyPending);
   const selectable = (s) => teamOpen || (g.phase === 'assassin' && g.servantHunt === 'choose' && me && me.role === 'assassin' && s.id !== meId) || (g.phase === 'assassin' && g.servantHunt !== 'choose' && s.id !== meId && !s.evil && (g.defectorId ? g.defectorId === meId : (me && me.canAssassinate))) || (ladyPicking && s.id !== meId && !g.ladyUsed.includes(s.id)) || (g.phase === 'sword' && isLeader && g.team.includes(s.id) && s.id !== meId) || (g.phase === 'swordflip' && g.sword === meId && g.team.includes(s.id) && s.id !== meId);
@@ -3186,7 +3205,9 @@ function floorClock(msLeft) {
 }
 function floorBar() {
   if (!S || !S.game || S.game.phase !== 'team' || !S.settings || S.settings.mic !== true) return '';
-  if ((S.settings.voice || 'turn') !== 'turn') return '';
+  const mode = S.settings.voice || 'turn';
+  if (mode === 'hand') return grantBar();
+  if (mode === 'open') return openBar();
   const f = S.floor;
   if (!f || f.status === 'select') return f && f.status === 'select' ? '' : (S.isHost ? '<div class="card floorbar"><button type="button" class="btn sm" data-a="floorrestart">開始發言</button></div>' : '');
   const who = (S.game.seats || []).find(s => s.id === f.speaker);
@@ -3195,9 +3216,42 @@ function floorBar() {
   const label = f.ms === 90000 ? '1 分 30 秒' : (Math.round(f.ms / 1000) + ' 秒');
   const clock = paused ? floorClock(f.remainingMs || 0) : floorClock((f.deadline || 0) - Date.now());
   return `<div class="card floorbar" data-floor="${f.id}" data-token="${f.token}">
-    <div class="floor-who"><b>${esc(who ? who.name : '發言')}</b> · ${f.seat}號座 · <span class="floor-time" role="timer" data-deadline="${paused ? 0 : f.deadline}">${clock}</span>${paused ? '<span class="floor-pause">已暫停</span>' : ''}</div>
-    <div class="tiny muted">隊長面向圓心，右手邊先講，沿座位逆時針，隊長最後。每人 ${label}。</div>
-    <div class="floor-acts">${mine && !paused ? `<button type="button" class="btn sm" data-a="floorend" data-token="${f.token}">結束發言</button>` : ''}${S.isHost ? `<button type="button" class="btn ghost sm" data-a="${paused ? 'floorresume' : 'floorpause'}" data-token="${f.token}">${paused ? '繼續' : '暫停'}</button><button type="button" class="btn ghost sm" data-a="floorskip" data-token="${f.token}">跳過</button><button type="button" class="btn ghost sm" data-a="floorrestart">重新開始發言</button>` : ''}</div>
+    <div class="floor-who"><b>${esc(who ? who.name : '發言')}</b> · ${f.seat}號座 · <span class="floor-time phase-time" role="timer" data-deadline="${paused ? 0 : f.deadline}">${clock}</span>${paused ? '<span class="floor-pause">已暫停</span>' : ''}</div>
+    <div class="tiny muted">隊長面向圓心，右手邊先講，沿座位逆時針，隊長最後。每人 ${label}。剩 10 秒會響提示。</div>
+    <div class="floor-acts">${mine && !paused ? `<button type="button" class="btn sm" data-a="floorend" data-token="${f.token}">結束發言</button>` : ''}${S.isHost ? `<button type="button" class="btn ghost sm" data-a="flooradd15" data-token="${f.token}">＋15 秒</button><button type="button" class="btn ghost sm" data-a="${paused ? 'floorresume' : 'floorpause'}" data-token="${f.token}">${paused ? '繼續' : '暫停'}</button><button type="button" class="btn ghost sm" data-a="floorskip" data-token="${f.token}">跳過此人發言</button><button type="button" class="btn ghost sm" data-a="floortovote">立即進入投票</button><button type="button" class="btn ghost sm" data-a="floorrestart">重新開始發言</button>` : ''}</div>
+  </div>`;
+}
+// Stage 4: hand mode — who holds the mic, who has raised a hand, host grant
+// controls. The grant countdown reuses .phase-time so it ticks and turns
+// urgent under 10s with the shared ticker.
+function grantBar() {
+  const g = S.game;
+  const grant = S.grant;
+  const holder = grant ? (g.seats || []).find(s => s.id === grant.id) : null;
+  const handSecs = (S.settings && S.settings.handSecs) || 45;
+  const raised = (S.hands || []).map(id => {
+    const p = (g.seats || []).find(s => s.id === id) || P(id);
+    const n = (S.raiseCounts && S.raiseCounts[id]) || 0;
+    return `<span class="chip">${esc(p.name || '?')} · 舉手 ${n}/2</span>`;
+  }).join('');
+  const clock = grant ? `<span class="grant-time phase-time" role="timer" data-deadline="${grant.deadline}">${floorClock(grant.remainingMs || 0)}</span>` : '';
+  return `<div class="card floorbar grantbar">
+    <div class="floor-who">${grant ? `<b>${esc(holder ? holder.name : '發言')}</b> · ${holder ? holder.seat + '號座' : ''} · ${clock}` : '舉手控麥 · 未有人發言'}</div>
+    <div class="tiny muted">房主或隊長撳舉手嘅人放麥，每次 ${handSecs} 秒。舉手每人每輪最多兩次，剩 10 秒會響提示。</div>
+    ${raised ? `<div class="hands-list">${raised}</div>` : '<div class="tiny muted">暫時未有人舉手</div>'}
+    ${S.isHost ? `<div class="floor-acts">${grant ? `<button type="button" class="btn ghost sm" data-a="flooradd15">＋15 秒</button><button type="button" class="btn ghost sm" data-a="floorskip">跳過此人發言</button>` : ''}<button type="button" class="btn ghost sm" data-a="floortovote">立即進入投票</button></div>` : ''}
+  </div>`;
+}
+// Stage 4: open mic — the whole-round clock plus host controls.
+function openBar() {
+  const g = S.game;
+  const secs = (S.settings && S.settings.openSecs);
+  const label = secs === 0 ? '無限時' : '全輪 ' + (secs || 60) + ' 秒';
+  const clock = g.phaseEndsAt ? `<span class="phase-time" role="timer" data-deadline="${g.phaseEndsAt}">${floorClock(g.phaseEndsAt - Date.now())}</span>` : '<span class="tiny muted">無限時</span>';
+  return `<div class="card floorbar openbar">
+    <div class="floor-who">自由麥 · ${label} · ${clock}</div>
+    <div class="tiny muted">全輪自由發言。連續講 45 秒會有交棒提示。</div>
+    ${S.isHost ? `<div class="floor-acts">${g.phaseEndsAt ? `<button type="button" class="btn ghost sm" data-a="flooradd15">＋15 秒</button>` : ''}<button type="button" class="btn ghost sm" data-a="floortovote">立即進入投票</button></div>` : ''}
   </div>`;
 }
 function ladyChainHtml(log, seats, reveal) {
@@ -5174,6 +5228,9 @@ document.addEventListener('click', async (e) => {
     case 'floorresume': return act('floor', { op: 'resume', token: Number(el.dataset.token) });
     case 'floorskip': return act('floor', { op: 'skip', token: Number(el.dataset.token) });
     case 'floorrestart': return act('floor', { op: 'restart' });
+    case 'flooradd15': return act('floor', { op: 'add15', token: Number(el.dataset.token) || 0 });
+    case 'floortovote': return act('floor', { op: 'tovote' });
+    case 'speakset': return act('settings', { [el.dataset.k]: Number(el.dataset.v) });
     case 'discover': {
       if (!S || !S.isHost || discoverBusy) return;
       discoverBusy = true;
@@ -5336,6 +5393,22 @@ document.addEventListener('click', async (e) => {
     case 'rolepeek': { const k = el.dataset.r; return openModal(`<div class="flip on" style="cursor:default"><div class="in"><div class="face back"></div><div class="face front">${roleFace(k)}</div></div></div><p class="center" style="margin-top:14px">${ROLE[k].d}</p><button class="btn" id="ok">關閉</button>`, (m) => $('#ok', m).onclick = closeModal); }
   }
 });
+// Stage 4: push-to-talk — hold the gamebar button to speak, release to mute.
+// Delegated, so the re-rendered gamebar keeps working. Releasing anywhere
+// (or the window losing focus) always mutes, so a stray mic never stays hot.
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target && e.target.closest ? e.target.closest('[data-a="ptt"]') : null;
+  if (!el || !window.AvalonVoice || !AvalonVoice.ptt) return;
+  e.preventDefault();
+  AvalonVoice.ptt(true);
+});
+const pttUp = () => { if (window.AvalonVoice && AvalonVoice.ptt) AvalonVoice.ptt(false); };
+document.addEventListener('pointerup', pttUp);
+document.addEventListener('pointercancel', pttUp);
+window.addEventListener('blur', pttUp);
+// Stage 4: the open-mic 45s hand-over reminder arrives as an event from the
+// voice layer (the voice bar itself may not be on screen); show it as a toast.
+window.addEventListener('avalon:note', (e) => { if (e && e.detail) toast(e.detail); });
 render();
 window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, shareSheet, shareImageTo, campPlayed, topDrawnRole, topWinRateRole, shareRoleName, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, openModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
 })();

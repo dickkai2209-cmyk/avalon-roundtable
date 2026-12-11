@@ -95,6 +95,13 @@ const get = (p, token) => fetch('http://127.0.0.1:' + PORT + p, {
   const anon = await get('/api/gm/history');
   assert(anon.status === 401, 'no token gets 401 from /api/gm/history');
 
+  // Back button: any view with viewArg.from returns there (room sub-pages
+  // go back to the room, not home); 'go' carries from:'room' when the
+  // current view is the room, and preserves it across sub-pages.
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert(appSrc.includes("$('#backBtn').onclick = () => go(viewArg && viewArg.from ? viewArg.from : 'home');"), 'back button honours viewArg.from for any view');
+  assert(appSrc.includes("const from = view === 'room' ? 'room' : (viewArg && viewArg.from === 'room' ? 'room' : null);"), 'go preserves the room as the back target');
+
   // Frontend: GM history is a full page (like the personal history list),
   // not a modal. Rows open the shared game-detail page, and back returns
   // to the GM list.

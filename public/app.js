@@ -951,7 +951,7 @@ $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !m
 const modalQueue = [];
 function queueModal(fn) { if ($('#modal').classList.contains('hidden')) fn(); else modalQueue.push(fn); }
 function modalQueueNext() { const f = modalQueue.shift(); if (f) setTimeout(f, 120); }
-$('#backBtn').onclick = () => go(view === 'detail' && viewArg && viewArg.from ? viewArg.from : 'home');
+$('#backBtn').onclick = () => go(viewArg && viewArg.from ? viewArg.from : 'home');
 function go(v, arg) {
   const modal = $('#modal');
   if (modal && !modal.classList.contains('hidden')) closeModal();
@@ -4987,7 +4987,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'abandonseat': return confirmAbandon();
     case 'cancelroom': return openDissolveConfirm();
-    case 'go': return go(el.dataset.v);
+    case 'go': { const from = view === 'room' ? 'room' : (viewArg && viewArg.from === 'room' ? 'room' : null); return go(el.dataset.v, from ? { from } : null); }
     case 'reloadboard': return loadBoard();
     case 'invite': return inviteDialog();
     case 'role': return showRole(false);

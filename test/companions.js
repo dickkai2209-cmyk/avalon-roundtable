@@ -437,11 +437,11 @@ async function until(f, ms = 8000) {
     // Hatch result cards must resolve pet art through petSrc (data URIs
     // for the 4 new pets), not a hardcoded /img/pets/*.png — the new pets'
     // base PNGs were never pushed to the live server and 404 there.
+    const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'companions-ui.js'), 'utf8');
     assert(!uiSrc.includes('"/img/pets/${esc(m.art)}.png"'), 'hatch cards do not hardcode a PNG path');
     assert(uiSrc.includes('<img src="${esc(petSrc(m.art))}"'), 'hatch cards resolve art via petSrc');
     // Collection sorts by rarity (SSR, SR, R) and each cell shows its
     // rarity badge at the top-left.
-    const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'companions-ui.js'), 'utf8');
     assert(uiSrc.includes('RARITY_RANK = { SSR: 0, SR: 1, R: 2 }'), 'collection sorts SSR first, then SR, then R');
     assert(uiSrc.includes('cell-rarity'), 'collection cells carry a top-left rarity badge');
     const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'companions.css'), 'utf8');

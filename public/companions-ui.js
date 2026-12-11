@@ -95,7 +95,7 @@
     return `<div class="pdetail"><div class="pd-head"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"><div><h2>${esc(meta.name)} · 進化預覽</h2><div class="tiny muted">而家 Lv.${row.level} · ${esc(stageName(row.stage))}</div></div></div>
       ${cards}
       <button type="button" class="btn wide" data-a="petact" data-op="evolveconfirm" data-pet="${esc(id)}"${canNext ? '' : ' disabled'}>${canNext ? `確認進化去${stageName(first.stage)}` : '條件未夠，未可以進化'}</button>
-      <button type="button" class="btn ghost wide" data-a="petact" data-op="detail" data-pet="${esc(id)}">返回</button>
+      <button type="button" class="btn ghost wide" data-a="petact" data-op="backtodetail" data-pet="${esc(id)}">返回</button>
     </div>`;
   }
   function openEvolvePreview(id) {
@@ -169,22 +169,26 @@
   }
 
   async function act(op, data) {
-    // Opening a pet detail sheet is a view, not a server action — but
-    // tapping an owned pet in the collection also equips it directly, so
-    // there is no need to tap 出戰呢隻夥伴 afterwards. Unowned pets and
-    // the already-equipped pet just open the sheet as before.
+    // Tapping a pet in the collection equips it directly — no popup sheet.
+    // The hero at the top already shows the equipped pet's stats and the
+    // feed / pet / evolve buttons, so the detail sheet is not needed for
+    // owned pets. Unowned pets still open the locked preview.
     if (op === 'detail') {
       const id = data && data.pet;
-      if (id && econ && econ.pets && econ.pets[id] && econ.equipped !== id) {
-        try {
-          const r = await authed('/api/companions', { method: 'POST', body: JSON.stringify({ op: 'equip', pet: id }) });
-          econ = r; window.__econ = r;
-          if (typeof render === 'function') render();
-        } catch (e) { /* equip failed; still show the detail sheet */ }
+      if (id && econ && econ.pets && econ.pets[id]) {
+        if (econ.equipped !== id) {
+          try {
+            const r = await authed('/api/companions', { method: 'POST', body: JSON.stringify({ op: 'equip', pet: id }) });
+            econ = r; window.__econ = r;
+          } catch (e) { /* equip failed; stay on current pet */ }
+        }
+        if (typeof render === 'function') render();
+        return;
       }
       openPetDetail(id); return;
     }
-    // 升星進化 first shows the next two stages; the confirm inside the
+    // Back from the evolve preview to the pet detail sheet.
+    if (op === 'backtodetail') { openPetDetail(data && data.pet); return; }
     // preview posts the real evolve.
     if (op === 'evolve') { openEvolvePreview(data && data.pet); return; }
     // Buying first shows a confirm sheet (name, price, balance); the

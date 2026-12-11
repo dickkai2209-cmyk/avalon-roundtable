@@ -2545,6 +2545,14 @@ function equippedPetLine() {
   const art = meta && meta.art ? meta.art : e.equipped;
   return `<div class="petline">出戰中：${esc(meta ? meta.name : '夥伴')} Lv.${e.pets[e.equipped].level} <img src="/img/pets/${esc(art)}.png" alt=""></div>`;
 }
+// Homepage avatar pet badge: the equipped pet sits at the avatar's
+// bottom-right outside the frame, the same way the leaderboard does it.
+function homePetBadge() {
+  const e = window.__econ;
+  if (!e || !e.equipped || !e.pets || !e.pets[e.equipped]) return '';
+  const row = e.pets[e.equipped];
+  return `<img class="home-pet" src="${esc(petSrc(petStageArt(e.equipped, row.stage)))}" alt="">`;
+}
 function bagCountBadge() {
   const e = window.__econ;
   if (!e || !e.items) return '';
@@ -2565,7 +2573,7 @@ function homeHtml() {
   const signed = account && (account.username || account.google);
   return `<div class="card prof-head">
     <div class="prof-row">
-    <div class="row home-id" data-a="profile" style="cursor:pointer;flex:1;min-width:0">${av(profile, 64)}
+    <div class="row home-id" data-a="profile" style="cursor:pointer;flex:1;min-width:0"><span class="home-av">${av(profile, 64)}${homePetBadge()}</span>
       <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div>'}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">迴避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/10'}</div>` : ''}</div></div>
     <div class="prof-actions"><button type="button" class="btn sm ghost pa" data-a="profile">✎ 編輯檔案</button><button type="button" class="btn sm ghost pa" data-a="ptab" data-t="pendant">🎀 頭像掛件</button></div>
     </div>
@@ -3382,7 +3390,7 @@ function rulesSection(tab) {
     case 'overview': return P_(`<h4>🏰 遊戲目標</h4><p>圓桌旁坐著<b>亞瑟的忠臣（好人）</b>與<b>莫德雷德的爪牙（壞人）</b>。好人要完成 3 個任務；壞人要令 3 個任務失敗，或在最後刺殺梅林。</p>
       <h4>👥 人數配置</h4><table><tr><th>人數</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th></tr><tr><td>好人</td><td>3</td><td>4</td><td>4</td><td>5</td><td>6</td><td>6</td><td>7</td><td>7</td></tr><tr><td>壞人</td><td>2</td><td>2</td><td>3</td><td>3</td><td>3</td><td>4</td><td>4</td><td>5</td></tr></table>
       <h4>📱 使用方法</h4><p>一人建立房間，其他人掃二維碼或輸入 4 位房間號入座。每人手機只顯示自己的身份。重新整理或斷線會自動回到原座位（同一部手機同一瀏覽器）。</p>`);
-    case 'sides': return `<div class="rolegrid">${ROSTER.map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div>${rulesDemo('identity', '局內身份卡', rulesIdCard('servant'), '開局翻開嘅身份卡。藍方同紅方用色帶分開。')}`;
+    case 'sides': return `<div class="rolegrid">${ROSTER.map(k => `<div class="rolecell ${ROLE[k].side}" style="background-image:url(${img(k)})" data-a="rolepeek" data-r="${k}"><div class="t"><b>${ROLE[k].n}</b><span class="tiny">${ROLE[k].side === 'good' ? '好人陣營' : '壞人陣營'}</span></div></div>`).join('')}</div><div class="small muted center" style="margin-top:8px">點擊角色查看能力</div><p class="small muted center">術士有兩位：好人術士同壞人術士，開局一對加入。不忠僕從表面列入好人陣營，但勝負跟壞人走，係會叛變嘅好人。</p>${rulesDemo('identity', '局內身份卡', rulesIdCard('servant'), '開局翻開嘅身份卡。藍方同紅方用色帶分開。')}`;
     case 'knows': {
       const viewer = WK_ROLES.indexOf(wkRole); const vr = wkRole;
       const seenAs = (v, r) => { if (v === 'merlin' && ROLE[r].side === 'evil' && r !== 'mordred') return ['壞人', 'e']; if (v === 'percival' && (r === 'merlin' || r === 'morgana')) return ['梅林?', 'p']; if (ROLE[v].side === 'evil' && v !== 'oberon' && ROLE[r].side === 'evil' && r !== 'oberon' && r !== v) return ['隊友', 'e']; return null; };
@@ -3497,6 +3505,9 @@ function syncRuleTabs() {
     const on = x.dataset.v === rulesTab;
     x.classList.toggle('sel', on);
     x.setAttribute('aria-selected', on ? 'true' : 'false');
+    // Keep the active tab visible: the row scrolls horizontally and the
+    // scrollbar is hidden, so without this the later tabs look unreachable.
+    if (on && typeof x.scrollIntoView === 'function') x.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   });
   const sel = document.querySelector('.rules-shell .tabs button.sel');
   const row = sel && sel.parentElement;

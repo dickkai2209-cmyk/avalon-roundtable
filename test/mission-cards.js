@@ -29,7 +29,7 @@ const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const pick = appSrc.slice(appSrc.indexOf('function questPickHtml'), appSrc.indexOf('function gameHtml'));
 const questCase = serverSrc.slice(serverSrc.indexOf("case 'quest':"), serverSrc.indexOf("case 'swordflip':"));
 const norm = rulesSrc.slice(rulesSrc.indexOf('function normalizeQuestPlay'), rulesSrc.indexOf('function resolveQuest'));
-assert(html.includes('style.css?v=112') && html.includes('app.js?v=121'), 'style cache is 112 and app cache is 121');
+assert(html.includes('style.css?v=113') && html.includes('app.js?v=122'), 'style cache is 113 and app cache is 122');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(pick.includes('q_success.webp') && pick.includes('q_fail.webp'), 'the picker renders both mission cards');
 assert(pick.includes('locked') && pick.includes('aria-disabled="true"') && !pick.includes('不可按') && !pick.includes('qlock'), 'a player who cannot fail still sees Failure, locked, with no 不可按 label');

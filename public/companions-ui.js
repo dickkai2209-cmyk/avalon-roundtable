@@ -235,7 +235,7 @@
     closeHatch();
     const ov = document.createElement('div');
     ov.className = 'hatch-ov';
-    ov.innerHTML = `<div class="hatch-card">${hatchHtml(count)}</div>`;
+    ov.innerHTML = `<div class="hatch-card${count === 10 ? ' ten' : ''}">${hatchHtml(count)}</div>`;
     ov.addEventListener('click', (e) => { if (e.target === ov && hatchRevealed) closeHatch(); });
     document.body.appendChild(ov);
     hatchOv = ov;
@@ -272,7 +272,7 @@
       return `<div class="hcard ITEM" style="animation-delay:${delayS}s"><img src="/img/shop/${art}.svg" alt="${esc(it.name)}"><b>${esc(it.name)}</b><span class="rarity ITEM">道具</span><em>×${x.qty}</em></div>`;
     }
     const m = petMeta(x.pet);
-    const dup = x.duplicate ? '<em>重複 · 轉化為 10 碎片</em>' : (x.guaranteed ? '<em>保底</em>' : (x.pity ? '<em>大保底</em>' : ''));
+    const dup = x.duplicate ? '<em>重複 +10碎</em>' : (x.guaranteed ? '<em>保底</em>' : (x.pity ? '<em>大保底</em>' : ''));
     return `<div class="hcard ${esc(x.rarity)}" style="animation-delay:${delayS}s"><img src="/img/pets/${esc(m.art)}.png" alt="${esc(m.name)}"><b>${esc(m.name)}</b><span class="rarity ${esc(x.rarity)}">${esc(x.rarity)}</span>${dup}</div>`;
   }
   function revealHatch(r) {

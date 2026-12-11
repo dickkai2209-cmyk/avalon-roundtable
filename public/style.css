@@ -1410,6 +1410,10 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
 .lb-pet{position:absolute;right:-8px;bottom:-8px;width:28px;height:28px;object-fit:contain;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
 .home-av{position:relative;display:inline-flex;flex:none}
 .home-pet{position:absolute;right:-8px;bottom:-8px;width:32px;height:32px;object-fit:contain;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+.stats-pet{margin-left:auto;display:flex;align-items:center;gap:8px;text-align:right;flex:none}
+.stats-pet img{width:56px;height:56px;object-fit:contain}
+.stats-pet b{display:block;font-size:14px}
+.stats-pet span{display:block;font-size:11px;color:#8b93a7;margin-top:2px}
 .lb-me-row>.lb-av{position:relative;width:56px;height:56px;flex:none}
 .lb-me-row>.lb-av .lb-pet{width:30px;height:30px;right:-6px;bottom:-8px}
 .lb-main{min-width:0}
@@ -1849,8 +1853,8 @@ body:has(.end-next) main{padding-bottom:calc(72px + env(safe-area-inset-bottom))
 .av-wrap>.pov.hat.crown,.pdv>.pov.hat.crown,.crop-ring>.pov.hat.crown{top:-57.28%}
 .av-wrap>.pov.hat.santa,.pdv>.pov.hat.santa,.crop-ring>.pov.hat.santa{top:-56.5%}
 .av-wrap>.pov.hat.holly,.pdv>.pov.hat.holly,.crop-ring>.pov.hat.holly{top:-50.83%}
-.av-wrap>.pov.hat.witch,.pdv>.pov.hat.witch,.crop-ring>.pov.hat.witch{top:-59.62%}
-.av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-60.15%}
+.av-wrap>.pov.hat.witch,.pdv>.pov.hat.witch,.crop-ring>.pov.hat.witch{top:-46%}
+.av-wrap>.pov.hat.merlinhat,.pdv>.pov.hat.merlinhat,.crop-ring>.pov.hat.merlinhat{top:-46%}
 .av-wrap>.pov.hat.newmoon,.pdv>.pov.hat.newmoon,.crop-ring>.pov.hat.newmoon{top:-53.9%}
 .av-wrap>.pov.hat.wolf,.pdv>.pov.hat.wolf,.crop-ring>.pov.hat.wolf{top:-36%;height:149.8%}
 /* Room above the circle so a raised hat is not clipped and does not cover the label of the cell above. */

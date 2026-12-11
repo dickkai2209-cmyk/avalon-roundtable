@@ -403,7 +403,7 @@ async function saveGame(rec) {
       const st = rec.players[rec.pids.indexOf(pid)];
       if (!st) continue;
       const won = (st.winsWith || st.side) === rec.winner;
-      if (won) await pool.query('UPDATE users SET veto_cards = LEAST(COALESCE(veto_cards,0) + 1, 10) WHERE id=$1', [pid]);
+      if (won) await pool.query('UPDATE users SET veto_cards = LEAST(COALESCE(veto_cards,0) + 1, 30) WHERE id=$1', [pid]);
       await pool.query(
         `INSERT INTO user_stats (user_id,played,won,mvp,roles) VALUES ($1,1,$2,$3,$4)
          ON CONFLICT (user_id) DO UPDATE SET
@@ -434,7 +434,7 @@ async function saveGame(rec) {
       s.played++; r.played++; if (won) { s.won++; r.won++; }
       if (st.role) r.at = roleSeenAt(rec);
       if (rec.mvpPid === pid) s.mvp = (s.mvp || 0) + 1;
-      if (won) { const u = mem.users.find(x => x.id === pid); if (u) u.veto_cards = Math.min((u.veto_cards == null ? 1 : u.veto_cards) + 1, 10); }
+      if (won) { const u = mem.users.find(x => x.id === pid); if (u) u.veto_cards = Math.min((u.veto_cards == null ? 1 : u.veto_cards) + 1, 30); }
     }
     saveJson();
   }
@@ -510,12 +510,12 @@ async function addVeto(id, n) {
   const u0 = await getUser(id);
   if (isGM(u0)) return 999;
   if (mode === 'pg') {
-    const r = await pool.query(`UPDATE users SET veto_cards = LEAST(COALESCE(veto_cards,0) + $2, 10), updated_at=now() WHERE id=$1 RETURNING veto_cards`, [id, n]);
+    const r = await pool.query(`UPDATE users SET veto_cards = LEAST(COALESCE(veto_cards,0) + $2, 30), updated_at=now() WHERE id=$1 RETURNING veto_cards`, [id, n]);
     return r.rows[0] ? r.rows[0].veto_cards : 0;
   }
   const u = mem.users.find(x => x.id === id);
   if (!u) return 0;
-  u.veto_cards = Math.min((u.veto_cards == null ? 1 : u.veto_cards) + n, 10);
+  u.veto_cards = Math.min((u.veto_cards == null ? 1 : u.veto_cards) + n, 30);
   saveJson();
   return u.veto_cards;
 }

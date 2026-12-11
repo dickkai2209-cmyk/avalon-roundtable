@@ -242,7 +242,7 @@ function undoItem(s, roll) {
 }
 
 // The 17% "other items" slice of a single pull. Equal weights; veto packs
-// are skipped while the player already holds 10 veto cards.
+// are skipped while the player already holds 30 veto cards.
 const ITEM_POOL = [
   { id: 'royal_feed', qty: 3 },
   { id: 'exp_potion', qty: 1 },
@@ -296,7 +296,7 @@ function pull(s, count, rng, pick, vetoCards, gm) {
   let vetoCount = vetoCards || 0;
   let vetoGranted = 0;
   for (let i = 0; i < (ten ? 10 : 1); i++) {
-    const r = rollOne(s, rng, pick, vetoCount >= 10);
+    const r = rollOne(s, rng, pick, vetoCount >= 30);
     if (r.item === 'veto_pack') { vetoCount += 1; vetoGranted += 1; }
     rolls.push(r);
   }
@@ -339,7 +339,7 @@ function buy(s, itemId, ctx) {
   if (item.weekly && !ctx.gm) {
     if ((s.weekly[item.weekly] || 0) >= item.limit) return { error: '本週已達上限' };
   }
-  if (item.kind === 'veto' && !ctx.gm && (ctx.vetoCards || 0) >= 10) return { error: '迴避卡已達 10 張上限' };
+  if (item.kind === 'veto' && !ctx.gm && (ctx.vetoCards || 0) >= 30) return { error: '迴避卡已達 30 張上限' };
   if ((item.kind === 'cloth' && s.cloths[item.cloth]) || (item.kind === 'frame' && s.frames[item.frame])) return { error: '已經擁有' };
   const err = spend(s, item, ctx.gm);
   if (err) return { error: err };

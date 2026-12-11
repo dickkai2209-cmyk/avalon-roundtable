@@ -1698,7 +1698,7 @@ function openAvoidSheet() {
   let pick = (S && S.myAvoid) || '';
   const tile = (k) => `<button type="button" class="avoid-tile${pick === k ? ' sel' : ''}" data-role="${k}" aria-pressed="${pick === k ? 'true' : 'false'}">${roleFace(k, 'classic', true)}</button>`;
   openModal(`<div class="avoid-sheet"><h2>這局避開誰？</h2>
-    <div class="avoid-inv">迴避卡 <b>${vetoAmt(vc)}</b>${isGM() ? '' : '<span>/10</span>'}</div>
+    <div class="avoid-inv">迴避卡 <b>${vetoAmt(vc)}</b>${isGM() ? '' : '<span>/30</span>'}</div>
     <p class="avoid-note">私人選擇，其他玩家同觀戰者睇唔到。</p>
     <p class="avoid-note">開局時先扣 1 張。關閉或取消唔會扣。</p>
     <div class="avoid-side good">藍方</div><div class="avoid-grid">${groups.good.map(tile).join('') || '<div class="avoid-note">沒有可選角色</div>'}</div>
@@ -2574,7 +2574,7 @@ function homeHtml() {
   return `<div class="card prof-head">
     <div class="prof-row">
     <div class="row home-id" data-a="profile" style="cursor:pointer;flex:1;min-width:0"><span class="home-av">${av(profile, 64)}${homePetBadge()}</span>
-      <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div>'}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">迴避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/10'}</div>` : ''}</div></div>
+      <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div>'}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">迴避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/30'}</div>` : ''}</div></div>
     <div class="prof-actions"><button type="button" class="btn sm ghost pa" data-a="profile">✎ 編輯檔案</button><button type="button" class="btn sm ghost pa" data-a="ptab" data-t="pendant">🎀 頭像掛件</button></div>
     </div>
     ${equippedPetLine()}
@@ -2773,7 +2773,7 @@ function cfgSheetHtml() {
     ${tg('lady', '湖中仙女', '第 2–4 個任務後查驗一人陣營（8 人以上預設開啟）', `<img src="${thumb('lady')}" alt="">`)}
     ${tg('mic', '麥克風模式', '預設關閉。開啟後，已就座的玩家先各自點自己頭像右下角的咪，不會自動開咪。關閉時頭像上不會有咪圖示。', '')}
     ${host ? `<button type="button" class="disc-row" data-a="discover" aria-pressed="${S.discovering ? 'true' : 'false'}"><b>讓附近玩家搜尋到此房間</b><span class="tiny muted">${S.discovering ? '已開放 · 約 15 公里內，不公開精確位置。開局後仍可觀戰加入' : '預設關閉 · 開啟先會問你的位置。開局後已開放的房間仍可被搜尋'}</span></button>` : ''}
-    ${tg('veto', '允許使用回避卡', '投票時可用一張回避卡退出隊伍，不計否決（每贏一局得 1 張，上限 10）')}
+    ${tg('veto', '允許使用回避卡', '投票時可用一張回避卡退出隊伍，不計否決（每贏一局得 1 張，上限 30）')}
     ${tg('excalibur', '王者之劍', '隊長把劍交給隊員，任務後可翻轉一張任務卡')}
     ${tg('lancelot', '蘭斯洛特', locked ? '不忠僕從版陣容已固定，不能同時加入蘭斯洛特' : pastorLock ? '牧師板子陣容已固定，不能同時加入蘭斯洛特' : '正邪各一，忠誠牌可能互換陣營（11 人以上預設開啟）', '', fixed)}
     ${locked ? '<div class="tiny muted" style="margin-top:8px">不忠僕從版陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。</div>' : pastorLock ? '<div class="tiny muted" style="margin-top:8px">牧師板子陣容已固定，不能自行調整角色。湖中仙女同王者之劍仍然可以開啟。第 1 個任務後由牧師私下查驗首位隊長。</div>' : `<div class="adv"><button class="btn ghost sm" data-a="adv" ${dis}>${s.advanced ? '收起進階角色調整' : '進階：自行調整角色（選用）'}</button></div>
@@ -3143,10 +3143,19 @@ async function loadHistory() {
       <div class="small muted">${g.n} 人局 · 座位 ${me.seat || '-'} · ${winTitle(g.winner)}</div><div class="tiny muted">${fmtTime(g.endedAt)}　${g.quests.map(q => q ? (q.success ? '🔵' : '🔴') : '⚪').join('')}</div></div><span class="gold">›</span></div>`;
   }).join('') : '<div class="card center muted">還未有完成的對局<br><span class="small">完成一局後會自動記錄</span></div>';
 }
+// Stats page pet: the equipped pet sits in the blank space to the right
+// of the player's name, with its name and level.
+function statsPetHtml() {
+  const e = window.__econ;
+  if (!e || !e.equipped || !e.pets || !e.pets[e.equipped]) return '';
+  const row = e.pets[e.equipped];
+  const meta = ((e.catalog && e.catalog.pets) || []).find(p => p.id === e.equipped);
+  return `<div class="stats-pet"><img src="${esc(petSrc(petStageArt(e.equipped, row.stage)))}" alt=""><div><b>${esc(meta ? meta.name : '夥伴')}</b><span>Lv.${row.level} · 出戰中</span></div></div>`;
+}
 async function loadStats() {
   let st; try { st = await refreshStats(); } catch(e) { st = myStats; } if (view !== 'stats') return;
   let gw = 0, gp = 0, ew = 0, ep = 0; for (const [k, v] of Object.entries(st.roles || {})) { if (!ROLE[k]) continue; const bucket = k === 'unfaithful' ? 'evil' : ROLE[k].side; if (bucket === 'good') { gw += v.won; gp += v.played; } else { ew += v.won; ep += v.played; } }
-  $('#app').innerHTML = `<div class="card row">${av(profile, 56)}<div><div class="name">${esc(profile.name || '騎士')}</div><div class="small muted">MVP ${st.mvp || 0} 次</div></div></div>
+  $('#app').innerHTML = `<div class="card row">${av(profile, 56)}<div><div class="name">${esc(profile.name || '騎士')}</div><div class="small muted">MVP ${st.mvp || 0} 次</div></div>${statsPetHtml()}</div>
   <div class="card"><div class="kpis"><div class="kpi"><b>${st.played}</b><span>總場數</span></div><div class="kpi"><b>${pct(st.won, st.played)}%</b><span>勝率</span></div><div class="kpi"><b>${st.won}</b><span>勝場</span></div></div>
     <div class="row" style="margin-top:14px;gap:8px"><div class="grow"><span class="badge good">好人</span> <b>${gw}</b> 勝 <b>${gp - gw}</b> 負<div class="bar"><i style="width:${pct(gw, gp)}%;background:var(--good)"></i></div></div><div class="grow"><span class="badge evil">壞人</span> <b>${ew}</b> 勝 <b>${ep - ew}</b> 負<div class="bar"><i style="width:${pct(ew, ep)}%;background:var(--evil)"></i></div></div></div></div>
   <div class="card"><h3>各角色戰績</h3><div class="rstats">${ROSTER.map(k => { const r = (st.roles || {})[k] || { played: 0, won: 0 };
@@ -4293,6 +4302,23 @@ async function makeStory(r) {
   // avatar + pendant (photo first, all pendant art in front)
   const rad = 130, cx = W / 2, cy = y + rad + 30;
   await canvasDrawAv(x, load, meP, cx, cy, rad);
+  // equipped pet on the right of the avatar (my record card only)
+  if (!r) {
+    const e = window.__econ;
+    if (e && e.equipped && e.pets && e.pets[e.equipped]) {
+      const prow = e.pets[e.equipped];
+      const pmeta = ((e.catalog && e.catalog.pets) || []).find(p => p.id === e.equipped);
+      const petImg = await load(petSrc(petStageArt(e.equipped, prow.stage)));
+      if (petImg) {
+        const px = W / 2 + 290, ps = 170;
+        x.drawImage(petImg, px - ps / 2, cy - ps / 2, ps, ps);
+        x.font = '700 28px sans-serif'; x.fillStyle = '#8a909c'; x.textAlign = 'center';
+        x.fillText('出戰夥伴', px, cy + ps / 2 + 42);
+        x.font = '800 34px sans-serif'; x.fillStyle = '#1f2633';
+        x.fillText(`${pmeta ? pmeta.name : '夥伴'} Lv.${prow.level}`, px, cy + ps / 2 + 82);
+      }
+    }
+  }
   y = cy + rad + 70; ctr(String(meP.name || '騎士').slice(0, 10), y, '800 54px sans-serif', '#1f2633');
   if (r && me) {
     y += 64; const rn = roleN(me.role); const side = sideOf(me);
@@ -4877,7 +4903,7 @@ document.addEventListener('click', async (e) => {
     case 'cfgclose': return closeModal();
     case 'emote': return toggleEmotes(el);
     case 'avoid': return openAvoidSheet();
-    case 'vetoinfo': { const vc = S && S.myVetoCards != null ? S.myVetoCards : (account && account.vetoCards); return openModal(`<div class="vuse"><img src="/img/veto.webp" alt="回避卡" width="150" height="200"></div><div class="center name">${isGM() ? '∞' : vetoAmt(vc) + ' / 10'}</div><p class="small muted center">${isGM() ? 'GM 回避卡為無限（∞），使用時唔會扣減，但仍要喺投票階段且身為隊員，每局只可以用一次。' : '每贏一局 +1 張（上限 10 張），永久保存在帳號。房間開啟「回避卡」時，投票階段身為隊員可用一張退出隊伍，本次組隊作廢且不計否決。'}</p><button type="button" class="btn" id="ok">知道了</button>`, el2 => $('#ok', el2).onclick = closeModal); }
+    case 'vetoinfo': { const vc = S && S.myVetoCards != null ? S.myVetoCards : (account && account.vetoCards); return openModal(`<div class="vuse"><img src="/img/veto.webp" alt="回避卡" width="150" height="200"></div><div class="center name">${isGM() ? '∞' : vetoAmt(vc) + ' / 30'}</div><p class="small muted center">${isGM() ? 'GM 回避卡為無限（∞），使用時唔會扣減，但仍要喺投票階段且身為隊員，每局只可以用一次。' : '每贏一局 +1 張（上限 30 張），永久保存在帳號。房間開啟「回避卡」時，投票階段身為隊員可用一張退出隊伍，本次組隊作廢且不計否決。'}</p><button type="button" class="btn" id="ok">知道了</button>`, el2 => $('#ok', el2).onclick = closeModal); }
     case 'shinyprev': {
       const y = window.scrollY;
       const card = document.querySelector('#shiny-sample');

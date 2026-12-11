@@ -1534,7 +1534,12 @@ function confirmAbandon() {
 async function createRoom(mic) {
   await ensureSession();
   const r = await emit('create', { mic: !!mic });
-  if (r.room) { clearHeld(); go('room'); }
+  // The server defers the room-state push (broadcast uses setImmediate),
+  // so the ack arrives before S is set. Record waitingRoom first, or the
+  // render guard (view==='room' && !inRoom && !waitingRoom) kicks the
+  // user back to home and they land on the resume card instead of the
+  // room. The state handler clears waitingRoom when the room arrives.
+  if (r.room) { clearHeld(); waitingRoom = r.room; saveHeld(); go('room'); }
   else if (r.stillSeated) go('home');
 }
 function askCreateMode() {
@@ -1559,7 +1564,10 @@ async function joinRoom(code, pin) {
   await ensureSession();
   const r = await emit('join', { code, pin });
   if (r && r.locked && !r.room) return askRoomPin(code);
-  if (r.room) { closeModal(); waitingRoom = null; go('room'); if (r.spectating) toast('已進入觀戰'); }
+  // Same race as createRoom: the server defers the state push, so the
+  // ack arrives before S is set. Record waitingRoom so the render guard
+  // does not kick the user back to home while the room state is in flight.
+  if (r.room) { closeModal(); waitingRoom = r.room; go('room'); if (r.spectating) toast('已進入觀戰'); }
   else if (r.stillSeated) { closeModal(); go('home'); }
   else if (r.error && heldRoom && heldRoom.code === String(code || '').toUpperCase() && /找不到/.test(r.error)) { clearHeld(); render(); }
 }

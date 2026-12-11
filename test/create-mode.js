@@ -92,6 +92,14 @@ async function guest(name) {
   await until(() => c.st && c.st.code === r3.room);
   assert(c.st.settings && c.st.settings.mic === false, 'create with no mic flag defaults mic off');
 
+  // After create/join, the client must go straight into the room view.
+  // The server defers the state push (broadcast uses setImmediate), so
+  // the ack arrives before S is set; the client records waitingRoom so
+  // the render guard does not kick the user back to home (resume card).
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert(appSrc.includes("if (r.room) { clearHeld(); waitingRoom = r.room; saveHeld(); go('room'); }"), 'createRoom records waitingRoom before entering the room');
+  assert(appSrc.includes("if (r.room) { closeModal(); waitingRoom = r.room; go('room');"), 'joinRoom records waitingRoom before entering the room');
+
   console.log('create-mode tests passed');
   killAll();
   process.exit(0);

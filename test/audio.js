@@ -24,7 +24,7 @@ process.on('exit', killAll);
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const voiceSrc = fs.readFileSync(path.join(ROOT, 'public/voice.js'), 'utf8');
-assert(html.includes('style.css?v=118') && html.includes('app.js?v=134'), 'style cache is 115 and app cache is 124');
+assert(html.includes('style.css?v=118') && html.includes('app.js?v=135'), 'style cache is 115 and app cache is 124');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(html.includes('voice.js?v=7') && !html.includes('voice.js?v=6'), 'voice.js cache is 7');
 assert(html.includes('review.js?v=4') && !html.includes('review.js?v=3') && !html.includes('review.js?v=2'), 'review.js cache is 4');

@@ -2549,17 +2549,12 @@ function resumeCard() {
     : (spectating && playing ? '<button type="button" class="btn ghost" data-a="leave">離開此房間</button>' : '');
   // Host waiting to start can cancel the room from the lobby, instead of
   // re-entering and using the ⋯ menu. Same guard as openDissolveConfirm().
+  // The button sits on the top row next to the room code, so the card stays
+  // compact and 返回房間 moves up.
   const cancelBtn = liveS && liveS.isHost && !playing
-    ? '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn sm ghost" data-a="cancelroom">取消房間</button></div>'
+    ? '<button type="button" class="btn sm ghost" data-a="cancelroom" style="flex:none">取消房間</button>'
     : '';
-  return `<div class="card resume-card" data-held="${esc(code)}"><div class="resume-copy"><span class="code">${esc(code)}</span>${liveS && liveS.isHost ? '<span class="badge host">房主</span>' : ''}${sub}</div>${cancelBtn}<button type="button" class="btn" data-a="toroom">返回房間</button>${leaveBtn}</div>`;
-}
-function equippedPetLine() {
-  const e = window.__econ;
-  if (!e || !e.equipped || !e.pets || !e.pets[e.equipped]) return '';
-  const meta = ((e.catalog && e.catalog.pets) || []).find(p => p.id === e.equipped);
-  const art = meta && meta.art ? meta.art : e.equipped;
-  return `<div class="petline">出戰中：${esc(meta ? meta.name : '夥伴')} Lv.${e.pets[e.equipped].level} <img src="/img/pets/${esc(art)}.png" alt=""></div>`;
+  return `<div class="card resume-card" data-held="${esc(code)}"><div class="resume-copy" style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><span class="code">${esc(code)}</span>${liveS && liveS.isHost ? '<span class="badge host">房主</span>' : ''}${sub}</div>${cancelBtn}</div><button type="button" class="btn" data-a="toroom">返回房間</button>${leaveBtn}</div>`;
 }
 // Homepage avatar pet badge: the equipped pet sits at the avatar's
 // bottom-right outside the frame, the same way the leaderboard does it.
@@ -2593,7 +2588,6 @@ function homeHtml() {
       <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div>'}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">迴避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/30'}</div>` : ''}</div></div>
     <div class="prof-actions"><button type="button" class="btn sm ghost pa" data-a="profile">✎ 編輯檔案</button><button type="button" class="btn sm ghost pa" data-a="ptab" data-t="pendant">🎀 頭像掛件</button></div>
     </div>
-    ${equippedPetLine()}
     ${signed ? `<div class="acct"><div class="row between acct-row"><div class="acct-status">已登入${account.google ? '<span class="badge">Google</span>' : ''}</div><button type="button" class="btn sm dark acct-out" data-a="logout">登出</button></div></div>` : ''}
   </div>
   ${inRoom ? resumeCard() : ''}

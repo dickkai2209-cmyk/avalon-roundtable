@@ -1409,7 +1409,7 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
 .lb-av>.av-wrap{width:100%;height:100%}
 .lb-pet{position:absolute;right:-8px;bottom:-8px;width:28px;height:28px;object-fit:contain;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
 .home-av{position:relative;display:inline-flex;flex:none}
-.home-pet{position:absolute;right:-8px;bottom:-8px;width:32px;height:32px;object-fit:contain;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+.home-pet{position:absolute;right:-8px;bottom:-8px;width:40px;height:40px;object-fit:contain;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
 .stats-pet{margin-left:auto;display:flex;align-items:center;gap:8px;text-align:right;flex:none}
 .stats-pet img{width:56px;height:56px;object-fit:contain}
 .stats-pet b{display:block;font-size:14px}

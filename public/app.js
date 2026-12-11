@@ -950,6 +950,7 @@ function openRoomMenu() {
     ${S.isHost && live ? row('early', '🏳️', '提前結束', '即時結束本局並公開所有身份，不計勝負', 'warn') : ''}
     ${S.isHost && live ? row('abort', '⛔', '強制結束本局', '立刻中止，不計入記錄', 'danger') : ''}
     ${S.isHost && !live ? row('dis', '⛔', '解散房間', '所有玩家會被移出房間', 'danger') : ''}
+    ${row('leave', '🚪', '離開房間', '退出這個房間，返回主頁', 'danger')}
     </div><button type="button" class="btn ghost" id="room-menu-close">關閉</button></div>`, (el) => {
     const bind = (sel, fn) => { const b = el.querySelector(sel); if (b) b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); fn(); }; };
     bind('[data-x=rules]', () => { closeModal(); go('rules'); });
@@ -957,6 +958,7 @@ function openRoomMenu() {
     bind('[data-x=seize]', () => openSeizeConfirm());
     bind('[data-x=qr]', () => { closeModal(); inviteDialog(); });
     bind('[data-x=home]', () => { closeModal(); go('home'); });
+    bind('[data-x=leave]', () => { closeModal(); leaveRoom(); });
     bind('[data-x=abort]', () => openAbortConfirm());
     bind('[data-x=early]', () => openEarlyConfirm());
     const tr = el.querySelector('[data-x=tr]'); if (tr) tr.onclick = (e) => {
@@ -2641,7 +2643,8 @@ function resumeCard() {
   const sub = liveS ? `<div class="muted small">就座 ${liveS.seated}/${liveS.capacity} · ${note}</div>` : `<div class="muted small">${note}</div>`;
   const leaveBtn = seated && playing
     ? '<button type="button" class="btn ghost" data-a="abandonseat">放棄座位並離開</button>'
-    : (spectating && playing ? '<button type="button" class="btn ghost" data-a="leave">離開此房間</button>' : '');
+    : (spectating && playing ? '<button type="button" class="btn ghost" data-a="leave">離開此房間</button>'
+    : '<button type="button" class="btn ghost" data-a="leave">離開房間</button>');
   // Host waiting to start can cancel the room from the lobby, instead of
   // re-entering and using the ⋯ menu. Same guard as openDissolveConfirm().
   // The button sits on the top row next to the room code, so the card stays
@@ -5216,6 +5219,27 @@ window.AvalonAudio = {
   debug: audioDebug,
 };
 
+// Shared by the resume card (data-a="leave") and the room menu (data-x="leave").
+// Waiting room: server removes the player and the stored room is cleared, so
+// home shows the create/join cards again and the tab does not funnel back.
+// Mid-game: the server keeps the seat reserved (stillSeated) and the held
+// room is kept, exactly like the old card-only path. Host leaving transfers
+// the host to the next seated player server-side (pickNextHost).
+async function leaveRoom() {
+  const r = await emit('leave');
+  waitingRoom = null;
+  if (r.stillSeated && r.room) {
+    heldRoom = { code: r.room, seated: true };
+    saveHeld();
+    S = null;
+    toast('遊戲進行中，你的座位會保留。可以返回房間。');
+    return go('home');
+  }
+  clearHeld();
+  S = null;
+  return go('home');
+}
+
 document.addEventListener('click', async (e) => {
   // 撳座位旁邊隻迷你寵物：跳躍＋氣泡，唔會觸發座位選擇／頭像操作。
   const petEl = e.target.closest('.mini-pet');
@@ -5420,20 +5444,7 @@ document.addEventListener('click', async (e) => {
         });
     }
     case 'menu': return openRoomMenu();
-    case 'leave': {
-      const r = await emit('leave');
-      waitingRoom = null;
-      if (r.stillSeated && r.room) {
-        heldRoom = { code: r.room, seated: true };
-        saveHeld();
-        S = null;
-        toast('遊戲進行中，你的座位會保留。可以返回房間。');
-        return go('home');
-      }
-      clearHeld();
-      S = null;
-      return go('home');
-    }
+    case 'leave': return leaveRoom();
     case 'veto': if (confirm('使用回避卡退出本支隊伍？本輪否決不增加，且你本輪不能再被選入。')) return act('veto'); return;
     case 'sword': { const id=[...selected][0]; if (id) { const r=await act('sword',{id}); if(r.ok) selected=new Set(); } return; }
     case 'swordflip': { const id=[...selected][0]; if (id && confirm('翻轉 '+P(id).name+' 的任務卡？')) { const r=await act('swordflip',{id}); if(r.ok) selected=new Set(); } return; }

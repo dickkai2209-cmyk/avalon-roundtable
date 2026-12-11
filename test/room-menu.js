@@ -122,7 +122,8 @@ function bot(key, name) {
     const phaseBefore = bots[0].st.game && bots[0].st.game.phase;
     await openMenu();
     let labels = await menuLabels();
-    assert(labels.includes('查看規則') && labels.includes('解散房間') && !labels.includes('強制結束本局') && !labels.includes('房間二維碼'), 'lobby menu has no in-game trio (' + labels + ')');
+    assert(labels.includes('查看規則') && labels.includes('解散房間') && labels.includes('離開房間') && !labels.includes('強制結束本局') && !labels.includes('房間二維碼'), 'lobby menu has no in-game trio (' + labels + ')');
+    assert(await evalj(`document.querySelector('.room-menu [data-x="leave"]').classList.contains('danger')`), 'leave is marked destructive');
     assert(phaseBefore === (bots[0].st.game && bots[0].st.game.phase) && !(await evalj(`!!document.querySelector('.qr')`)), 'opening the menu does nothing');
     await key('Escape');
     await sleep(60);
@@ -218,6 +219,16 @@ function bot(key, name) {
     assert(!bots[1].st.game, 'confirming force-end clears the match');
     for (let i = 0; i < 30 && !(await evalj(`!!document.querySelector('[data-a="start"]')`)); i++) await sleep(50);
     assert(await evalj(`!!document.querySelector('[data-a="start"]')`) && !(await inlineGone()), 'the room returns to the lobby without the inline button');
+    // Waiting-room leave: the host leaves from the menu (no game live, so no
+    // seat is kept). Home must show create/join again, with no resume card
+    // and no stored room to funnel back into.
+    await openMenu();
+    labels = await menuLabels();
+    assert(labels.includes('離開房間'), 'the waiting-room menu still offers leave (' + labels + ')');
+    await evalj(`document.querySelector('.room-menu [data-x="leave"]').click()`);
+    for (let i = 0; i < 30 && !(await evalj(`!!document.querySelector('[data-a="create"]')`)); i++) await sleep(50);
+    assert(await evalj(`!!document.querySelector('[data-a="create"]') && !document.querySelector('[data-a="toroom"]') && !document.querySelector('.resume-card')`), 'leaving the waiting room returns home with create/join and no resume card');
+    assert(await evalj(`sessionStorage.getItem('cc.held') === null`), 'leaving clears the stored room so the tab does not funnel back');
     console.log('ROOM MENU TESTS PASSED');
   } finally {
     try { ws.close(); } catch {}

@@ -208,6 +208,26 @@ let gmFree = companions.apply(gmBroke, 'pull', { count: 10 }, { now: Date.now(),
 ok(!gmFree.error && gmFree.state.coins === 0 && gmFree.result.rolls.length === 10 && gmFree.result.cost === 0, 'GM ten-pull is free with 0 coins and 10 rolls');
 let gmBuy = companions.apply(companions.normalize(null, true), 'buy', { item: 'universal_shard' }, { now: Date.now(), rng: () => 0.5, gm: true });
 ok(!gmBuy.error && gmBuy.state.diamonds === 100 && gmBuy.state.universal === 1, 'GM diamond buy is free and the item is granted');
+
+// GM evolution is free (coins and shards), but the level / intimacy gates stay.
+let gmEvo = companions.normalize(null, true);
+gmEvo.pets.shiba.level = 20; gmEvo.pets.shiba.intimacy = 60; gmEvo.pets.shiba.shards = 0;
+gmEvo.coins = 0; gmEvo.equipped = 'shiba';
+let gmGrew = companions.apply(gmEvo, 'evolve', { pet: 'shiba' }, { now: Date.now(), rng: () => 0.5, gm: true });
+ok(!gmGrew.error && gmGrew.state.pets.shiba.stage === 'growth' && gmGrew.state.coins === 0 && gmGrew.state.pets.shiba.shards === 0 && gmGrew.result.gmFree === true, 'GM growth is free with 0 coins and 0 shards');
+let gmEarly = companions.normalize(null, true);
+gmEarly.pets.shiba.level = 19; gmEarly.pets.shiba.intimacy = 100; gmEarly.coins = 0; gmEarly.equipped = 'shiba';
+ok(companions.apply(gmEarly, 'evolve', { pet: 'shiba' }, { now: Date.now(), rng: () => 0.5, gm: true }).error, 'GM growth still refuses level 19');
+let gmAwake = companions.normalize(null, true);
+gmAwake.pets.owl = Object.assign(companions.blankPet('owl'), { level: 40, intimacy: 90, stage: 'growth', shards: 0 });
+gmAwake.universal = 0; gmAwake.coins = 0; gmAwake.equipped = 'owl';
+let gmWoke = companions.apply(gmAwake, 'evolve', { pet: 'owl' }, { now: Date.now(), rng: () => 0.5, gm: true });
+ok(!gmWoke.error && gmWoke.state.pets.owl.stage === 'awaken' && gmWoke.state.coins === 0 && gmWoke.state.universal === 0 && gmWoke.state.pets.owl.frame === true && gmWoke.result.gmFree === true, 'GM awaken is free with 0 coins and 0 shards, frame unlocked');
+let poorEvo = companions.normalize(null);
+poorEvo.pets = { shiba: companions.blankPet('shiba') };
+poorEvo.pets.shiba.level = 20; poorEvo.pets.shiba.intimacy = 60; poorEvo.pets.shiba.shards = 0;
+poorEvo.coins = 0; poorEvo.equipped = 'shiba';
+ok(companions.apply(poorEvo, 'evolve', { pet: 'shiba' }, { now: Date.now(), rng: () => 0.5 }).error, 'non-GM growth with 0 coins is still refused');
 let gmView = companions.clientView(null, true);
 ok(Object.keys(gmView.pets).length === 10, 'GM client view lists all ten pets');
 let humanView = companions.clientView(null, false);

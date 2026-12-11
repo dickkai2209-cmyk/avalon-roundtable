@@ -87,9 +87,10 @@
     if (!meta || !row) return '<div class="card">未有這隻夥伴</div>';
     const next = row.stage === 'awaken' ? [] : row.stage === 'growth' ? [EVO_STAGES.awaken] : [EVO_STAGES.growth, EVO_STAGES.awaken];
     if (!next.length) return `<div class="pdetail"><div class="pd-head"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"><div><h2>${esc(meta.name)}</h2><div class="tiny muted">已經覺醒</div></div></div><p class="center">已經係最高階段，冇得再進化。</p></div>`;
+    const isGm = !!(econ && econ.gm);
     const haveShards = (row.shards || 0) + (econ.universal || 0);
     const cards = next.map((s, i) => {
-      const okLv = row.level >= s.lv, okLove = row.intimacy >= s.love, okCoins = (econ.coins || 0) >= s.coins, okShards = haveShards >= s.shards;
+      const okLv = row.level >= s.lv, okLove = row.intimacy >= s.love, okCoins = isGm || (econ.coins || 0) >= s.coins, okShards = isGm || haveShards >= s.shards;
       const ok = okLv && okLove && okCoins && okShards;
       return `<div class="evo-stage${i === 0 ? ' next' : ''}">
         <img src="${esc(petSrc(stageArt(meta.art, s.stage)))}" alt="${esc(stageName(s.stage))}">
@@ -97,13 +98,13 @@
         <div class="tiny">對局金幣 +${rate(id, s.stage)}% · ${esc(s.note)}</div>
         <div class="tiny ${okLv ? '' : 'need'}">等級 Lv.${s.lv}${okLv ? ' ✓' : `（而家 Lv.${row.level}）`}</div>
         <div class="tiny ${okLove ? '' : 'need'}">親密度 ${s.love}%${okLove ? ' ✓' : `（而家 ${row.intimacy}%）`}</div>
-        <div class="tiny ${okCoins ? '' : 'need'}">金幣 ${comma(s.coins)}${okCoins ? ' ✓' : `（而家 ${comma(econ.coins || 0)}）`}</div>
-        <div class="tiny ${okShards ? '' : 'need'}">碎片 ${s.shards} 塊${okShards ? ' ✓' : `（而家 ${haveShards} 塊）`}</div></div>
+        <div class="tiny ${okCoins ? '' : 'need'}">金幣 ${isGm ? 'GM 免費' : comma(s.coins)}${okCoins ? ' ✓' : `（而家 ${comma(econ.coins || 0)}）`}</div>
+        <div class="tiny ${okShards ? '' : 'need'}">碎片 ${isGm ? 'GM 免費' : s.shards + ' 塊'}${okShards ? ' ✓' : `（而家 ${haveShards} 塊）`}</div></div>
         ${i === 0 ? `<span class="evo-state">${ok ? '可以進化' : '條件未夠'}</span>` : ''}
       </div>`;
     }).join('<div class="evo-arrow">↓</div>');
     const first = next[0];
-    const canNext = row.level >= first.lv && row.intimacy >= first.love && (econ.coins || 0) >= first.coins && haveShards >= first.shards;
+    const canNext = row.level >= first.lv && row.intimacy >= first.love && (isGm || (econ.coins || 0) >= first.coins) && (isGm || haveShards >= first.shards);
     return `<div class="pdetail"><div class="pd-head"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"><div><h2>${esc(meta.name)} · 進化預覽</h2><div class="tiny muted">而家 Lv.${row.level} · ${esc(stageName(row.stage))}</div></div></div>
       ${cards}
       <button type="button" class="btn wide" data-a="petact" data-op="evolveconfirm" data-pet="${esc(id)}"${canNext ? '' : ' disabled'}>${canNext ? `確認進化去${stageName(first.stage)}` : '條件未夠，未可以進化'}</button>

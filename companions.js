@@ -425,28 +425,26 @@ function spendShards(pet, s, need) {
   return true;
 }
 
-function evolve(s, petId) {
+function evolve(s, petId, gm) {
   const id = petId || s.equipped;
   const pet = id && s.pets[id];
   if (!pet) return { error: '未有這隻夥伴' };
   if (pet.stage === 'awaken') return { error: '已經覺醒' };
   if (pet.stage !== 'growth') {
     if (pet.level < 20 || pet.intimacy < 60) return { error: '未達到成長期（Lv.20、親密度 60%）' };
-    if (s.coins < 500) return { error: '金幣不足' };
-    if (pet.shards + s.universal < 10) return { error: '碎片不足' };
-    s.coins -= 500;
-    spendShards(pet, s, 10);
+    if (!gm && s.coins < 500) return { error: '金幣不足' };
+    if (!gm && pet.shards + s.universal < 10) return { error: '碎片不足' };
+    if (!gm) { s.coins -= 500; spendShards(pet, s, 10); }
     pet.stage = 'growth';
-    return { state: s, result: { pet: id, stage: 'growth' } };
+    return { state: s, result: { pet: id, stage: 'growth', gmFree: !!gm } };
   }
   if (pet.level < 40 || pet.intimacy < 90) return { error: '未達到覺醒期（Lv.40、親密度 90%）' };
-  if (s.coins < 2000) return { error: '金幣不足' };
-  if (pet.shards + s.universal < 30) return { error: '碎片不足' };
-  s.coins -= 2000;
-  spendShards(pet, s, 30);
+  if (!gm && s.coins < 2000) return { error: '金幣不足' };
+  if (!gm && pet.shards + s.universal < 30) return { error: '碎片不足' };
+  if (!gm) { s.coins -= 2000; spendShards(pet, s, 30); }
   pet.stage = 'awaken';
   pet.frame = true;
-  return { state: s, result: { pet: id, stage: 'awaken' } };
+  return { state: s, result: { pet: id, stage: 'awaken', gmFree: !!gm } };
 }
 
 function stroke(s, petId) {
@@ -483,7 +481,7 @@ function apply(raw, op, body, ctx) {
   if (op === 'pull') out = pull(s, Number(body.count) === 10 ? 10 : 1, ctx.rng, ctx.pick, ctx.vetoCards, ctx.gm);
   else if (op === 'buy') out = buy(s, body.item, ctx);
   else if (op === 'use') out = useItem(s, body.item, body.pet);
-  else if (op === 'evolve') out = evolve(s, body.pet);
+  else if (op === 'evolve') out = evolve(s, body.pet, ctx.gm);
   else if (op === 'pet') out = stroke(s, body.pet);
   else if (op === 'claim') out = claimDaily(s);
   else if (op === 'equip') out = equip(s, body.pet);

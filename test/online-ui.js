@@ -89,6 +89,18 @@ assert(appSrc.includes("e.gm ? '∞'"), 'currency pills show ∞ for GM');
 assert(uiSrc.includes("const coins = econ.gm ? '∞' : comma(econ.coins);"), 'companions pills show ∞ coins for GM, real balance otherwise');
 assert(uiSrc.includes("const gems = econ.gm ? '∞' : comma(econ.diamonds);"), 'companions pills show ∞ diamonds for GM, real balance otherwise');
 
+// 2f. GM evolution is free (coins and shards, see test/companions.js):
+//    the evolve preview must treat the coin / shard requirements as met
+//    for GM, show GM 免費 instead of the stored balance, and never disable
+//    the confirm button for a GM short on coins or shards. Level and
+//    intimacy requirements are unchanged for everyone.
+assert(uiSrc.includes('const isGm = !!(econ && econ.gm);'), 'evolve preview reads the GM flag');
+assert(uiSrc.includes('okCoins = isGm || (econ.coins || 0) >= s.coins'), 'evolve preview coin requirement is met for GM');
+assert(uiSrc.includes('okShards = isGm || haveShards >= s.shards'), 'evolve preview shard requirement is met for GM');
+assert(uiSrc.includes("金幣 ${isGm ? 'GM 免費' : comma(s.coins)}"), 'evolve preview shows GM 免費 for the coin cost');
+assert(uiSrc.includes("碎片 ${isGm ? 'GM 免費' : s.shards + ' 塊'}"), 'evolve preview shows GM 免費 for the shard cost');
+assert(uiSrc.includes('(isGm || (econ.coins || 0) >= first.coins) && (isGm || haveShards >= first.shards)'), 'evolve confirm is not disabled for GM by coins or shards');
+
 // 3. Night phase has a panel (online games start in night, 15s).
 assert(appSrc.includes("g.phase === 'night'"), 'gameHtml handles the night phase');
 assert(appSrc.includes('查看我的身份牌'), 'night panel offers a way back to the identity card');
@@ -152,8 +164,10 @@ async function until(fn, ms = 8000) {
   assert(served.includes("f.addEventListener('pointerdown'"), 'served app.js carries the press-and-hold identity card');
   assert(served.includes('出征隊員'), 'served app.js carries the expedition badge');
   assert(served.includes('assassin-lock'), 'served app.js carries the assassin crosshair');
-  const servedUi = await get(url + '/companions-ui.js?v=24');
+  const servedUi = await get(url + '/companions-ui.js?v=25');
   assert(servedUi.includes("econ.gm ? '∞'"), 'served companions-ui.js carries the GM ∞ pills');
+  assert(servedUi.includes("isGm || (econ.coins || 0) >= s.coins"), 'served companions-ui.js carries the GM free evolve coin check');
+  assert(servedUi.includes("金幣 ${isGm ? 'GM 免費' : comma(s.coins)}"), 'served companions-ui.js shows GM 免費 for the evolve coin cost');
 
   // Online game starts in night with a server deadline for the countdown.
   const mk = async (name) => {

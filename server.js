@@ -1181,7 +1181,7 @@ function viewFor(room, pid) {
     myAvoid: (room.avoid && room.avoid[pid]) || null,
     myAvoidResult: (room.avoidResult && room.avoidResult[pid]) || null,
     spectating: !isSeatedPid(room, pid), spectators: specs,
-    seats: room.seats.map((p, i) => p ? { ...pubPlayer({ ...p, seat: i + 1 }), online: playerOnline(room, p.pid), isHost: p.pid === room.hostPid } : { empty: true, seat: i + 1 }),
+    seats: room.seats.map((p, i) => p ? { ...pubPlayer({ ...p, seat: i + 1 }), online: playerOnline(room, p.pid), ...(playerReconnecting(room, p.pid) ? { reconnecting: true } : {}), isHost: p.pid === room.hostPid } : { empty: true, seat: i + 1 }),
     floor: floorView(room),
     says: publicSays(room),
     locked: !!room.pin,
@@ -1209,6 +1209,7 @@ function viewFor(room, pid) {
         ...(s.spotlight ? { spotlight: true } : {}),
         photoUrl: s.avatar === 'photo' ? `/api/avatar/${s.id}?v=${s.pv || 0}` : `/img/av/${s.avatar || 'fox'}.webp`,
         online: playerOnline(room, s.pid),
+        ...(playerReconnecting(room, s.pid) ? { reconnecting: true } : {}),
         claimable: s.claimable ? true : undefined,
         pet: companions.publicPet(s.pet) || undefined,
         speechFrame: s.speechFrame ? true : undefined,
@@ -1285,6 +1286,7 @@ function dropRoom(code) {
   const room = rooms.get(code);
   if (room) {
     clearPhaseTimer(room);
+    for (const k of [...reconnectTimers.keys()]) if (k.startsWith(code + ':')) { clearTimeout(reconnectTimers.get(k)); reconnectTimers.delete(k); }
     for (const pid of memberList(room)) forgetPid(code, pid);
     for (const p of room.seats || []) if (p) forgetPid(code, p.pid);
     if (room.game && room.game.seats) for (const s of room.game.seats) if (s) forgetPid(code, s.pid);
@@ -1324,6 +1326,12 @@ async function restoreRooms() {
       adoptDiscover(room);
       for (const pid of room.members) pidRoom.set(pid, room.code);
       if (room.game) armPhaseTimer(room);
+      // Stage 2: a restart is a mass disconnect. Seated players get the
+      // same 45s reconnect window; anyone who does not come back is
+      // released, and a confirmed-gone player's pending vote / quest card
+      // defaults at the grace check. Reconnecting clients say hello within
+      // seconds and clear all of this via markOnline.
+      for (const pid of [...room.members]) if (isSeatedPid(room, pid)) markMaybeOffline(room, pid);
     }
     if (rooms.size) console.log('restored rooms:', rooms.size);
   } catch (e) { console.error('restoreRooms', e.message); }
@@ -1760,6 +1768,30 @@ const discovery = new Map();
 const floors = new Map();
 const presenceGone = new Map();
 const PRESENCE_GRACE_MS = Number(process.env.PRESENCE_GRACE_MS) > 0 ? Number(process.env.PRESENCE_GRACE_MS) : 4000;
+// Stage 2 (online reconnect): a disconnected player's seat is kept for 45s;
+// after that the player is treated as having left (lobby: stand up + leave;
+// mid-game: the seat becomes claimable, like abandonSeat, so someone else
+// can take over the role and the game never stalls on a gone player).
+// Face-to-face keeps the old behaviour: seats are never released on a
+// socket drop (the player is physically in the room).
+const RECONNECT_MS = Number(process.env.RECONNECT_MS) > 0 ? Number(process.env.RECONNECT_MS) : 45000;
+// Reconnect-release timers live in this module-level map, NOT on the room:
+// roomSnapshot() JSON-serialises the room and a Timeout is circular (same
+// reason as phaseTimers).
+const reconnectTimers = new Map();
+function clearReconnectTimer(room, pid) {
+  if (!room || !pid) return;
+  const t = reconnectTimers.get(room.code + ':' + pid);
+  if (t) { clearTimeout(t); reconnectTimers.delete(room.code + ':' + pid); }
+}
+// True while a seated player is past the short blip grace but still inside
+// the 45s reconnect window: the seat shows 「重連中」.
+function playerReconnecting(room, pid) {
+  if (!room || !pid || socketsInRoom(room, pid) > 0) return false;
+  if (!room.members.has(pid) && !isSeatedPid(room, pid)) return false;
+  const at = presenceGone.get(room.code) && presenceGone.get(room.code).get(pid);
+  return !!(at && Date.now() - at >= PRESENCE_GRACE_MS && Date.now() - at < RECONNECT_MS);
+}
 const SPEAK_TURN_MS = Number(process.env.SPEAK_MS) > 0 ? Number(process.env.SPEAK_MS) : SPEAK_MS;
 let floorSerial = 1;
 const DISCOVER_RADIUS_KM = 15;
@@ -1833,6 +1865,7 @@ function socketsInRoom(room, pid) {
 function markOnline(room, pid) {
   const m = presenceGone.get(room.code);
   if (m) m.delete(pid);
+  clearReconnectTimer(room, pid);
 }
 function playerOnline(room, pid) {
   if (!room || !pid) return false;
@@ -1846,15 +1879,62 @@ function markMaybeOffline(room, pid) {
   if (!m) { m = new Map(); presenceGone.set(room.code, m); }
   if (!m.has(pid)) m.set(pid, Date.now());
   const at = m.get(pid);
-  setTimeout(() => {
+  setTimeout(async () => {
     if (!rooms.has(room.code)) return;
     const cur = presenceGone.get(room.code);
     if (!cur || cur.get(pid) !== at || socketsInRoom(room, pid) > 0) return;
     const f = floors.get(room.code);
     const speaking = f && !f.paused && f.order[f.index] && f.order[f.index].pid === pid;
     if (speaking) advanceFloor(room, f.token);
+    // Stage 2: a confirmed-gone player in an online game defaults their
+    // pending vote / quest card at once, so the phase settles as soon as
+    // the remaining online players have acted instead of waiting out the
+    // full clock. Face-to-face has no phase clock and no auto-defaults.
+    const g = room.game;
+    if (micMode(room) && g && g.phase !== 'end') {
+      const gs = g.seats.find(s => s && s.pid === pid);
+      if (gs) {
+        try {
+          if (g.phase === 'vote' && !(gs.id in g.votes)) await castVote(room, gs, false);
+          else if (g.phase === 'quest' && g.team.includes(gs.id) && !(gs.id in g.questVotes)) await castQuest(room, gs, 'success');
+        } catch (e) { console.error('offlineDefault', e); }
+      }
+    }
+    if (rooms.has(room.code)) { armPhaseTimer(room); syncFloor(room); }
     broadcast(room);
   }, PRESENCE_GRACE_MS);
+  // Stage 2: arm the 45s seat-release timer (online mode only).
+  armReconnectRelease(room, pid);
+}
+// Arm (once per disconnect) the timer that treats a still-gone online-mode
+// player as having left after RECONNECT_MS: lobby seats are stood up and
+// the player leaves; a mid-game seat becomes claimable like abandonSeat.
+// Reconnecting clears the timer via markOnline.
+function armReconnectRelease(room, pid) {
+  if (!room || !pid || !micMode(room)) return;
+  const key = room.code + ':' + pid;
+  if (reconnectTimers.has(key)) return;
+  const at = presenceGone.get(room.code) && presenceGone.get(room.code).get(pid);
+  reconnectTimers.set(key, setTimeout(() => {
+    reconnectTimers.delete(key);
+    if (!rooms.has(room.code)) return;
+    if (socketsInRoom(room, pid) > 0) return;
+    const cur = presenceGone.get(room.code);
+    if (!cur || cur.get(pid) !== at) return;
+    if (!room.members.has(pid) && !isSeatedPid(room, pid)) return;
+    const g = room.game;
+    if (g && g.phase !== 'end') abandonSeat(room, pid);
+    else {
+      const wasHost = room.hostPid === pid;
+      standUp(room, pid);
+      room.members.delete(pid);
+      if (room.watchers) delete room.watchers[pid];
+      pidRoom.delete(pid);
+      if (wasHost) pickNextHost(room, pid);
+      if (!room.members.size && !seated(room).length) { dropRoom(room.code); return; }
+    }
+    broadcast(room);
+  }, RECONNECT_MS));
 }
 function floorView(room) {
   const f = floors.get(room.code);

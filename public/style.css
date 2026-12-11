@@ -2504,3 +2504,7 @@ body:has(.actpop-card.vote-panel) .gamebar,body:has(.actpop-card.actpop-quest) .
 /* 防偷窺身份卡：按住先睇到，唔好畀手指碌走／長按選取 */
 .reveal .flip{touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 .reveal .flip:focus-visible{outline:3px solid #1d2333;outline-offset:3px}
+
+/* Stage 2: 「重連中」標示 — 座位名下面一粒琥珀色小徽章，話畀其他玩家知
+   呢位玩家斷咗線，45 秒內返嚟就無縫接返；離線座位本身用 .off 變淡。 */
+.recon-pill{display:inline-block;margin-top:2px;font-size:10px;line-height:14px;padding:0 6px;border-radius:7px;background:#fff3e0;color:#b26a00;font-weight:800;white-space:nowrap}

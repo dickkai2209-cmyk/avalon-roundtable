@@ -22,7 +22,9 @@
   }
   // Resolve an art key to a display URL. Growth/awaken art ships as WebP
   // data URIs in pet-evo-art.js (binary PNGs cannot go through the
-  // text-only push route); base art loads from /img/pets/.
+  // text-only push route); base art loads from /img/pets/, except the 4
+  // new pets (bunny/hamster/moonwolf/fairy), whose base art also ships
+  // in pet-evo-art.js because their PNGs are not on the live site.
   function petSrc(art) {
     const evo = window.PET_EVO_ART && window.PET_EVO_ART[art];
     return evo || ('/img/pets/' + art + '.png');

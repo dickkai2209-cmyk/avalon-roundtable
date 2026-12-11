@@ -113,13 +113,13 @@ function hkStamp(now) {
   return { day, week: dt.getUTCFullYear() + '-W' + String(week).padStart(2, '0') };
 }
 
-const STARTER_COINS = 2000;
+const STARTER_COINS = 2500;
 const REGISTRATION_BONUS_COINS = 2000;
 function starter() {
-  // New account: 2000 coins, 100 diamonds, one random R pet. SR/SSR are
+  // New account: 2500 coins, 100 diamonds, one random R pet. SR/SSR are
   // never granted here — they only come from the gacha. Registering the
   // account (username/password or first Google link) adds a one-time
-  // +2000 coins via grantRegistrationBonus, for 4000 total.
+  // +2000 coins via grantRegistrationBonus, for 4500 total.
   const rPets = RARITY_OF.R;
   const first = rPets[Math.floor(Math.random() * rPets.length) % rPets.length];
   return {

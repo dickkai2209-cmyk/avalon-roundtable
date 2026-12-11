@@ -1583,8 +1583,8 @@ app.post('/api/auth/register', async (req, res) => {
     // see the new name and the bonus would never pay.
     const hadUsername = !!u.username;
     const upd = await db.registerOrUpgrade(u, req.body.username, req.body.password);
-    // First-time registration pays the one-time +2000 bonus (starter 2000 +
-    // bonus 2000 = 4000). A username/password change pays nothing: the
+    // First-time registration pays the one-time +2000 bonus (starter 2500 +
+    // bonus 2000 = 4500). A username/password change pays nothing: the
     // user already had a username, and grantRegistrationBonus is idempotent.
     if (!hadUsername) await db.grantRegistrationBonus(upd.id);
     const token = await db.createSession(upd.id);
@@ -1596,6 +1596,10 @@ app.post('/api/auth/login', async (req, res) => {
   try {
     const u = await db.verifyLogin(req.body.username, req.body.password);
     if (!u) return res.status(401).json({ error: '帳號或密碼不正確' });
+    // Backfill: an account registered before the +2000 bonus existed gets
+    // it once, the first time it logs in. Already-paid accounts are
+    // skipped by the regBonus flag; guests never reach this endpoint.
+    await db.backfillRegistrationBonus(u.id);
     const token = await db.createSession(u.id);
     const ready = await db.ensureSupportFrames(u);
     res.json({ token, user: db.pubUser(ready), stats: await db.getStats(ready.id) });
@@ -1603,6 +1607,11 @@ app.post('/api/auth/login', async (req, res) => {
 });
 app.post('/api/auth/logout', async (req, res) => { await db.deleteSession(bearer(req)); res.json({ ok: true }); });
 app.get('/api/me', authUser, async (req, res) => {
+  // Session restore is the catch-all for the registration-bonus backfill:
+  // a long-lived session may never hit /login or Google again, so a
+  // pre-bonus registered account gets its one-time +2000 here instead.
+  // Already-paid accounts and guests are skipped inside the backfill.
+  await db.backfillRegistrationBonus(req.user.id);
   res.json({ user: db.pubUser(req.user), stats: await db.getStats(req.user.id) });
 });
 app.get('/api/companions', authUser, async (req, res) => {
@@ -1829,6 +1838,10 @@ app.get('/auth/google/callback', async (req, res) => {
     const info = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + tok.access_token } }).then(r => r.json());
     if (!info.sub) throw new Error('no sub');
     let u = await db.getUserByGoogle(info.sub);
+    // Returning Google user: an account linked before the +2000 bonus
+    // existed gets the one-time backfill now; a fresh link/create below
+    // pays the bonus through grantRegistrationBonus instead.
+    if (u) await db.backfillRegistrationBonus(u.id);
     if (!u && st.linkId) { const cur = await db.getUser(st.linkId); if (cur && !cur.google_sub) { u = await db.linkGoogle(cur.id, info.sub, info.email); await db.grantRegistrationBonus(u.id); } }
     if (!u) { u = await db.createGuest({ guestKey: 'g:' + info.sub, name: cleanName(info.given_name || info.name) }); u = await db.linkGoogle(u.id, info.sub, info.email); await db.grantRegistrationBonus(u.id); }
     const token = await db.createSession(u.id);

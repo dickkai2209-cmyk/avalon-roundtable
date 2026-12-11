@@ -527,6 +527,24 @@ async function grantRegistrationBonus(id) {
     return r.granted;
   });
 }
+// Backfill for accounts registered before the +2000 bonus existed (commit
+// 6232025): a registered account whose economy has never had regBonus set
+// gets +2000 once, the first time it logs in or loads its session. Guests
+// never get it (no username, no Google link); accounts that already got
+// the bonus (v142+ registrations, or a Google link/create) are skipped by
+// the same regBonus flag, so this reuses grantRegistrationBonus and stays
+// idempotent and serialised. GM accounts follow the same rule (their
+// stored balance still gains +2000; the ∞ display is unaffected).
+async function backfillRegistrationBonus(id) {
+  return withEconomy(id, async () => {
+    const u = await getUser(id);
+    if (!u || (!u.username && !u.google_sub)) return false;
+    const econ = await getEconomy(id);
+    const r = require('./companions').grantRegistrationBonus(econ);
+    if (r.granted) await saveEconomy(id, r.state);
+    return r.granted;
+  });
+}
 async function addVeto(id, n) {
   n = Math.max(0, Math.round(Number(n) || 0));
   const u0 = await getUser(id);
@@ -839,5 +857,5 @@ module.exports = {
   createGuest, updateUser, setPhoto, getPhoto,
   validUsername, validPassword, registerOrUpgrade, verifyLogin,
   createSession, deleteSession, saveGame, listHistory, listAllHistory, getGame, getStats, leaderboard, leaderboardView, cmpBoard,
-  getVetoCards, consumeVeto, addVeto, setVetoCards, getEconomy, saveEconomy, withEconomy, grantRegistrationBonus, getUserByGoogle, linkGoogle,
+  getVetoCards, consumeVeto, addVeto, setVetoCards, getEconomy, saveEconomy, withEconomy, grantRegistrationBonus, backfillRegistrationBonus, getUserByGoogle, linkGoogle,
 };

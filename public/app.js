@@ -246,18 +246,30 @@ function authIdentity() {
 }
 async function ensureSession0() {
   if (token) {
-    try { const r = await api('/api/me'); applyUser(r.user, r.stats); return r.user; }
+    try { const r = await api('/api/me'); applyUser(r.user, r.stats); await loadBlocks(); return r.user; }
     catch (e) {
       if (e.status && e.status !== 401) throw e;
       token = ''; LS.removeItem('cc.token');
     }
   }
   const r = await api('/api/auth/guest', { method: 'POST', body: JSON.stringify({ ...authIdentity(), profile }) });
-  token = r.token; LS.setItem('cc.token', token); applyUser(r.user, r.stats); return r.user;
+  token = r.token; LS.setItem('cc.token', token); applyUser(r.user, r.stats); await loadBlocks(); return r.user;
 }
 
 // ================= state & socket =================
 let S = null, view = 'home', viewArg = null;
+// Blocked players (public seat ids), loaded from the server at session
+// start so the list survives switching devices. Bubbles, table:say
+// lines and emotes from these ids are hidden for this account only.
+let blockedSet = new Set();
+let blockedList = [];
+async function loadBlocks() {
+  try {
+    const r = await api('/api/blocks');
+    blockedList = (r && r.blocked) || [];
+    blockedSet = new Set(blockedList.map(b => b.pub));
+  } catch (e) { blockedList = []; blockedSet = new Set(); }
+}
 let heldRoom = null, waitingRoom = null;
 try { heldRoom = JSON.parse(sessionStorage.getItem('cc.held') || 'null'); if (!heldRoom || !heldRoom.code) heldRoom = null; } catch (e) { heldRoom = null; }
 function saveHeld() {
@@ -267,7 +279,7 @@ function saveHeld() {
   } catch (e) {}
 }
 function clearHeld() { heldRoom = null; waitingRoom = null; saveHeld(); }
-const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail' || v === 'pets' || v === 'bag' || v === 'shop' || v === 'gmhistory' || v === 'gmconsole' || v === 'backup';
+const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail' || v === 'pets' || v === 'bag' || v === 'shop' || v === 'gmhistory' || v === 'gmconsole' || v === 'gmreports' || v === 'backup';
 let selected = new Set(), lastSeatIds = [];
 // 再選 hides the full-team ask without clearing the seats. It arms again once the team is no longer full.
 let teamAskOff = false;
@@ -568,7 +580,7 @@ function canTypeSay() {
 }
 function sayLinesHtml() {
   if (!S || !S.settings || S.settings.mic !== true || (S.game && S.game.phase === 'end')) return '';
-  const lines = (Array.isArray(S.says) ? S.says : []).filter(l => l && l.text).slice(-1);
+  const lines = (Array.isArray(S.says) ? S.says : []).filter(l => l && l.text && !blockedSet.has(l.id)).slice(-1);
   if (!lines.length) return '';
   return `<div class="say-lines">${lines.map(l => `<p class="say-line"><span class="say-who">${esc(l.name || '騎士')}</span><span class="say-text">${esc(l.text)}</span></p>`).join('')}</div>`;
 }
@@ -596,6 +608,7 @@ document.addEventListener('submit', (e) => {
 });
 socket.on('emote', ({ id, e } = {}) => {
   if (e !== SUPPORT_EMOTE && !EMOTES.includes(e)) return;
+  if (blockedSet.has(id)) return; // a blocked player's emote stays hidden
   const st = Array.from(document.querySelectorAll('.rt .st[data-sid]')).find(x => x.dataset.sid === id && x.offsetParent); if (!st) return;
   const a = (st.querySelector('.av') || st).getBoundingClientRect();
   const el = document.createElement('div'); el.className = 'emofly'; el.innerHTML = e === SUPPORT_EMOTE ? supportEmoSvg(52) : emoImg(e, 52);
@@ -1898,7 +1911,8 @@ function roundTable(seats, o = {}) {
     const petHtml = s.pet && s.pet.id ? `<span class="mini-pet pa-${esc(s.pet.id)}" data-pet="${esc(s.pet.id)}" data-stage="${esc(s.pet.stage === 'awaken' ? 'awaken' : s.pet.stage === 'growth' ? 'growth' : 'base')}"><img src="${esc(petSrc(petStageArt(s.pet.id, s.pet.stage)))}" alt=""></span>` : '';
     const lastBub = (S && Array.isArray(S.bubbles) ? S.bubbles : []).filter(b => b && b.id === s.id).slice(-1)[0];
     const bubOn = !(window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted());
-    const bubHtml = lastBub && bubOn ? `<span class="pet-bub${s.frame === 'lady_bubble' ? ' lady' : ''}">${esc(bubText(lastBub.text))}</span>` : '';
+    // A blocked player's bubble is hidden from the blocker only.
+    const bubHtml = lastBub && bubOn && !blockedSet.has(s.id) ? `<span class="pet-bub${s.frame === 'lady_bubble' ? ' lady' : ''}">${esc(bubText(lastBub.text))}</span>` : '';
     const pickArt = String(cls).includes('gold-pick') ? PICK_FLAG + PICK_STARS : '';
     const face = av(s, avSize, palSide, ownLook, hostRelease);
     const facePet = petHtml ? face.replace(/<\/span>$/, petHtml + '</span>') : face;
@@ -2499,7 +2513,7 @@ function render() {
   if (view === 'room' && !inRoom && !waitingRoom) view = 'home';
   if (window.AvalonAudio) AvalonAudio.scene(view === 'room' && S && S.code && S.game && S.game.phase !== 'end' ? 'game' : 'lobby');
   $('#backBtn').classList.toggle('hidden', view === 'home');
-  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', gmhistory: '全部遊戲歷史', gmconsole: 'GM 控制台', backup: '恢復或備份數據', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
+  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', gmhistory: '全部遊戲歷史', gmconsole: 'GM 控制台', gmreports: '舉報記錄', backup: '恢復或備份數據', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
   const inRoomView = !!(view === 'room' && inRoom);
   const liveGame = !!(inRoomView && S.game && S.game.phase !== 'end');
   const bar = document.querySelector('.topbar');
@@ -2604,6 +2618,7 @@ function render() {
   else if (view === 'rules') { app.innerHTML = rulesHtml(); mountRules(); }
   else if (view === 'history') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadHistory(); }
   else if (view === 'gmhistory') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadGmHistory(); }
+  else if (view === 'gmreports') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadGmReports(); }
   else if (view === 'gmconsole') { app.innerHTML = gmConsoleHtml(); }
   else if (view === 'backup') { app.innerHTML = backupHtml(); mountBackup(); }
   else if (view === 'stats') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadStats(); }
@@ -3367,6 +3382,7 @@ function gmConsoleHtml() {
     </section>
     <div class="card menu">
       <div class="item" data-a="gmhistory"><span class="ic">📜</span><span class="grow">全部遊戲歷史</span><span class="chev">›</span></div>
+      <div class="item" data-a="gmreports"><span class="ic">🚩</span><span class="grow">舉報記錄</span><span class="chev">›</span></div>
       <div class="item" data-a="go" data-v="shop"><span class="ic">🥚</span><span class="grow">聖杯商城</span><span class="chev">›</span></div>
     </div>
     <p class="tiny muted">免費十連抽同商城抽蛋一樣，由伺服器免費處理。商城入面嘅抽蛋掣同商品對 GM 亦會顯示「GM 免費」。</p></div>`;
@@ -3398,6 +3414,173 @@ async function loadHistory() {
     return `<div class="card hitem" data-a="detail" data-g="${g.gid}"><img src="${thumb(g.myRole)}" alt=""><div class="grow"><div><b class="serif">${shown}</b> ${g.winner === 'none' ? '<span class="badge">提前結束</span>' : won ? '<span class="badge ok">勝</span>' : '<span class="badge evil">負</span>'}${g.mvp === g.myId ? '<span class="badge">🏅 MVP</span>' : ''}</div>
       <div class="small muted">${g.n} 人局 · 座位 ${me.seat || '-'} · ${winTitle(g.winner)}</div><div class="tiny muted">${fmtTime(g.endedAt)}　${g.quests.map(q => q ? (q.success ? '🔵' : '🔴') : '⚪').join('')}</div></div><span class="gold">›</span></div>`;
   }).join('') : '<div class="card center muted">還未有完成的對局<br><span class="small">完成一局後會自動記錄</span></div>';
+}
+// ---- reports / blocks / account deletion (App Store 1.2 / 5.1.1(v)) ----
+// Real UGC in this app: display names, uploaded avatar photos, the
+// free-text table:say line (max 40 chars, in-room only) and voice
+// (live, never stored). Pet bubbles and emotes are preset only, but
+// they can still be spammed, so blocking hides those too. There is no
+// free-text chat and no custom room name (rooms are always 房間 CODE).
+const REPORT_REASONS = [['abuse', '辱罵／騷擾'], ['cheat', '作弊'], ['inappropriate', '不當內容'], ['other', '其他']];
+function openReportSheet(id, name) {
+  if (!id || (S && id === S.meId)) return;
+  let reason = 'abuse';
+  openModal(`<h2>舉報 ${esc(name || '玩家')}</h2>
+    <p class="small muted">舉報會傳送去 GM 處理。請揀一個原因：</p>
+    <div class="card menu">${REPORT_REASONS.map(([k, label]) => `<div class="item" data-r="${k}"><span class="grow">${label}</span><span class="chev">${k === reason ? '✓' : ''}</span></div>`).join('')}</div>
+    <input class="inp" id="rep-note" maxlength="100" placeholder="補充說明（可唔填，最多 100 字）">
+    <p class="tiny muted">同一位玩家每日只可以舉報一次。</p>
+    <div class="btns"><button type="button" class="btn ghost" id="rep-no">取消</button><button type="button" class="btn" id="rep-yes">提交舉報</button></div>`, el => {
+    el.querySelectorAll('.item[data-r]').forEach(it => it.onclick = () => {
+      reason = it.dataset.r;
+      el.querySelectorAll('.item[data-r] .chev').forEach(c => c.textContent = '');
+      const ch = it.querySelector('.chev'); if (ch) ch.textContent = '✓';
+    });
+    $('#rep-no', el).onclick = () => closeModal();
+    $('#rep-yes', el).onclick = async () => {
+      const ok = $('#rep-yes', el), cancel = $('#rep-no', el);
+      if (!ok || ok.disabled) return;
+      ok.disabled = true; if (cancel) cancel.disabled = true; modalLock = true;
+      try {
+        const note = ($('#rep-note', el) || {}).value || '';
+        await api('/api/reports', { method: 'POST', body: JSON.stringify({ target: id, reason, note, room: S && S.code }) });
+        closeModal();
+        toast('已提交舉報，GM 會處理');
+      } catch (e) { closeModal(); toast(e.message || '提交失敗', 'bad'); }
+    };
+  });
+}
+async function openBlockedSheet() {
+  await loadBlocks();
+  const rows = blockedList.length
+    ? blockedList.map(b => `<div class="item"><span class="grow">${esc(b.name || '玩家')} <span class="muted small">${esc(b.pub)}</span></span><button type="button" class="btn sm ghost" data-unblock="${esc(b.pub)}">取消封鎖</button></div>`).join('')
+    : '<div class="card center muted">未封鎖任何玩家</div>';
+  openModal(`<h2>已封鎖玩家</h2><p class="small muted">被封鎖玩家嘅氣泡、文字同表情唔會再顯示俾你睇。封鎖名單跟帳號儲存，換機都有效。</p><div class="card menu">${rows}</div><button class="btn" id="ok">關閉</button>`, el => {
+    $('#ok', el).onclick = closeModal;
+    el.querySelectorAll('[data-unblock]').forEach(btn => btn.onclick = async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await api('/api/blocks/' + encodeURIComponent(btn.dataset.unblock), { method: 'DELETE' });
+        await loadBlocks();
+        closeModal();
+        openBlockedSheet();
+        toast('已取消封鎖');
+        render();
+      } catch (e) { btn.disabled = false; toast(e.message || '操作失敗', 'bad'); }
+    });
+  });
+}
+// GM-only: reports list, as a full page like the GM history list. The GM
+// can only mark a report handled / dismissed — there is no ban action.
+async function loadGmReports() {
+  let list;
+  try { const r = await api('/api/gm/reports'); list = r.reports || []; }
+  catch (e) { if (view === 'gmreports') { toast(e.message || '載入失敗', 'bad'); $('#app').innerHTML = '<div class="card center muted">載入失敗</div>'; } return; }
+  if (view !== 'gmreports') return;
+  $('#app').innerHTML = list.length ? list.map(rep => {
+    const open = rep.status === 'open';
+    return `<div class="card"><div><b>${esc(rep.targetName || '玩家')}</b> <span class="badge">${esc(rep.reasonLabel || rep.reason)}</span> ${open ? '<span class="badge evil">待處理</span>' : `<span class="badge ok">${rep.status === 'handled' ? '已處理' : '已駁回'}</span>`}</div>
+      <div class="small muted">舉報人 ${esc(rep.reporterName || '')} · 房間 ${esc(rep.room || '-')} · ${esc(fmtTime(rep.createdAt))}</div>
+      ${rep.note ? `<div class="small">「${esc(rep.note)}」</div>` : ''}
+      ${open ? `<div class="btns"><button type="button" class="btn sm" data-a="gmreport" data-id="${esc(rep.id)}" data-v="handled">標記已處理</button><button type="button" class="btn sm ghost" data-a="gmreport" data-id="${esc(rep.id)}" data-v="dismissed">駁回</button></div>` : ''}</div>`;
+  }).join('') : '<div class="card center muted">暫時未有舉報</div>';
+}
+async function markGmReport(id, status) {
+  try {
+    await api('/api/gm/reports/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ status }) });
+    toast(status === 'handled' ? '已標記已處理' : '已駁回');
+    if (view === 'gmreports') loadGmReports();
+  } catch (e) { toast(e.message || '更新失敗', 'bad'); }
+}
+// ---- account deletion ----
+// Wipe every local trace of the deleted account and start over as a
+// brand-new guest: new guest key (so the fresh guest never re-uses the
+// deleted identity), no token, no profile / skins / stats, no held room.
+async function wipeLocalAndFreshGuest() {
+  clearHeld(); S = null; waitingRoom = null;
+  token = ''; LS.removeItem('cc.token');
+  account = null;
+  try {
+    LS.removeItem('cc.profile'); LS.removeItem('cc.skins'); LS.removeItem('cc.ach.mvp10');
+    const fresh = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2))).replace(/-/g, '');
+    LS.setItem('cc.guest', fresh); LS.setItem('cc.pid', fresh); pid = fresh;
+  } catch (e) {}
+  profile = { name: '', avatar: 'fox', bg: '#ffffff', fx: 'spot', pendant: 'none' };
+  skinSel = {}; myStats = { played: 0, won: 0, roles: {}, mvp: 0 };
+  blockedSet = new Set(); blockedList = [];
+  sessionOk = null;
+  await ensureSession();
+  socket.emit('hello', { token, ...authIdentity(), ...helloProfile() }, () => {});
+  go('home');
+}
+function openDeleteAccount() {
+  if (isGM()) {
+    return openModal(`<h2>刪除帳號</h2><p class="small">GM 帳號係遊戲管理員帳號，唔可以喺呢度刪除。刪咗會鎖死管理功能。如需處理，請聯絡管理員。</p><button class="btn" id="ok">知道了</button>`, el => { $('#ok', el).onclick = closeModal; });
+  }
+  const guest = !(account && (account.username || account.google));
+  if (guest) return openGuestClear();
+  if (S && S.game && S.game.phase !== 'end') {
+    return openModal(`<h2>刪除帳號</h2><p class="small">而家對局進行中，請等本局結束後再刪除帳號。</p><button class="btn" id="ok">知道了</button>`, el => { $('#ok', el).onclick = closeModal; });
+  }
+  // Step 1: explain exactly what goes away. Step 2 (openDeleteAccountConfirm)
+  // is the final in-app confirm, same sheet style as room dissolve.
+  openModal(`<div class="actconf" role="dialog" aria-modal="true"><h2>刪除帳號？</h2>
+    <p class="actconf-note">以下內容會永久刪除，唔可以還原：金幣、鑽石、迴避卡、寵物、背包道具、外觀（皮膚／掛件／頭像框／桌布）、戰績同帳號本身。已完成對局嘅勝負紀錄會保留，但唔會再顯示你嘅名。</p>
+    <div class="actconf-btns"><button type="button" class="btn ghost" id="del-no">取消</button><button type="button" class="btn" id="del-next">繼續</button></div></div>`, el => {
+    $('#del-no', el).onclick = (e) => { e.preventDefault(); closeModal(); };
+    $('#del-next', el).onclick = (e) => { e.preventDefault(); closeModal(); openDeleteAccountConfirm(); };
+  });
+}
+async function openDeleteAccountConfirm() {
+  // Leave the room first with the normal leave flow (waiting room only:
+  // a live game was refused in step 1). The server re-checks this and
+  // returns 409 if the account is still in a room.
+  if (S && S.code) await leaveRoom();
+  const ask = { busy: false };
+  openModal(`<div class="actconf" role="dialog" aria-modal="true"><h2>確認刪除帳號？</h2>
+    <p class="actconf-note">呢個操作唔可以還原。撳「確認刪除」之後會即時刪除帳號並登出。</p>
+    <div class="actconf-btns"><button type="button" class="btn ghost" id="del2-no">取消</button><button type="button" class="btn evil" id="del2-yes">確認刪除</button></div></div>`, el => {
+    const cancel = $('#del2-no', el);
+    const ok = $('#del2-yes', el);
+    const dismiss = () => { if (ask.busy) return; closeModal(); };
+    cancel.onclick = (e) => { e.preventDefault(); dismiss(); };
+    ok.onclick = async (e) => {
+      e.preventDefault();
+      if (ask.busy || ok.disabled) return;
+      ask.busy = true; ok.disabled = true; cancel.disabled = true; modalLock = true;
+      try {
+        await api('/api/account', { method: 'DELETE' });
+        closeModal();
+        await wipeLocalAndFreshGuest();
+        toast('帳號已刪除');
+      } catch (err) { closeModal(); toast(err.message || '刪除失敗', 'bad'); }
+    };
+    trapSheetKeys(el, dismiss);
+    if (cancel.focus) cancel.focus();
+  });
+}
+function openGuestClear() {
+  if (S && S.game && S.game.phase !== 'end') {
+    return openModal(`<h2>清除本地訪客資料</h2><p class="small">而家對局進行中，請等本局結束後再清除訪客資料。</p><button class="btn" id="ok">知道了</button>`, el => { $('#ok', el).onclick = closeModal; });
+  }
+  openModal(`<h2>清除本地訪客資料</h2>
+    <p class="small">你而家係訪客，未註冊帳號。清除之後，呢部機嘅訪客資料（暱稱、外觀、寵物、金幣、鑽石、戰績）會全部清除，之後會係一個全新訪客。呢個操作唔可以還原。</p>
+    <div class="btns"><button type="button" class="btn ghost" id="gc-no">取消</button><button type="button" class="btn" id="gc-yes">清除</button></div>`, el => {
+    $('#gc-no', el).onclick = () => closeModal();
+    $('#gc-yes', el).onclick = async () => {
+      const ok = $('#gc-yes', el), cancel = $('#gc-no', el);
+      if (!ok || ok.disabled) return;
+      ok.disabled = true; if (cancel) cancel.disabled = true; modalLock = true;
+      try {
+        if (S && S.code) await leaveRoom();
+        try { await api('/api/account', { method: 'DELETE' }); } catch (e) { /* guest row is best-effort; local wipe still runs */ }
+        closeModal();
+        await wipeLocalAndFreshGuest();
+        toast('已清除訪客資料');
+      } catch (err) { closeModal(); toast(err.message || '清除失敗', 'bad'); }
+    };
+  });
 }
 // ---- account backup / restore （恢復或備份數據） ----
 // Backup is a JSON snapshot of this account's restorable state (coins,
@@ -5266,10 +5449,22 @@ document.addEventListener('click', async (e) => {
       // GM-only: view every room's completed-game history, and the GM console
       // (free pulls, GM tools). Non-GM never sees these rows.
       const gmItem = isGM() ? '<div class="item" data-a="gmhistory"><span class="ic">📜</span><span class="grow">全部遊戲歷史</span><span class="chev">›</span></div><div class="item" data-a="gmconsole"><span class="ic">🛡️</span><span class="grow">GM 控制台</span><span class="chev">›</span></div>' : '';
-      return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div><div class="item" data-a="backup"><span class="ic">💾</span><span class="grow">恢復或備份數據</span><span class="chev">›</span></div>${gmItem}${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+      // Account safety (App Store 5.1.1(v) / 1.2): a registered account can
+      // delete itself; a guest has no server account to delete, so it gets
+      // "clear local guest data" instead. Blocked players are listed here.
+      const delItem = guest
+        ? '<div class="item" data-a="guestclear"><span class="ic">🧹</span><span class="grow">清除本地訪客資料</span><span class="chev">›</span></div>'
+        : '<div class="item" data-a="delaccount"><span class="ic">🗑️</span><span class="grow" style="color:#ff8b9c">刪除帳號</span><span class="chev">›</span></div>';
+      const blockItem = `<div class="item" data-a="blocked"><span class="ic">🚫</span><span class="grow">已封鎖玩家${blockedList.length ? `（${blockedList.length}）` : ''}</span><span class="chev">›</span></div>`;
+      return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div><div class="item" data-a="backup"><span class="ic">💾</span><span class="grow">恢復或備份數據</span><span class="chev">›</span></div>${blockItem}${delItem}${gmItem}${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
     }
     case 'gmhistory': return go('gmhistory');
     case 'gmconsole': return go('gmconsole');
+    case 'gmreports': return go('gmreports');
+    case 'gmreport': return markGmReport(el.dataset.id, el.dataset.v);
+    case 'delaccount': return openDeleteAccount();
+    case 'guestclear': return openGuestClear();
+    case 'blocked': return openBlockedSheet();
     case 'backup': return go('backup');
     case 'backupdl': return downloadBackup();
     case 'backuppick': { const f = $('#backupfile'); if (f) f.click(); return; }
@@ -5434,12 +5629,30 @@ document.addEventListener('click', async (e) => {
       const p = (S.seats||[]).find(x => x && x.id === id); if (!p) return;
       return openModal(`<h2>騎士名片</h2><div class="center namecard">${av(p,56)}<div class="name">${esc(p.name)}${p.badge ? '<span class="supb">支持者</span>' : ''}</div><div class="small muted">座位 ${p.seat}${p.isHost?' · 房主':''}${p.online?'':' · 離線'}</div></div>
         ${S.settings && S.settings.mic ? `<button type="button" class="btn ghost" data-a="mutepeer" data-id="${esc(id)}">靜音這位玩家</button>` : ''}
+        <div class="btns"><button type="button" class="btn ghost" data-x="report">舉報</button><button type="button" class="btn ghost" data-x="block">${blockedSet.has(id) ? '取消封鎖' : '封鎖'}</button></div>
+        ${blockedSet.has(id) ? '<p class="tiny muted center">已封鎖：佢嘅氣泡、文字同表情唔會再顯示俾你睇。</p>' : ''}
         ${S.isHost?`<div class="btns"><button class="btn ghost" data-x="stand">請他離座</button><button class="btn ghost" data-x="tr">轉讓房主</button></div><button class="btn dark" data-x="kick" style="color:#ff8b9c">移出房間</button>`:''}
         <button class="btn" id="ok">關閉</button>`, el2 => {
           const bind = (sel, fn) => { const b=el2.querySelector(sel); if (b) b.onclick = fn; };
           bind('[data-x=stand]', () => { closeModal(); openReleaseConfirm(id); });
           bind('[data-x=tr]', () => { if (confirm('把房主轉讓給 '+p.name+'？')) { closeModal(); act('transfer', { id }); } });
           bind('[data-x=kick]', () => { if (confirm('移出 '+p.name+'？')) { closeModal(); act('kick', { id }); } });
+          bind('[data-x=report]', () => { openReportSheet(id, p.name); });
+          bind('[data-x=block]', async () => {
+            closeModal();
+            try {
+              if (blockedSet.has(id)) {
+                await api('/api/blocks/' + encodeURIComponent(id), { method: 'DELETE' });
+                await loadBlocks();
+                toast('已取消封鎖 ' + p.name);
+              } else {
+                await api('/api/blocks', { method: 'POST', body: JSON.stringify({ target: id, room: S && S.code }) });
+                await loadBlocks();
+                toast('已封鎖 ' + p.name + '：佢嘅氣泡、文字同表情唔會再顯示');
+              }
+              render();
+            } catch (e) { toast(e.message || '操作失敗', 'bad'); }
+          });
           $('#ok', el2).onclick = closeModal;
         });
     }

@@ -1699,6 +1699,91 @@ app.post('/api/account/import', authUser, async (req, res) => {
     res.json({ ok: true, applied: true, summary });
   } catch (e) { console.error('backup import', e.message); res.status(400).json({ error: '未能還原備份' }); }
 });
+// ---- account deletion (App Store 5.1.1(v)) + reports / blocks (1.2) ----
+// Delete only the authenticated user's own account: the id comes from
+// authUser, never from the request body. The GM account cannot be
+// deleted this way (deleting it would lock out administration), and a
+// user still in a live room must leave first (the client runs the
+// normal leave flow before calling; this is the server-side re-check).
+app.delete('/api/account', authUser, async (req, res) => {
+  try {
+    if (db.isGM(req.user)) return res.status(403).json({ error: 'GM 帳號不能刪除，請聯絡管理員處理' });
+    const code = pidRoom.get(req.user.id);
+    const room = code && rooms.get(code);
+    if (room && room.members && room.members.has(req.user.id)) {
+      return res.status(409).json({ error: '請先離開房間再刪除帳號' });
+    }
+    const gone = await db.deleteAccount(req.user.id);
+    if (!gone) return res.status(404).json({ error: '帳號唔存在' });
+    res.json({ ok: true });
+  } catch (e) { console.error('account delete', e.message); res.status(500).json({ error: '未能刪除帳號' }); }
+});
+// Resolve a reported / blocked player (public seat id) to a user id and
+// a display-name snapshot. Prefer the room the reporter names: the seat
+// carries the live name. Fall back to scanning users by public id.
+async function resolveReportTarget(targetPub, roomCode) {
+  const code = String(roomCode || '').trim().toUpperCase();
+  if (code) {
+    const room = rooms.get(code);
+    if (room) {
+      const seat = (room.seats || []).find(s => s && s.id === targetPub);
+      if (seat) return { id: seat.pid, name: seat.name || '' };
+      if (room.watchers) {
+        for (const [pid, w] of Object.entries(room.watchers)) {
+          if (pubId(pid) === targetPub) return { id: pid, name: (w && w.name) || '' };
+        }
+      }
+    }
+  }
+  return db.findUserByPub(targetPub);
+}
+app.post('/api/reports', authUser, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const target = String(body.target || '').trim();
+    const reason = String(body.reason || '').trim();
+    if (!target || !db.REPORT_REASONS.includes(reason)) return res.status(400).json({ error: '舉報資料唔啱' });
+    const found = await resolveReportTarget(target, body.room);
+    if (!found) return res.status(404).json({ error: '搵唔到呢位玩家' });
+    const rep = await db.createReport({
+      reporterId: req.user.id, targetPub: target, targetUserId: found.id,
+      targetName: found.name, reason, note: body.note, room: body.room,
+    });
+    res.json({ ok: true, report: rep });
+  } catch (e) { res.status(400).json({ error: e.message || '未能提交舉報' }); }
+});
+app.get('/api/blocks', authUser, async (req, res) => {
+  res.set('Cache-Control', 'no-store').json({ blocked: await db.getBlocks(req.user.id) });
+});
+app.post('/api/blocks', authUser, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const target = String(body.target || '').trim();
+    if (!target) return res.status(400).json({ error: '封鎖對象唔啱' });
+    const found = await resolveReportTarget(target, body.room);
+    if (!found) return res.status(404).json({ error: '搵唔到呢位玩家' });
+    const b = await db.setBlock(req.user.id, target, found.id, found.name);
+    res.json({ ok: true, blocked: b });
+  } catch (e) { res.status(400).json({ error: e.message || '未能封鎖' }); }
+});
+app.delete('/api/blocks/:pub', authUser, async (req, res) => {
+  const ok = await db.removeBlock(req.user.id, String(req.params.pub || ''));
+  res.json({ ok, removed: ok });
+});
+// GM-only: read every report and mark it handled / dismissed. There is
+// deliberately no ban action: the GM side only reads and marks done.
+app.get('/api/gm/reports', authUser, async (req, res) => {
+  if (!db.isGM(req.user)) return res.status(403).json({ error: '只有 GM 可以查看舉報' });
+  res.set('Cache-Control', 'no-store').json({ reports: await db.listReports() });
+});
+app.post('/api/gm/reports/:id', authUser, async (req, res) => {
+  if (!db.isGM(req.user)) return res.status(403).json({ error: '只有 GM 可以處理舉報' });
+  try {
+    const r = await db.setReportStatus(String(req.params.id || ''), String((req.body || {}).status || ''));
+    if (!r) return res.status(404).json({ error: '搵唔到呢個舉報' });
+    res.json({ ok: true, report: r });
+  } catch (e) { res.status(400).json({ error: e.message || '未能更新舉報' }); }
+});
 app.get('/api/support', authUser, (req, res) => {
   const owned = db.parseBenefits(req.user);
   res.set('Cache-Control', 'no-store').json({

@@ -17,6 +17,10 @@ let pool = null;
 let mem = { users: [], sessions: [], games: [], stats: {} };
 
 function hashTok(t) { return crypto.createHash('sha256').update(String(t)).digest('hex'); }
+// Public seat id for a user id (same derivation as server.js pubId):
+// sha256(userId) truncated to 10 hex chars. Seats, bubbles, say-lines and
+// emotes all carry this, never the internal id.
+function pubIdOf(id) { return crypto.createHash('sha256').update(String(id)).digest('hex').slice(0, 10); }
 function newId() { return crypto.randomUUID(); }
 function newToken() { return crypto.randomBytes(32).toString('hex'); }
 
@@ -102,6 +106,27 @@ async function init() {
           data JSONB NOT NULL,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
+        CREATE TABLE IF NOT EXISTS reports (
+          id TEXT PRIMARY KEY,
+          reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          target_pub TEXT NOT NULL,
+          target_user_id TEXT,
+          target_name TEXT NOT NULL DEFAULT '',
+          reason TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          room TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'open',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS reports_target_idx ON reports(reporter_id, target_pub, created_at DESC);
+        CREATE TABLE IF NOT EXISTS blocks (
+          blocker_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          blocked_pub TEXT NOT NULL,
+          blocked_user_id TEXT,
+          blocked_name TEXT NOT NULL DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (blocker_id, blocked_pub)
+        );
       `);
       mode = 'pg';
       console.log('DB: postgres');
@@ -109,7 +134,7 @@ async function init() {
   } else {
     fs.mkdirSync(PHOTO_DIR, { recursive: true });
     try { mem = JSON.parse(fs.readFileSync(JSON_FILE, 'utf8')); } catch (e) { /* fresh */ }
-    mem.users = mem.users || []; mem.sessions = mem.sessions || []; mem.games = mem.games || []; mem.stats = mem.stats || {}; mem.rooms = mem.rooms || {}; mem.supportPayments = mem.supportPayments || [];
+    mem.users = mem.users || []; mem.sessions = mem.sessions || []; mem.games = mem.games || []; mem.stats = mem.stats || {}; mem.rooms = mem.rooms || {}; mem.supportPayments = mem.supportPayments || []; mem.reports = mem.reports || []; mem.blocks = mem.blocks || [];
     mode = 'json';
     console.log('DB: local json at', JSON_FILE);
   }
@@ -850,6 +875,263 @@ async function findGMCandidates() {
   if (mode !== 'pg') return [];
   return (await pool.query(`SELECT id, username, name, email, google_sub IS NOT NULL AS google, created_at FROM users WHERE email ILIKE '%dickson%' OR username ILIKE '%dickson%' OR name ILIKE '%dickson%' OR email = $1 ORDER BY created_at LIMIT 10`, [(process.env.GM_EMAIL || GM_EMAIL_DEFAULT).toLowerCase()])).rows;
 }
+
+// ---- account deletion (App Store 5.1.1(v)) + reports / blocks (1.2) ----
+
+// The stored game review may name the player ("3號 阿甲"). Replace the
+// name with 已刪除玩家. A one-character name is only replaced in the
+// "N號 X" pattern, so a single common character never corrupts review prose.
+function scrubReviewNames(review, name, seat) {
+  if (!review || !name) return review;
+  const tag = seat ? (seat + '號 ' + name) : null;
+  const walk = (v) => {
+    if (typeof v === 'string') {
+      let s = v;
+      if (tag && s.includes(tag)) s = s.split(tag).join(seat + '號 已刪除玩家');
+      if (name.length >= 2 && s.includes(name)) s = s.split(name).join('已刪除玩家');
+      return s;
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o = {};
+      for (const k of Object.keys(v)) o[k] = walk(v[k]);
+      return o;
+    }
+    return v;
+  };
+  return walk(review);
+}
+
+// Remove one account from a finished-game record, keeping the game's
+// result and round history: the pid leaves pids, the aligned players
+// entry (same index) leaves players, and any seat-id field pointing at
+// the deleted player (mvp / runner-up / assassin / lady start / scores)
+// is cleared. Rounds / quests / lady log keep their seat-id references:
+// those are pseudonymous hashes with no name or pid attached, and they
+// are what makes the win/loss and round record still readable.
+function scrubGameForDelete(g, userId, pub) {
+  const pids = Array.isArray(g.pids) ? g.pids : [];
+  const idx = pids.indexOf(userId);
+  if (idx < 0) return false;
+  const players = Array.isArray(g.players) ? g.players.slice() : [];
+  const gone = players[idx] || {};
+  const seat = gone.seat || (idx + 1);
+  const name = gone.name ? String(gone.name) : '';
+  const nextPids = pids.slice();
+  nextPids.splice(idx, 1);
+  if (idx < players.length) players.splice(idx, 1);
+  g.pids = nextPids;
+  g.players = players;
+  if (g.mvp === pub) g.mvp = null;
+  if (g.runnerUp === pub) g.runnerUp = null;
+  if (g.assassinTarget === pub) g.assassinTarget = null;
+  if (g.assassinBy === pub) g.assassinBy = null;
+  if (g.ladyStartId === pub) g.ladyStartId = null;
+  if (Array.isArray(g.ladyUsed)) g.ladyUsed = g.ladyUsed.filter(x => x !== pub);
+  if (g.scores && typeof g.scores === 'object') delete g.scores[pub];
+  if (g.review) g.review = scrubReviewNames(g.review, name, seat);
+  return true;
+}
+
+// Delete one account and everything that identifies it. The caller must
+// have checked: the id is the authenticated user's own, the account is
+// not the GM, and the user is not seated in a live room (the client
+// leaves the room first; the server re-checks). Returns true when a row
+// was deleted, false when the account did not exist.
+// - user row, sessions and stats go (PG: ON DELETE CASCADE covers
+//   sessions / stats; the json path filters them explicitly).
+// - uploaded avatar photo goes with the row (PG BYTEA dies with it;
+//   json deletes data/photos/<id>.webp).
+// - finished games are scrubbed (see scrubGameForDelete), never deleted:
+//   other players keep their history and the result stands.
+// - reports filed BY the account are deleted; reports AGAINST it stay
+//   for the GM but lose the target identity (name -> 已刪除帳號).
+// - blocks in either direction are deleted.
+// - support_payments rows stay: they are keyed by Stripe ref with no
+//   name, email or other personal data, and are the duplicate-ref guard.
+async function deleteAccount(id) {
+  const u = await getUser(id);
+  if (!u) return false;
+  const pub = pubIdOf(id);
+  if (mode === 'pg') {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const games = (await client.query(
+        `SELECT gid, players, pids, mvp, runner_up, assassin_target, assassin_by, lady_start, lady_used, scores, review
+         FROM games WHERE $1 = ANY(pids)`, [id])).rows;
+      for (const row of games) {
+        const g = rowToGame(row);
+        if (!scrubGameForDelete(g, id, pub)) continue;
+        await client.query(
+          `UPDATE games SET players=$2::jsonb, pids=$3, mvp=$4, runner_up=$5, assassin_target=$6, assassin_by=$7,
+           lady_start=$8, lady_used=$9::jsonb, scores=$10::jsonb, review=$11::jsonb WHERE gid=$1`,
+          [g.gid, JSON.stringify(g.players), g.pids, g.mvp, g.runnerUp, g.assassinTarget, g.assassinBy,
+           g.ladyStartId, JSON.stringify(g.ladyUsed || []), JSON.stringify(g.scores || null), JSON.stringify(g.review || null)]);
+      }
+      await client.query(`DELETE FROM reports WHERE reporter_id=$1`, [id]);
+      await client.query(`UPDATE reports SET target_user_id=NULL, target_name='已刪除帳號' WHERE target_user_id=$1`, [id]);
+      await client.query(`DELETE FROM blocks WHERE blocker_id=$1 OR blocked_user_id=$1`, [id]);
+      const gone = await client.query(`DELETE FROM users WHERE id=$1`, [id]);
+      await client.query('COMMIT');
+      return gone.rowCount > 0;
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch (err) {}
+      throw e;
+    } finally { client.release(); }
+  }
+  for (const g of mem.games) scrubGameForDelete(g, id, pub);
+  mem.reports = (mem.reports || []).filter(r => r.reporter_id !== id);
+  for (const r of mem.reports || []) {
+    if (r.target_user_id === id) { r.target_user_id = null; r.target_name = '已刪除帳號'; }
+  }
+  mem.blocks = (mem.blocks || []).filter(b => b.blocker_id !== id && b.blocked_user_id !== id);
+  mem.sessions = mem.sessions.filter(s => s.user_id !== id);
+  delete mem.stats[id];
+  const before = mem.users.length;
+  mem.users = mem.users.filter(x => x.id !== id);
+  try { fs.unlinkSync(path.join(PHOTO_DIR, id + '.webp')); } catch (e) { /* no photo */ }
+  saveJson();
+  return mem.users.length < before;
+}
+
+// Resolve a public seat id back to a user (reports / blocks are filed
+// against the pub id the client sees in the room). Scans the users
+// table; the user base is small and reports are rare.
+async function findUserByPub(pub) {
+  if (!pub) return null;
+  if (mode === 'pg') {
+    const r = await pool.query(`SELECT id, name FROM users`);
+    for (const row of r.rows) if (pubIdOf(row.id) === pub) return { id: row.id, name: row.name || '' };
+    return null;
+  }
+  const u = mem.users.find(x => pubIdOf(x.id) === pub);
+  return u ? { id: u.id, name: u.name || '' } : null;
+}
+
+const REPORT_REASONS = ['abuse', 'cheat', 'inappropriate', 'other'];
+const REPORT_REASON_LABEL = { abuse: '辱罵／騷擾', cheat: '作弊', inappropriate: '不當內容', other: '其他' };
+// File a report against a player (by public seat id). One reporter may
+// report the same player once per 24 hours; reporting yourself is
+// rejected. The target is resolved to a user id + name snapshot at
+// filing time so the GM list stays readable even if the target later
+// leaves the room. Returns the stored report.
+async function createReport({ reporterId, targetPub, targetUserId, targetName, reason, note, room }) {
+  if (!REPORT_REASONS.includes(reason)) throw new Error('舉報原因唔啱');
+  const target = String(targetPub || '').trim();
+  if (!target) throw new Error('舉報對象唔啱');
+  if (target === pubIdOf(reporterId)) throw new Error('唔可以舉報自己');
+  const cleanNote = String(note || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 100);
+  const cleanRoom = String(room || '').trim().slice(0, 8);
+  const since = Date.now() - 24 * 3600 * 1000;
+  if (mode === 'pg') {
+    const dup = await pool.query(
+      `SELECT 1 FROM reports WHERE reporter_id=$1 AND target_pub=$2 AND created_at > now() - interval '24 hours' LIMIT 1`,
+      [reporterId, target]);
+    if (dup.rows.length) throw new Error('你今日已經舉報過呢位玩家');
+    const r = await pool.query(
+      `INSERT INTO reports (id, reporter_id, target_pub, target_user_id, target_name, reason, note, room)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [newId(), reporterId, target, targetUserId || null, targetName || '', reason, cleanNote, cleanRoom]);
+    return reportRow(r.rows[0]);
+  }
+  mem.reports = mem.reports || [];
+  if (mem.reports.some(r => r.reporter_id === reporterId && r.target_pub === target && new Date(r.created_at).getTime() > since)) {
+    throw new Error('你今日已經舉報過呢位玩家');
+  }
+  const row = {
+    id: newId(), reporter_id: reporterId, target_pub: target, target_user_id: targetUserId || null,
+    target_name: targetName || '', reason, note: cleanNote, room: cleanRoom, status: 'open',
+    created_at: new Date().toISOString(),
+  };
+  mem.reports.push(row);
+  saveJson();
+  return reportRow(row);
+}
+function reportRow(r) {
+  if (!r) return null;
+  return {
+    id: r.id, targetPub: r.target_pub, targetUserId: r.target_user_id || null,
+    targetName: r.target_name || '', reason: r.reason,
+    reasonLabel: REPORT_REASON_LABEL[r.reason] || r.reason,
+    note: r.note || '', room: r.room || '', status: r.status || 'open',
+    createdAt: r.created_at || r.createdAt, reporterId: r.reporter_id || null,
+  };
+}
+// GM view: every report, newest first, with the reporter's display name
+// resolved (a reporter whose account is gone has no rows left, but the
+// lookup still guards against a missing user).
+async function listReports() {
+  if (mode === 'pg') {
+    const r = await pool.query(
+      `SELECT r.*, u.name AS reporter_name FROM reports r LEFT JOIN users u ON u.id = r.reporter_id ORDER BY r.created_at DESC LIMIT 100`);
+    return r.rows.map(row => ({ ...reportRow(row), reporterName: row.reporter_name || '已刪除帳號' }));
+  }
+  const rows = (mem.reports || []).slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 100);
+  return rows.map(row => {
+    const u = mem.users.find(x => x.id === row.reporter_id);
+    return { ...reportRow(row), reporterName: u ? (u.name || '') : '已刪除帳號' };
+  });
+}
+// GM marks a report handled or dismissed. There is deliberately no ban:
+// the GM side only reads reports and marks them done.
+async function setReportStatus(id, status) {
+  if (status !== 'handled' && status !== 'dismissed') throw new Error('狀態唔啱');
+  if (mode === 'pg') {
+    const r = await pool.query(`UPDATE reports SET status=$2 WHERE id=$1 RETURNING *`, [id, status]);
+    return r.rows[0] ? reportRow(r.rows[0]) : null;
+  }
+  const row = (mem.reports || []).find(x => x.id === id);
+  if (!row) return null;
+  row.status = status;
+  saveJson();
+  return reportRow(row);
+}
+// Block list for one account: the blocked player's public seat id plus
+// the name snapshot taken when blocking (shown in settings to unblock).
+async function getBlocks(userId) {
+  if (mode === 'pg') {
+    const r = await pool.query(
+      `SELECT blocked_pub, blocked_user_id, blocked_name, created_at FROM blocks WHERE blocker_id=$1 ORDER BY created_at DESC`, [userId]);
+    return r.rows.map(row => ({ pub: row.blocked_pub, userId: row.blocked_user_id || null, name: row.blocked_name || '', createdAt: row.created_at }));
+  }
+  return (mem.blocks || []).filter(b => b.blocker_id === userId)
+    .map(b => ({ pub: b.blocked_pub, userId: b.blocked_user_id || null, name: b.blocked_name || '', createdAt: b.created_at }));
+}
+// Block a player: their pet bubbles, table:say lines and emotes are
+// hidden from the blocker (client-side, keyed by the same public seat
+// id). Stored server-side so it survives switching devices. Blocking
+// yourself is rejected.
+async function setBlock(userId, targetPub, targetUserId, targetName) {
+  const target = String(targetPub || '').trim();
+  if (!target) throw new Error('封鎖對象唔啱');
+  if (target === pubIdOf(userId)) throw new Error('唔可以封鎖自己');
+  const name = String(targetName || '').slice(0, 10);
+  if (mode === 'pg') {
+    await pool.query(
+      `INSERT INTO blocks (blocker_id, blocked_pub, blocked_user_id, blocked_name) VALUES ($1,$2,$3,$4)
+       ON CONFLICT (blocker_id, blocked_pub) DO NOTHING`,
+      [userId, target, targetUserId || null, name]);
+    return { pub: target, userId: targetUserId || null, name };
+  }
+  mem.blocks = mem.blocks || [];
+  if (!mem.blocks.some(b => b.blocker_id === userId && b.blocked_pub === target)) {
+    mem.blocks.push({ blocker_id: userId, blocked_pub: target, blocked_user_id: targetUserId || null, blocked_name: name, created_at: new Date().toISOString() });
+    saveJson();
+  }
+  return { pub: target, userId: targetUserId || null, name };
+}
+async function removeBlock(userId, targetPub) {
+  const target = String(targetPub || '').trim();
+  if (mode === 'pg') {
+    const r = await pool.query(`DELETE FROM blocks WHERE blocker_id=$1 AND blocked_pub=$2`, [userId, target]);
+    return r.rowCount > 0;
+  }
+  const before = (mem.blocks || []).length;
+  mem.blocks = (mem.blocks || []).filter(b => !(b.blocker_id === userId && b.blocked_pub === target));
+  if (mem.blocks.length !== before) saveJson();
+  return mem.blocks.length < before;
+}
 module.exports = {
   isGM, findGMCandidates, purgeTestData, flush, saveRoom, deleteRoom, loadRooms,
   init, mode: () => mode, pubUser, parseBenefits, grantSupport, ensureSupportFrames,
@@ -858,4 +1140,5 @@ module.exports = {
   validUsername, validPassword, registerOrUpgrade, verifyLogin,
   createSession, deleteSession, saveGame, listHistory, listAllHistory, getGame, getStats, leaderboard, leaderboardView, cmpBoard,
   getVetoCards, consumeVeto, addVeto, setVetoCards, getEconomy, saveEconomy, withEconomy, grantRegistrationBonus, backfillRegistrationBonus, getUserByGoogle, linkGoogle,
+  pubIdOf, deleteAccount, findUserByPub, createReport, listReports, setReportStatus, getBlocks, setBlock, removeBlock, REPORT_REASONS,
 };

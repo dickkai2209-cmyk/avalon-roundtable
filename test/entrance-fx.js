@@ -23,7 +23,7 @@ process.on('exit', killAll);
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-assert(html.includes('style.css?v=123') && html.includes('app.js?v=144'), 'style cache is 115 and app cache is 124');
+assert(html.includes('style.css?v=123') && html.includes('app.js?v=145'), 'style cache is 115 and app cache is 124');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
 assert(appSrc.includes("['none','無',0]") && appSrc.includes("['spot','聚光燈',0]") && appSrc.includes("['gold','金光',0]") && appSrc.includes("['snow','聖誕飄雪',0]") && appSrc.includes("['spark','星火',1]") && appSrc.includes("['petals','花瓣',3]") && appSrc.includes("['howl','狼人咆哮',4]") && appSrc.includes("['fire','火焰圈',6]") && appSrc.includes("['lightning','閃電',10]"), 'unlock ladder is unchanged');

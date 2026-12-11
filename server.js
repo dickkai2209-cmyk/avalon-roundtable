@@ -2023,7 +2023,7 @@ io.on('connection', (socket) => {
     const room = socket.data.room && rooms.get(socket.data.room);
     if (room && (!room.game || room.game.phase === 'end')) { const p = findPlayer(room, pid); if (p) { applyProfile(p, socket.data); broadcast(room); } else { rememberWatcher(room, socket); broadcast(room); } }
   });
-  socket.on('create', async (_, cb = () => {}) => {
+  socket.on('create', async (data, cb = () => {}) => {
     socket.data.sent = null; socket.data.lastJ = null;
     const pid = socket.data.pid; if (!pid) return cb({ error: '請先設定暱稱' });
     const cur = pidRoom.get(pid) && rooms.get(pidRoom.get(pid));
@@ -2031,6 +2031,9 @@ io.on('connection', (socket) => {
       return cb({ error: '你正在另一局遊戲中', room: cur.code, stillSeated: true });
     leaveCurrent(socket, pid, true);
     const room = makeRoom(socket.data);
+    // 網殺 creates the room with the mic on; 面殺 (and any older client
+    // sending no payload) keeps the default mic off.
+    room.settings.mic = !!(data && data.mic);
     pidRoom.set(pid, room.code); socket.join(room.code); socket.data.room = room.code; markOnline(room, pid);
     broadcast(room); cb({ room: room.code });
   });

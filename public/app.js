@@ -1524,11 +1524,22 @@ function confirmAbandon() {
     };
   });
 }
-async function createRoom() {
+async function createRoom(mic) {
   await ensureSession();
-  const r = await emit('create');
+  const r = await emit('create', { mic: !!mic });
   if (r.room) { clearHeld(); go('room'); }
   else if (r.stillSeated) go('home');
+}
+function askCreateMode() {
+  // 面殺 / 網殺 choice. 網殺 turns the room mic on automatically.
+  openModal(`<h2>建立房間</h2><p class="muted small">揀一種玩法：</p>
+    <div class="card menu"><div class="item" id="cm-face"><span class="ic">👥</span><span class="grow"><b>面殺</b><br><span class="muted small">大家坐埋一齊，面對面講嘢</span></span><span class="chev">›</span></div>
+    <div class="item" id="cm-net"><span class="ic">🎙️</span><span class="grow"><b>網殺</b><br><span class="muted small">大家各自上網，自動開麥克風講嘢</span></span><span class="chev">›</span></div></div>
+    <button type="button" class="btn ghost" id="cm-cancel">取消</button>`, (el) => {
+    $('#cm-face', el).onclick = () => { closeModal(); createRoom(false); };
+    $('#cm-net', el).onclick = () => { closeModal(); createRoom(true); };
+    $('#cm-cancel', el).onclick = () => closeModal();
+  });
 }
 function askRoomPin(code) {
   openModal(`<h2>房間密碼</h2><input class="inp" id="pin" maxlength="4" inputmode="numeric" placeholder="4 位數字" aria-label="房間密碼"><p class="tiny muted">呢間房設了密碼。斷線重連如果本身已在房內，唔使再輸入。</p><button class="btn" id="ok">進入</button>`, (el) => {
@@ -2536,7 +2547,12 @@ function resumeCard() {
   const leaveBtn = seated && playing
     ? '<button type="button" class="btn ghost" data-a="abandonseat">放棄座位並離開</button>'
     : (spectating && playing ? '<button type="button" class="btn ghost" data-a="leave">離開此房間</button>' : '');
-  return `<div class="card resume-card" data-held="${esc(code)}"><div class="resume-copy"><span class="code">${esc(code)}</span>${liveS && liveS.isHost ? '<span class="badge host">房主</span>' : ''}${sub}</div><button type="button" class="btn" data-a="toroom">返回房間</button>${leaveBtn}</div>`;
+  // Host waiting to start can cancel the room from the lobby, instead of
+  // re-entering and using the ⋯ menu. Same guard as openDissolveConfirm().
+  const cancelBtn = liveS && liveS.isHost && !playing
+    ? '<div style="display:flex;justify-content:flex-end"><button type="button" class="btn sm ghost" data-a="cancelroom">取消房間</button></div>'
+    : '';
+  return `<div class="card resume-card" data-held="${esc(code)}"><div class="resume-copy"><span class="code">${esc(code)}</span>${liveS && liveS.isHost ? '<span class="badge host">房主</span>' : ''}${sub}</div>${cancelBtn}<button type="button" class="btn" data-a="toroom">返回房間</button>${leaveBtn}</div>`;
 }
 function equippedPetLine() {
   const e = window.__econ;
@@ -4968,7 +4984,7 @@ document.addEventListener('click', async (e) => {
     }
     case 'sharecard': return shareSheet(window.__lastRecord);
     case 'savecard': return saveCard(window.__lastRecord);
-    case 'create': return ensureName(createRoom);
+    case 'create': return ensureName(askCreateMode);
     case 'join': return ensureName(joinDialog);
     case 'toroom': {
       if (S && S.code) return go('room');
@@ -4976,6 +4992,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     case 'abandonseat': return confirmAbandon();
+    case 'cancelroom': return openDissolveConfirm();
     case 'go': return go(el.dataset.v);
     case 'reloadboard': return loadBoard();
     case 'invite': return inviteDialog();

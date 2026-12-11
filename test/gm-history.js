@@ -95,6 +95,17 @@ const get = (p, token) => fetch('http://127.0.0.1:' + PORT + p, {
   const anon = await get('/api/gm/history');
   assert(anon.status === 401, 'no token gets 401 from /api/gm/history');
 
+  // Frontend: GM history is a full page (like the personal history list),
+  // not a modal. Rows open the shared game-detail page, and back returns
+  // to the GM list.
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert(appSrc.includes('async function loadGmHistory()'), 'loadGmHistory full-page view exists');
+  assert(!appSrc.includes('function openGmHistory()'), 'old openGmHistory modal is gone');
+  assert(appSrc.includes("v === 'gmhistory'"), 'gmhistory is a browsing view (no kick back to room)');
+  assert(appSrc.includes("gmhistory: '全部遊戲歷史'"), 'gmhistory has a page title');
+  assert(appSrc.includes("case 'gmhistory': return go('gmhistory');"), 'settings GM item opens the full page');
+  assert(appSrc.includes("from: (view === 'gmhistory' || view === 'history') ? view : 'history'"), 'detail back target preserves gmhistory');
+
   console.log('gm-history tests passed');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

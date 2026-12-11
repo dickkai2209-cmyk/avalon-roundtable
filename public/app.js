@@ -263,7 +263,7 @@ function saveHeld() {
   } catch (e) {}
 }
 function clearHeld() { heldRoom = null; waitingRoom = null; saveHeld(); }
-const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail';
+const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail' || v === 'pets' || v === 'bag' || v === 'shop' || v === 'gmhistory';
 let selected = new Set(), lastSeatIds = [];
 // 再選 hides the full-team ask without clearing the seats. It arms again once the team is no longer full.
 let teamAskOff = false;
@@ -2416,7 +2416,7 @@ function render() {
   if (view === 'room' && !inRoom && !waitingRoom) view = 'home';
   if (window.AvalonAudio) AvalonAudio.scene(view === 'room' && S && S.code && S.game && S.game.phase !== 'end' ? 'game' : 'lobby');
   $('#backBtn').classList.toggle('hidden', view === 'home');
-  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
+  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', gmhistory: '全部遊戲歷史', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
   const inRoomView = !!(view === 'room' && inRoom);
   const liveGame = !!(inRoomView && S.game && S.game.phase !== 'end');
   const bar = document.querySelector('.topbar');
@@ -2520,6 +2520,7 @@ function render() {
   }
   else if (view === 'rules') { app.innerHTML = rulesHtml(); mountRules(); }
   else if (view === 'history') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadHistory(); }
+  else if (view === 'gmhistory') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadGmHistory(); }
   else if (view === 'stats') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadStats(); }
   else if (view === 'ach') { app.innerHTML = '<div class="card center muted">載入中…</div>'; refreshStats().catch(() => {}).then(() => { if (view === 'ach') app.innerHTML = achHtml(); }); }
   else if (view === 'board') loadBoard();
@@ -3145,26 +3146,23 @@ async function loadDetail(gid) {
   if (view !== 'detail') return;
   $('#app').innerHTML = r && !r.error ? detailHtml(r) : '<div class="card center muted">找不到此對局</div>';
 }
-// GM-only: all rooms' completed-game history. The server enforces the GM
-// gate; a 403 here only toasts and never renders the list.
-async function openGmHistory() {
+// GM-only: all rooms' completed-game history, as a full page like the
+// personal history list. Each row opens the same game-detail page; the
+// detail page's back button returns here (from: 'gmhistory'). The server
+// enforces the GM gate; a 403 here only toasts and never renders the list.
+async function loadGmHistory() {
   let list;
   try { list = await api('/api/gm/history'); }
-  catch (e) { toast(e.message || '載入失敗', 'bad'); return; }
-  const rows = (list || []).map(g => {
+  catch (e) { if (view === 'gmhistory') { toast(e.message || '載入失敗', 'bad'); $('#app').innerHTML = '<div class="card center muted">載入失敗</div>'; } return; }
+  if (view !== 'gmhistory') return;
+  $('#app').innerHTML = (list || []).length ? (list || []).map(g => {
     const mvp = (g.players || []).find(p => p.id === g.mvp);
-    const pls = (g.players || []).map(p => {
-      const r = ROLE[p.role];
-      const nm = pairName(p.role) || (r && r.n) || p.role;
-      const side = r ? r.side : 'good';
-      return `<span class="badge ${side === 'good' ? 'good' : 'evil'}">${esc(p.name)} · ${esc(nm)}</span>`;
-    }).join(' ');
-    return `<div class="card" style="text-align:left;margin-bottom:10px"><div class="row between"><b>${esc(winTitle(g.winner))}</b><span class="small muted">${esc(fmtTime(g.endedAt))}</span></div>
-      <div class="small muted" style="margin-top:4px">房間 ${esc(g.room || '-')} · ${g.n} 人局${mvp ? ` · 🏅 MVP ${esc(mvp.name)}` : ''}</div>
-      ${g.reason ? `<div class="tiny muted" style="margin-top:2px">${esc(g.reason)}</div>` : ''}
-      <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${pls}</div></div>`;
-  }).join('');
-  openModal(`<h2>全部遊戲歷史</h2><p class="small muted center">最近 ${(list || []).length} 場已完成嘅遊戲（全部房間）</p>${rows || '<div class="card center muted">暫時未有已完成嘅遊戲</div>'}<button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+    const mvpRole = mvp ? (ROLE[mvp.role] || ROLE.servant) : null;
+    const mvpName = mvp ? (pairName(mvp.role) || (mvpRole && mvpRole.n) || mvp.role) : '';
+    const dots = (g.quests || []).map(q => q ? (q.success ? '🔵' : '🔴') : '⚪').join('');
+    return `<div class="card hitem" data-a="detail" data-g="${g.gid}">${mvpRole ? `<img src="${thumb(mvp.role)}" alt="">` : ''}<div class="grow"><div><b class="serif">${esc(winTitle(g.winner))}</b>${mvp ? ` <span class="badge">🏅 MVP ${esc(mvp.name)}</span>` : ''}</div>
+      <div class="small muted">房間 ${esc(g.room || '-')} · ${g.n} 人局${mvpName ? ` · MVP ${esc(mvpName)}` : ''}</div><div class="tiny muted">${esc(fmtTime(g.endedAt))}　${dots}</div></div><span class="gold">›</span></div>`;
+  }).join('') : '<div class="card center muted">暫時未有已完成嘅遊戲</div>';
 }
 async function loadHistory() {
   const list = await api('/api/history').catch(() => []);
@@ -4924,7 +4922,7 @@ document.addEventListener('click', async (e) => {
       const gmItem = isGM() ? '<div class="item" data-a="gmhistory"><span class="ic">📜</span><span class="grow">全部遊戲歷史</span><span class="chev">›</span></div>' : '';
       return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>${gmItem}${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
     }
-    case 'gmhistory': return openGmHistory();
+    case 'gmhistory': return go('gmhistory');
     case 'petact': return window.AvalonPets && AvalonPets.act(el.dataset.op, el.dataset);
     case 'bubblemute': if (window.AvalonPets) AvalonPets.toggleBubbles(); return render();
     case 'bubble': return emit('pet:bubble', { text: el.dataset.t || '加油' });
@@ -5158,7 +5156,7 @@ document.addEventListener('click', async (e) => {
     case 'identify': return openActConfirm('identify');
     case 'skipidentify': { if (!confirm('跳過指認，直接由你刺殺梅林？指認是可選的，跳過不會失去刺殺。')) return; return act('skipidentify'); }
     case 'assassinate': return openActConfirm('assassinate');
-    case 'detail': return go('detail', { gid: el.dataset.g, from: 'history' });
+    case 'detail': return go('detail', { gid: el.dataset.g, from: (view === 'gmhistory' || view === 'history') ? view : 'history' });
     case 'poster': return posterDialog();
     case 'scores': return openScoreSheet(window.__lastRecord);
     case 'story': return storySheet(window.__lastRecord);

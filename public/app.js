@@ -1691,14 +1691,10 @@ async function doLogout() { try { await api('/api/auth/logout', { method:'POST' 
 
 // ================= components =================
 function roomHead() {
-  if (!S) return '';
-  // Invite / ⋯ live in the sticky topbar. Seated count lives in the table centre only.
-  const left = [];
-  if (!S.game && S.readyCount != null) left.push(`準備 ${S.readyCount}/${S.seated || 0}`);
-  const rightBits = [S.mySeat ? `${S.mySeat}號座` : (S.spectating ? '觀戰' : ''), S.isHost ? '房主' : ''].filter(Boolean);
-  const right = rightBits.join(' · ');
-  if (!left.length && !right) return '';
-  return `<div class="rhead compact"><div class="rh-sub">${left.join(' · ')}${(left.length || right) && right ? '<span class="grow"></span>' : ''}${right}</div></div>`;
+  // Removed 2026-12-11 at Leung's request: the 「準備 x/y」 / 「n號座 · 房主」
+  // header row above the table is gone. Seated count lives in the table
+  // centre only; invite / ⋯ live in the sticky topbar.
+  return '';
 }
 function avoidBtn() {
   if (!S || (S.game && S.game.phase !== 'end')) return '';

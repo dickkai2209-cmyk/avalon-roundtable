@@ -379,9 +379,13 @@
       </div>
       ${petStatsHtml(id, row, meta, false)}
     </section>` : '<div class="card">未有出戰夥伴</div>';
-    const cells = all.map(p => {
+    // Collection is sorted by rarity: SSR first, then SR, then R.
+    // Catalog order is kept within the same rarity.
+    const RARITY_RANK = { SSR: 0, SR: 1, R: 2 };
+    const sorted = [...all].sort((a, b) => (RARITY_RANK[a.rarity] ?? 9) - (RARITY_RANK[b.rarity] ?? 9));
+    const cells = sorted.map(p => {
       const have = econ.pets[p.id];
-      return `<button type="button" class="${id === p.id ? 'on' : ''} ${have ? '' : 'lock'}" data-a="petact" data-op="detail" data-pet="${esc(p.id)}"><img src="${esc(petSrc(have ? stageArt(p.art, have.stage) : p.art))}" alt="" loading="lazy" decoding="async"><span>${esc(p.name)}</span></button>`;
+      return `<button type="button" class="${id === p.id ? 'on' : ''} ${have ? '' : 'lock'}" data-a="petact" data-op="detail" data-pet="${esc(p.id)}"><span class="rarity ${esc(p.rarity)} cell-rarity">${esc(p.rarity)}</span><img src="${esc(petSrc(have ? stageArt(p.art, have.stage) : p.art))}" alt="" loading="lazy" decoding="async"><span>${esc(p.name)}</span></button>`;
     }).join('');
     return `<div class="petpage">${pills()}${hero}<h3 class="colhead">我的夥伴庫（${owned.length}/${all.length}）</h3><div class="collect">${cells}</div>${nav('pets')}</div>`;
   }

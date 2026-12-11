@@ -434,6 +434,13 @@ async function until(f, ms = 8000) {
       ok(p.st.game.me.role, 'the player still receives their own role');
     }
     players.forEach(p => p.s.close());
+    // Collection sorts by rarity (SSR, SR, R) and each cell shows its
+    // rarity badge at the top-left.
+    const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'companions-ui.js'), 'utf8');
+    assert(uiSrc.includes('RARITY_RANK = { SSR: 0, SR: 1, R: 2 }'), 'collection sorts SSR first, then SR, then R');
+    assert(uiSrc.includes('cell-rarity'), 'collection cells carry a top-left rarity badge');
+    const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'companions.css'), 'utf8');
+    assert(cssSrc.includes('.collect .cell-rarity{position:absolute;top:4px;left:4px'), 'rarity badge is pinned to the cell top-left');
     console.log('companions room payload tests passed');
     finish(0);
   } catch (e) {

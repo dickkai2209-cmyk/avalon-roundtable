@@ -40,7 +40,7 @@ const FILL_H = {
 const base = css.match(/\.mini-pet\{\s*width:calc\(var\(--av, 52px\) \* ([\d.]+)\);\s*height:calc\(var\(--av, 52px\) \* ([\d.]+)\);\s*left:([\d.]+)%\s*;\s*top:([\d.]+)%/);
 ok(base, 'mini-pet base rule exists');
 ok(+base[1] === 0.85 && +base[2] === 0.85, 'mini-pet box is 85% of the avatar');
-ok(base[3] === '70' && base[4] === '60', 'mini-pet stays bottom-right outside (left 70%, top 60%)');
+ok(base[3] === '45' && base[4] === '25', 'mini-pet hugs the avatar bottom-right rim (left 45%, top 25%), not far out and not over the name');
 
 // Every pet-stage has a correction rule, and each renders at 68% +/- 1pp.
 for (const [pet, stages] of Object.entries(FILL_H)) {
@@ -62,7 +62,7 @@ ok(appJs.includes("s.pet.stage === 'awaken' ? 'awaken' : s.pet.stage === 'growth
   'seat data-stage maps awaken/growth/base');
 
 // Version bumps so browsers fetch the new CSS + seat HTML.
-ok(html.includes('petAnimations.css?v=7'), 'petAnimations.css cache is v6');
+ok(html.includes('petAnimations.css?v=8'), 'petAnimations.css cache is v6');
 ok(html.includes('app.js?v=130'), 'app cache is v128');
 
 console.log('mini-pet size: all 10 pets x 3 stages render at ~68% of the avatar');

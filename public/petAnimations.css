@@ -14,8 +14,8 @@
 .mini-pet{
   width:calc(var(--av, 52px) * .85);
   height:calc(var(--av, 52px) * .85);
-  left:70%;
-  top:60%;
+  left:45%;
+  top:25%;
   pointer-events:auto;
   cursor:pointer;
 }

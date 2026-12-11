@@ -1304,6 +1304,12 @@ async function editProfile(after, startTab) {
     const old = avHost.querySelector('.av-wrap');
     if (old) old.outerHTML = avHtml;
     else avHost.insertAdjacentHTML('afterbegin', avHtml);
+    // The equipped pet shows in the preview too, at the avatar's
+    // bottom-right outside — same as the homepage badge and room seats.
+    const oldPet = avHost.querySelector('.home-pet');
+    const petHtml = homePetBadge();
+    if (oldPet) oldPet.outerHTML = petHtml;
+    else if (petHtml) avHost.insertAdjacentHTML('beforeend', petHtml);
     const face = avHost.querySelector('.av img');
     if (face && d._photo && d.avatar === 'photo') face.src = d._photo;
     replayEntrancePreview(el, d._fxPreview);
@@ -1377,7 +1383,7 @@ async function editProfile(after, startTab) {
     el.innerHTML = `<div class="pe">
       <h2>編輯檔案</h2>
       <div class="pe-top">
-        <div class="pe-av" data-cam="1">${av(d, 64)}<span class="pe-cam" title="上載相片">📷</span></div>
+        <div class="pe-av" data-cam="1">${av(d, 64)}${homePetBadge()}<span class="pe-cam" title="上載相片">📷</span></div>
         <div class="pe-nick">
           <div class="pe-lab">暱稱</div>
           <input class="inp" id="nm" maxlength="10" placeholder="輸入暱稱" value="${esc(n)}" autocomplete="off">
@@ -1496,6 +1502,7 @@ async function editProfile(after, startTab) {
     $$('[data-petpick]', el).forEach(b => b.onclick = async () => {
       if (!window.AvalonPets) return toast('夥伴系統未載入', 'bad');
       await window.AvalonPets.act('equip', { pet: b.dataset.petpick });
+      peek(el);
       const body = el.querySelector('.pe-body');
       if (body && tab === 'pets') { body.innerHTML = bodyHtml(); bindBody(el); }
     });

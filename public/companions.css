@@ -25,7 +25,6 @@
 .hero-pet{position:absolute;left:50%;top:54%;width:168px;height:168px;margin:-84px 0 0 -84px;animation:petBreath 2.8s ease-in-out infinite;background:transparent;border:0;padding:0}
 .hero-pet.jump{animation:petJump .45s ease}
 .hero-pet img{width:100%;height:100%;object-fit:contain}
-.hero-pet .lid{position:absolute;left:22%;right:22%;top:38%;height:18%;background:#f6efe4;border-radius:40%;transform:scaleY(0);transform-origin:center;animation:petBlink 4.8s infinite}
 .bars{display:grid;gap:8px;margin:8px 0}
 .barline{display:flex;align-items:center;gap:8px;font-size:12px}
 .barline .track{flex:1;height:8px;background:#eef0f4;border-radius:99px;overflow:hidden}
@@ -135,9 +134,8 @@
 @keyframes petSway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 @keyframes petJump{0%,100%{transform:translateY(0)}40%{transform:translateY(-18%)}}
 @keyframes petChew{0%,100%{transform:scale(1)}50%{transform:scale(.94,1.05)}}
-@keyframes petBlink{0%,86%,100%{transform:scaleY(0)}90%,94%{transform:scaleY(1)}}
 @media (prefers-reduced-motion: reduce){
-  .mini-pet,.hero-pet,.cycles img,.hero-pet .lid{animation:none !important}
+  .mini-pet,.hero-pet,.cycles img{animation:none !important}
 }
 @media (max-width:390px){
   .stage{height:210px}
@@ -220,8 +218,8 @@ body{background:#f5f7fa}
 .hegg.crack .hegg-cracks path{animation:crackDraw .45s ease-out forwards}
 .hegg-half{position:absolute;inset:0;opacity:0;pointer-events:none;transition:transform .45s ease-in,opacity .5s ease-in}
 .hegg-half img{width:100%;height:100%;object-fit:contain}
-.hegg-half.top{clip-path:inset(0 0 50% 0)}
-.hegg-half.bot{clip-path:inset(50% 0 0 0)}
+.hegg-half.top{clip-path:inset(0 0 60% 0)}
+.hegg-half.bot{clip-path:inset(40% 0 0 0)}
 .hegg.split .hegg-whole{opacity:0}
 .hegg.split .hegg-half{opacity:1}
 .hegg.split .hegg-half.top{transform:translate(-16px,-20px) rotate(-16deg)}

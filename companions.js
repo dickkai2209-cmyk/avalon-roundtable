@@ -56,22 +56,31 @@ function clamp(n, a, b) {
 function clone(v) { return JSON.parse(JSON.stringify(v)); }
 
 function expToNext(level) {
-  level = clamp(level, 1, 30);
-  if (level >= 30) return null;
+  level = clamp(level, 1, 40);
+  if (level >= 40) return null;
   return 100 + (level - 1) * 40;
 }
 
 function grantExp(pet, amount) {
   amount = Math.max(0, Math.round(Number(amount) || 0));
   pet.exp = Math.max(0, Math.round(Number(pet.exp) || 0)) + amount;
-  while (pet.level < 30) {
+  while (pet.level < 40) {
     const need = expToNext(pet.level);
     if (pet.exp < need) break;
     pet.exp -= need;
     pet.level += 1;
   }
-  if (pet.level >= 30) pet.exp = 0;
+  if (pet.level >= 40) pet.exp = 0;
   return pet;
+}
+
+// Evolution art: base form is {id}.png, Lv.20 growth is {id}-growth.png,
+// Lv.40 awaken is {id}-awaken.png. Same mapping is used by the frontend.
+function petArt(id, stage) {
+  if (!PETS[id]) return id;
+  if (stage === 'awaken') return id + '-awaken';
+  if (stage === 'growth') return id + '-growth';
+  return id;
 }
 
 function blankPet(id) {
@@ -126,9 +135,13 @@ function starter() {
   };
 }
 
-function normalize(raw) {
+function normalize(raw, gm) {
   if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = null; } }
-  if (!raw || typeof raw !== 'object' || !Object.keys(raw).length) return starter();
+  if (!raw || typeof raw !== 'object' || !Object.keys(raw).length) {
+    const st = starter();
+    if (gm) for (const id of Object.keys(PETS)) if (!st.pets[id]) st.pets[id] = blankPet(id);
+    return st;
+  }
   const base = starter();
   const s = clone(raw);
   s.coins = clamp(s.coins == null ? base.coins : s.coins, 0, 9999999);
@@ -144,7 +157,7 @@ function normalize(raw) {
     const p = s.pets[id] || {};
     const stage = p.stage === 'growth' || p.stage === 'awaken' ? p.stage : 'young';
     s.pets[id] = {
-      level: clamp(p.level || 1, 1, 30),
+      level: clamp(p.level || 1, 1, 40),
       exp: clamp(p.exp || 0, 0, 100000),
       hunger: clamp(p.hunger == null ? 80 : p.hunger, 0, 100),
       intimacy: clamp(p.intimacy == null ? 40 : p.intimacy, 0, 100),
@@ -153,6 +166,9 @@ function normalize(raw) {
       frame: !!p.frame || stage === 'awaken',
     };
   }
+  // GM unlocks every pet: any catalog pet not yet owned is granted fresh
+  // (Lv.1, 0 EXP, 100% hunger, 0 intimacy). Idempotent; persists on save.
+  if (gm) for (const id of Object.keys(PETS)) if (!s.pets[id]) s.pets[id] = blankPet(id);
   s.equipped = PETS[s.equipped] && s.pets[s.equipped] ? s.equipped : (s.pets.owl ? 'owl' : (Object.keys(s.pets)[0] || null));
   if (!s.equipped) s.equipped = null;
   const items = s.items && typeof s.items === 'object' ? s.items : {};
@@ -271,11 +287,11 @@ function rollOne(s, rng, pick, vetoFull) {
   return { pet, rarity, pity: pityHit, guaranteed: false, duplicate: got.duplicate, granted: got.granted };
 }
 
-function pull(s, count, rng, pick, vetoCards) {
+function pull(s, count, rng, pick, vetoCards, gm) {
   const ten = count === 10;
-  const cost = ten ? 4500 : 500;
-  if (s.coins < cost) return { error: ten ? '金幣不足，十連要 4,500' : '金幣不足，單抽要 500' };
-  s.coins -= cost;
+  const cost = gm ? 0 : (ten ? 4500 : 500);
+  if (!gm && s.coins < cost) return { error: ten ? '金幣不足，十連要 4,500' : '金幣不足，單抽要 500' };
+  if (!gm) s.coins -= cost;
   const rolls = [];
   let vetoCount = vetoCards || 0;
   let vetoGranted = 0;
@@ -306,7 +322,8 @@ function pull(s, count, rng, pick, vetoCards) {
   return { state: s, result };
 }
 
-function spend(s, item) {
+function spend(s, item, gm) {
+  if (gm) return null; // GM never pays: coins and diamonds are unlimited.
   const bag = item.currency === 'diamonds' ? 'diamonds' : 'coins';
   if (s[bag] < item.cost) return item.currency === 'diamonds' ? '鑽石不足' : '金幣不足';
   s[bag] -= item.cost;
@@ -324,7 +341,7 @@ function buy(s, itemId, ctx) {
   }
   if (item.kind === 'veto' && !ctx.gm && (ctx.vetoCards || 0) >= 10) return { error: '迴避卡已達 10 張上限' };
   if ((item.kind === 'cloth' && s.cloths[item.cloth]) || (item.kind === 'frame' && s.frames[item.frame])) return { error: '已經擁有' };
-  const err = spend(s, item);
+  const err = spend(s, item, ctx.gm);
   if (err) return { error: err };
   const result = { item: item.id };
   if (item.daily) s.daily[item.daily] += 1;
@@ -393,7 +410,7 @@ function evolve(s, petId) {
   if (!pet) return { error: '未有這隻夥伴' };
   if (pet.stage === 'awaken') return { error: '已經覺醒' };
   if (pet.stage !== 'growth') {
-    if (pet.level < 10 || pet.intimacy < 60) return { error: '未達到成長期（Lv.10、親密度 60%）' };
+    if (pet.level < 20 || pet.intimacy < 60) return { error: '未達到成長期（Lv.20、親密度 60%）' };
     if (s.coins < 500) return { error: '金幣不足' };
     if (pet.shards + s.universal < 10) return { error: '碎片不足' };
     s.coins -= 500;
@@ -401,7 +418,7 @@ function evolve(s, petId) {
     pet.stage = 'growth';
     return { state: s, result: { pet: id, stage: 'growth' } };
   }
-  if (pet.level < 20 || pet.intimacy < 90) return { error: '未達到覺醒期（Lv.20、親密度 90%）' };
+  if (pet.level < 40 || pet.intimacy < 90) return { error: '未達到覺醒期（Lv.40、親密度 90%）' };
   if (s.coins < 2000) return { error: '金幣不足' };
   if (pet.shards + s.universal < 30) return { error: '碎片不足' };
   s.coins -= 2000;
@@ -438,11 +455,11 @@ function equip(s, petId) {
 
 function apply(raw, op, body, ctx) {
   ctx = ctx || {};
-  const s = normalize(raw);
+  const s = normalize(raw, ctx.gm);
   touchPeriods(s, ctx.now || Date.now());
   body = body || {};
   let out;
-  if (op === 'pull') out = pull(s, Number(body.count) === 10 ? 10 : 1, ctx.rng, ctx.pick, ctx.vetoCards);
+  if (op === 'pull') out = pull(s, Number(body.count) === 10 ? 10 : 1, ctx.rng, ctx.pick, ctx.vetoCards, ctx.gm);
   else if (op === 'buy') out = buy(s, body.item, ctx);
   else if (op === 'use') out = useItem(s, body.item, body.pet);
   else if (op === 'evolve') out = evolve(s, body.pet);
@@ -456,7 +473,7 @@ function apply(raw, op, body, ctx) {
     out = { state: s, result: { frame } };
   } else out = { error: '未知操作' };
   if (out.error) return { error: out.error };
-  return { state: normalize(out.state), result: out.result || {} };
+  return { state: normalize(out.state, ctx.gm), result: out.result || {} };
 }
 
 function settle(raw, ctx, rng) {
@@ -535,7 +552,7 @@ function settle(raw, ctx, rng) {
 function publicPet(pet) {
   if (!pet || !PETS[pet.id]) return null;
   const stage = pet.stage === 'growth' || pet.stage === 'awaken' ? pet.stage : 'young';
-  return { id: pet.id, level: clamp(pet.level || 1, 1, 30), stage, rarity: PETS[pet.id].rarity };
+  return { id: pet.id, level: clamp(pet.level || 1, 1, 40), stage, rarity: PETS[pet.id].rarity };
 }
 
 function publicPetFromState(state) {
@@ -588,8 +605,8 @@ function publicGrant(grant) {
   };
 }
 
-function clientView(raw) {
-  const s = normalize(raw);
+function clientView(raw, gm) {
+  const s = normalize(raw, gm);
   return {
     coins: s.coins,
     diamonds: s.diamonds,
@@ -621,7 +638,7 @@ function ownsCloth(raw, cloth) {
 
 module.exports = {
   PETS, ITEMS, BUBBLES, CLOTHS, FRAMES, BASE_WIN, BASE_LOSE,
-  expToNext, grantExp, blankPet, coinPercent, skillScale, hkStamp,
+  expToNext, grantExp, blankPet, coinPercent, skillScale, hkStamp, petArt,
   normalize, apply, settle, starter,
   publicPet, publicPetFromState, publicBubble, publicRoomSlice, publicGrant, clientView, ownsCloth,
 };

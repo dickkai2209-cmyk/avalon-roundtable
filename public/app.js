@@ -1003,7 +1003,12 @@ function voteTeamHtml(ids, list) {
     return `<span class="chip">${av(p, 22)}<b class="seatno">${esc(String(no))}號</b>${esc(p.name)}</span>`;
   }).join('')}</div>`;
 }
-const fmtTime = (t) => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const fmtTime = (t) => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+// Evolution art: Lv.20 growth and Lv.40 awaken use their own images.
+const petStageArt = (id, stage) => stage === 'awaken' ? id + '-awaken' : stage === 'growth' ? id + '-growth' : id;
+// Resolve an art key to a display URL (growth/awaken art is a WebP data URI
+// in pet-evo-art.js; base art loads from /img/pets/).
+const petSrc = (art) => (window.PET_EVO_ART && window.PET_EVO_ART[art]) || ('/img/pets/' + art + '.png');
 let PUBLIC_ORIGIN = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname) ? 'https://avalon-roundtable-10t9.onrender.com' : location.origin;
 fetch('/api/config').then(r => r.json()).then(c => { if (c.publicUrl && PUBLIC_ORIGIN !== location.origin) PUBLIC_ORIGIN = c.publicUrl; }).catch(() => {});
 const inviteUrl = (code) => `${PUBLIC_ORIGIN}/r/${code}`;
@@ -1335,7 +1340,7 @@ async function editProfile(after, startTab) {
       const cells = ec.catalog.pets.map(p => {
         const have = ec.pets && ec.pets[p.id];
         const on = ec.equipped === p.id;
-        return `<button type="button" class="pdc ${on ? 'sel' : ''} ${have ? '' : 'off'}" data-petpick="${esc(p.id)}" ${have ? '' : 'disabled'}>${on ? '<span class="ck">✓</span>' : ''}<div class="pdv"><img src="/img/pets/${esc(p.art)}.png" alt="" style="width:46px;height:46px;object-fit:contain"></div><b>${esc(p.name)} <span class="rarity ${esc(p.rarity)}">${esc(p.rarity)}</span></b><i>${have ? (on ? '出戰中 · Lv.' + (have.level || 1) : 'Lv.' + (have.level || 1)) : '未擁有'}</i></button>`;
+        return `<button type="button" class="pdc ${on ? 'sel' : ''} ${have ? '' : 'off'}" data-petpick="${esc(p.id)}" ${have ? '' : 'disabled'}>${on ? '<span class="ck">✓</span>' : ''}<div class="pdv"><img src="${esc(petSrc(have ? petStageArt(p.art, have.stage) : p.art))}" alt="" style="width:46px;height:46px;object-fit:contain"></div><b>${esc(p.name)} <span class="rarity ${esc(p.rarity)}">${esc(p.rarity)}</span></b><i>${have ? (on ? '出戰中 · Lv.' + (have.level || 1) : 'Lv.' + (have.level || 1)) : '未擁有'}</i></button>`;
       }).join('');
       return `<div class="pe-grid">${cells}</div><p class="tiny muted" style="margin-top:10px">撳一下可以換出戰夥伴，立即生效；想睇詳細數值就去夥伴頁。</p><button type="button" class="btn" data-petgo="1" style="margin-top:10px">去夥伴頁睇詳情</button>`;
     }
@@ -1824,7 +1829,7 @@ function roundTable(seats, o = {}) {
     const pres = (window.AvalonVoice && AvalonVoice.presence(!!s.online)) || '';
     const speakCls = (S && S.settings && S.settings.mic === true && S.floor && S.floor.speaker === s.id) ? ' is-speak' : '';
     const goldSay = s.speechFrame ? ' gold-say' : '';
-    const petHtml = s.pet && s.pet.id ? `<span class="mini-pet" data-pet="${esc(s.pet.id)}"><img src="/img/pets/${esc(s.pet.id)}.png" alt=""></span>` : '';
+    const petHtml = s.pet && s.pet.id ? `<span class="mini-pet" data-pet="${esc(s.pet.id)}"><img src="${esc(petSrc(petStageArt(s.pet.id, s.pet.stage)))}" alt=""></span>` : '';
     const lastBub = (S && Array.isArray(S.bubbles) ? S.bubbles : []).filter(b => b && b.id === s.id).slice(-1)[0];
     const bubOn = !(window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted());
     const bubHtml = lastBub && bubOn ? `<span class="pet-bub${s.frame === 'lady_bubble' ? ' lady' : ''}">${esc(lastBub.text)}</span>` : '';
@@ -2627,6 +2632,13 @@ function lbMvpChip(mvp) {
 function lbMvpAria(mvp) {
   return mvp > 0 ? `MVP ${mvp} 次，` : '';
 }
+// Leaderboard avatar with the equipped pet as a small corner badge. The
+// badge sits inside the avatar cell (bottom-right, 22px on a 44px face) so
+// it can never reach across the gap into the player's name.
+function lbAv(p, size) {
+  const badge = p && p.pet && p.pet.petId ? `<img class="lb-pet" src="${esc(petSrc(petStageArt(p.pet.petId, p.pet.stage)))}" alt="">` : '';
+  return `<span class="lb-av">${av(p, size)}${badge}</span>`;
+}
 function boardPin(me) {
   if (!me || typeof me !== 'object') {
     return `<section class="lb-me" data-state="signedout" aria-label="你的排名，尚未登入"><div class="lb-me-k">你的排名</div><p class="lb-me-out">登入後即可查看你的排名</p></section>`;
@@ -2643,7 +2655,7 @@ function boardPin(me) {
   const label = ranked
     ? `你的排名，第 ${rank} 名，${nick}，${lbMvpAria(mvp)}勝率 ${rate}%，${won} 勝 / ${played} 場`
     : `你的排名，未上榜，${nick}，${lbMvpAria(mvp)}勝率 ${rate}%，${won} 勝 / ${played} 場`;
-  return `<section class="lb-me" data-state="${ranked ? 'ranked' : 'unranked'}" data-rank="${ranked ? rank : ''}" aria-label="${esc(label)}"><div class="lb-me-k">你的排名</div><div class="lb-me-row"><div class="lb-me-rank ${rankCls}">${esc(rankText)}</div>${av(me, 56)}<div class="lb-me-main"><div class="lb-me-top"><b class="nm">${esc(nick)}</b>${lbMvpChip(mvp)}</div><div class="lb-me-sub">${won}勝/${played}場</div><div class="lb-me-sub lb-me-rate">勝率 ${rate}%</div></div></div></section>`;
+  return `<section class="lb-me" data-state="${ranked ? 'ranked' : 'unranked'}" data-rank="${ranked ? rank : ''}" aria-label="${esc(label)}"><div class="lb-me-k">你的排名</div><div class="lb-me-row"><div class="lb-me-rank ${rankCls}">${esc(rankText)}</div>${lbAv(me, 56)}<div class="lb-me-main"><div class="lb-me-top"><b class="nm">${esc(nick)}</b>${lbMvpChip(mvp)}</div><div class="lb-me-sub">${won}勝/${played}場</div><div class="lb-me-sub lb-me-rate">勝率 ${rate}%</div></div></div></section>`;
 }
 function boardHtml(data) {
   const rows = (data && data.players) || [];
@@ -2655,7 +2667,7 @@ function boardHtml(data) {
       const mvp = Math.max(0, Math.trunc(Number(p.mvp) || 0));
       const nick = p.name || '未設定暱稱';
       const label = `第 ${p.rank} 名，${nick}，${lbMvpAria(mvp)}勝率 ${rate}%，${p.won} 勝 / ${p.played} 場`;
-      return `<li data-rank="${p.rank}" aria-label="${esc(label)}"><span class="lb-rank" aria-hidden="true">${p.rank}</span>${av(p, 44)}<div class="lb-main"><div class="nm">${esc(nick)}</div></div><div class="lb-rec"><div class="lb-rate">${lbMvpChip(mvp)}<b>${rate}%</b></div><span class="lb-wl"><span class="lb-won">${p.won}</span>勝/<span class="lb-played">${p.played}</span>場</span></div></li>`;
+      return `<li data-rank="${p.rank}" aria-label="${esc(label)}"><span class="lb-rank" aria-hidden="true">${p.rank}</span>${lbAv(p, 44)}<div class="lb-main"><div class="nm">${esc(nick)}</div></div><div class="lb-rec"><div class="lb-rate">${lbMvpChip(mvp)}<b>${rate}%</b></div><span class="lb-wl"><span class="lb-won">${p.won}</span>勝/<span class="lb-played">${p.played}</span>場</span></div></li>`;
     }).join('')}</ol>`;
   return `<div class="card lb-card">${pin}${body}</div>`;
 }
@@ -5077,5 +5089,5 @@ document.addEventListener('click', async (e) => {
   }
 });
 render();
-window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, shareSheet, shareImageTo, campPlayed, topDrawnRole, topWinRateRole, shareRoleName, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
+window.__av = { av, roundTable, canvasDrawAv, makeStory, storySheet, shareSheet, shareImageTo, campPlayed, topDrawnRole, topWinRateRole, shareRoleName, get S() { return S; }, render, makePoster, replayUrl, inviteUrl, showQuest, closeModal, openModal, go, showRole, reviewHtml, highlightsHtml, knows: (r) => { rulesTab = 'knows'; wkRole = r; go('rules'); } };
 })();

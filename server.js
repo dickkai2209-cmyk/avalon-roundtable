@@ -1372,7 +1372,7 @@ app.get('/api/me', authUser, async (req, res) => {
 });
 app.get('/api/companions', authUser, async (req, res) => {
   const econ = await db.getEconomy(req.user.id);
-  res.set('Cache-Control', 'no-store').json(companions.clientView(econ));
+  res.set('Cache-Control', 'no-store').json(companions.clientView(econ, db.isGM(req.user)));
 });
 app.post('/api/companions', authUser, async (req, res) => {
   const op = String((req.body && req.body.op) || '');
@@ -1392,7 +1392,7 @@ app.post('/api/companions', authUser, async (req, res) => {
     });
     if (out.error) return res.status(400).json({ error: out.error });
     await refreshCompanion(req.user.id);
-    res.set('Cache-Control', 'no-store').json({ ok: true, vetoCards: vetoCache.get(req.user.id), result: out.result, ...companions.clientView(out.state) });
+    res.set('Cache-Control', 'no-store').json({ ok: true, vetoCards: vetoCache.get(req.user.id), result: out.result, ...companions.clientView(out.state, db.isGM(req.user)) });
   } catch (e) {
     console.error('companions', e.message);
     res.status(400).json({ error: '未能完成' });

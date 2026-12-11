@@ -596,6 +596,16 @@ function boardPhoto(u) {
   if (u.has_photo || u.photo) return true;
   return mode === 'json' && fs.existsSync(path.join(PHOTO_DIR, u.id + '.webp'));
 }
+function boardPet(u) {
+  // The equipped pet for a leaderboard row, from the user's economy state.
+  // Returns null when the player owns no pet (or the economy is missing).
+  let econ = u && u.economy;
+  if (typeof econ === 'string') { try { econ = JSON.parse(econ); } catch (e) { econ = null; } }
+  if (!econ || !econ.equipped || !econ.pets || !econ.pets[econ.equipped]) return null;
+  const row = econ.pets[econ.equipped];
+  const stage = row.stage === 'growth' || row.stage === 'awaken' ? row.stage : 'young';
+  return { petId: econ.equipped, stage };
+}
 function publicBoardRow(u, played, won, rank, mvp) {
   const pv = u.updated_at ? new Date(u.updated_at).getTime() : 0;
   return {
@@ -606,6 +616,7 @@ function publicBoardRow(u, played, won, rank, mvp) {
     bg: u.bg || '#ffffff',
     pendant: (u.pendant && u.pendant !== 'lion') ? u.pendant : 'none',
     photoUrl: boardPhoto(u) ? `/api/avatar/${u.pub_id}?v=${pv}` : null,
+    pet: boardPet(u),
     played,
     won,
     mvp: Math.max(0, Math.trunc(Number(mvp) || 0)),
@@ -616,7 +627,7 @@ async function boardRows() {
   if (mode === 'pg') {
     const r = await pool.query(`
       SELECT u.id, u.pub_id, u.name, u.avatar, u.bg, u.pendant, u.guest_key, u.username, u.google_sub,
-             u.updated_at, (u.photo IS NOT NULL) AS has_photo, s.played, s.won, s.mvp
+             u.updated_at, u.economy, (u.photo IS NOT NULL) AS has_photo, s.played, s.won, s.mvp
       FROM user_stats s
       JOIN users u ON u.id = s.user_id
       WHERE s.played > 0`);

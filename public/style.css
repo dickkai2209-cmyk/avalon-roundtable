@@ -1394,6 +1394,11 @@ body:has(.myrole-fab) main,body:has(.veto-fab) main{
 }
 .lb li:nth-child(-n+3) .lb-rank{color:#8a5f12}
 .lb li>.av-wrap{width:44px;height:44px;justify-self:center}
+.lb li>.lb-av{position:relative;width:44px;height:44px;justify-self:center;flex:none}
+.lb-av>.av-wrap{width:100%;height:100%}
+.lb-pet{position:absolute;right:0;bottom:0;width:22px;height:22px;object-fit:contain;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+.lb-me-row>.lb-av{position:relative;width:56px;height:56px;flex:none}
+.lb-me-row>.lb-av .lb-pet{width:24px;height:24px}
 .lb-main{min-width:0}
 .lb-main .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:6px;line-height:1.25}
 .lb-rec{

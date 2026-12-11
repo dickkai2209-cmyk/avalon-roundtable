@@ -7,7 +7,8 @@ const ok = (c, m) => { assert.ok(c, m); console.log('ok -', m); };
 ok(companions.expToNext(1) === 100, 'level 1 needs 100 EXP');
 ok(companions.expToNext(2) === 140, 'level 2 needs 140 EXP');
 ok(companions.expToNext(12) === 100 + 11 * 40, 'level 12 uses 100+(level-1)*40');
-ok(companions.expToNext(30) === null, 'level 30 does not ask for another level');
+ok(companions.expToNext(40) === null, 'level 40 does not ask for another level');
+ok(companions.expToNext(39) === 100 + 38 * 40, 'level 39 still needs EXP');
 
 const owl = companions.blankPet('owl');
 companions.grantExp(owl, 100);
@@ -18,9 +19,9 @@ companions.grantExp(owl, 1);
 ok(owl.level === 3 && owl.exp === 0, 'crossing the threshold levels up');
 
 let cap = companions.blankPet('shiba');
-cap.level = 30; cap.exp = 0;
+cap.level = 40; cap.exp = 0;
 companions.grantExp(cap, 5000);
-ok(cap.level === 30, 'level stops at 30');
+ok(cap.level === 40, 'level stops at 40');
 
 ok(companions.coinPercent('shiba', 'young') === 8, 'shiba young uses the base rate');
 ok(companions.coinPercent('shiba', 'growth') === 13, 'growth adds +5 to the base rate');
@@ -150,7 +151,7 @@ let veto = companions.normalize(null);
 veto.coins = 400; veto.weekly = { week: companions.hkStamp(Date.parse('2026-12-10T04:00:00Z')).week, vetoPacks: 3 };
 ok(companions.apply(veto, 'buy', { item: 'veto_pack' }, { now: Date.parse('2026-12-10T04:00:00Z'), rng: () => 0.5, vetoCards: 1, gm: false }).error, 'veto packs stop at 3 a week');
 let gmPack = companions.apply(veto, 'buy', { item: 'veto_pack' }, { now: Date.parse('2026-12-10T04:00:00Z'), rng: () => 0.5, vetoCards: 999, gm: true });
-ok(!gmPack.error && gmPack.result.gmVeto === true && gmPack.state.coins === 0, 'GM can buy the pack and stays unlimited');
+ok(!gmPack.error && gmPack.result.gmVeto === true && gmPack.state.coins === 400, 'GM can buy the pack for free and stays unlimited');
 
 let day = companions.normalize(null);
 const morning = Date.parse('2026-12-10T01:00:00Z');
@@ -160,23 +161,45 @@ ok(companions.apply(claim.state, 'claim', {}, { now: morning, rng: () => 0.5 }).
 
 let evo = companions.normalize(null);
 evo.pets = { shiba: companions.blankPet('shiba') };
-evo.pets.shiba.level = 10; evo.pets.shiba.intimacy = 60; evo.pets.shiba.shards = 10;
+evo.pets.shiba.level = 20; evo.pets.shiba.intimacy = 60; evo.pets.shiba.shards = 10;
 evo.coins = 500; evo.equipped = 'shiba';
 let grew = companions.apply(evo, 'evolve', { pet: 'shiba' }, { now: Date.now(), rng: () => 0.5 });
 ok(!grew.error && grew.state.pets.shiba.stage === 'growth' && grew.state.coins === 0 && grew.state.pets.shiba.shards === 0, 'growth spends 500 coins and 10 shards');
 ok(companions.coinPercent('shiba', grew.state.pets.shiba.stage) === 13, 'growth coin rate is base +5');
 
 let early = companions.normalize(grew.state);
-early.pets.shiba.level = 9;
+early.pets.shiba.level = 19;
 early.coins = 500; early.pets.shiba.shards = 10; early.pets.shiba.intimacy = 100;
-ok(companions.apply(early, 'evolve', { pet: 'shiba' }, { now: Date.now(), rng: () => 0.5 }).error, 'growth refuses level 9');
+ok(companions.apply(early, 'evolve', { pet: 'shiba' }, { now: Date.now(), rng: () => 0.5 }).error, 'growth refuses level 19');
 
 let awake = companions.normalize(null);
-awake.pets = { owl: Object.assign(companions.blankPet('owl'), { level: 20, intimacy: 90, stage: 'growth', shards: 20 }) };
+awake.pets = { owl: Object.assign(companions.blankPet('owl'), { level: 40, intimacy: 90, stage: 'growth', shards: 20 }) };
 awake.universal = 10; awake.coins = 2000; awake.equipped = 'owl';
 let woke = companions.apply(awake, 'evolve', { pet: 'owl' }, { now: Date.now(), rng: () => 0.5 });
 ok(!woke.error && woke.state.pets.owl.stage === 'awaken' && woke.state.pets.owl.shards === 0 && woke.state.universal === 0 && woke.state.coins === 0, 'awaken spends 30 shards, universal filling the gap');
 ok(woke.state.pets.owl.frame === true, 'awaken unlocks the pet frame');
+
+// Evolution art by stage: base, Lv.20 growth, Lv.40 awaken.
+ok(companions.petArt('shiba', 'young') === 'shiba', 'young art is the base image');
+ok(companions.petArt('shiba', 'growth') === 'shiba-growth', 'growth art is the Lv.20 image');
+ok(companions.petArt('dragon', 'awaken') === 'dragon-awaken', 'awaken art is the Lv.40 image');
+
+// GM: unlimited coins and diamonds, and every pet unlocked.
+let gmState = companions.normalize(null, true);
+ok(Object.keys(gmState.pets).length === 6 && ['shiba', 'blackcat', 'owl', 'panda', 'cat', 'dragon'].every(id => gmState.pets[id]), 'GM normalize grants all six pets');
+ok(gmState.pets.cat.level === 1 && gmState.pets.cat.exp === 0 && gmState.pets.cat.hunger === 100 && gmState.pets.cat.intimacy === 0, 'GM granted pets start fresh at Lv.1');
+let gmPull = companions.apply(companions.normalize(null, true), 'pull', { count: 1 }, { now: Date.now(), rng: () => 0.5, gm: true });
+ok(!gmPull.error && gmPull.state.coins === 500 && gmPull.result.cost === 0, 'GM single pull is free with 0 coins spent');
+let gmBroke = companions.normalize(null, true);
+gmBroke.coins = 0;
+let gmFree = companions.apply(gmBroke, 'pull', { count: 10 }, { now: Date.now(), rng: () => 0.5, gm: true });
+ok(!gmFree.error && gmFree.state.coins === 0 && gmFree.result.rolls.length === 10 && gmFree.result.cost === 0, 'GM ten-pull is free with 0 coins and 10 rolls');
+let gmBuy = companions.apply(companions.normalize(null, true), 'buy', { item: 'universal_shard' }, { now: Date.now(), rng: () => 0.5, gm: true });
+ok(!gmBuy.error && gmBuy.state.diamonds === 100 && gmBuy.state.universal === 1, 'GM diamond buy is free and the item is granted');
+let gmView = companions.clientView(null, true);
+ok(Object.keys(gmView.pets).length === 6, 'GM client view lists all six pets');
+let humanView = companions.clientView(null, false);
+ok(Object.keys(humanView.pets).length === 1, 'non-GM client view still starts with one pet');
 
 let stroke = companions.normalize(null);
 stroke.daily = { day: '2026-12-10', pets: 0, potions: 0, doubles: 0, claimed: true };

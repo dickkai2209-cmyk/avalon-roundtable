@@ -39,14 +39,13 @@
   function expNext(level) { return level >= 30 ? null : 100 + (level - 1) * 40; }
 
   // Per-pet detail: the hero (equipped pet) and the detail sheet share this
-  // stats block — EXP bar, hunger and intimacy bars, the boxed bonus, and
-  // the three actions. When target is true the actions carry data-pet so
-  // they act on the viewed pet, not the equipped one.
+  // stats block — EXP bar, hunger and intimacy bars, and the boxed bonus.
+  // The three actions live in petActsHtml so the hero can stack them
+  // vertically at the top-right while the detail sheet keeps its row.
   let detailId = null;
   function petStatsHtml(id, row, meta, target) {
     const next = expNext(row.level);
     const expPct = next ? Math.min(100, Math.round(row.exp / next * 100)) : 100;
-    const petAttr = target ? ` data-pet="${esc(id)}"` : '';
     return `<div class="bars">
         <div class="barline exp"><span>EXP</span><span class="track"><i style="width:${expPct}%"></i></span><b>${row.exp} / ${next == null ? '滿級' : next}</b></div>
         <div class="barline hunger"><span>🍲 飽食度</span><span class="track"><i style="width:${row.hunger}%"></i></span><b>${row.hunger}%</b></div>
@@ -55,11 +54,19 @@
       <div class="bonus-box">
         <div>加成屬性：對局金幣 +${rate(id, row.stage)}%</div>
         <div>特殊技能：${esc(meta.skill)}（${esc(meta.blurb)}）</div>
-      </div>
-      <div class="petacts">
-        <button type="button" data-a="petact" data-op="use" data-item="royal_feed"${petAttr}><b>餵食飼料</b><small>飽食 +30 · EXP +50</small></button>
-        <button type="button" data-a="petact" data-op="pet"${petAttr}><b>撫摸互動</b><small>每日首 3 次</small></button>
-        <button type="button" data-a="petact" data-op="evolve" data-pet="${esc(id)}"><b>升星進化</b><small>${row.stage === 'awaken' ? '已覺醒' : row.stage === 'growth' ? '覺醒期' : '成長期'}</small></button>
+      </div>`;
+  }
+  // The three pet actions — feed / pet / evolve-preview. Buttons show
+  // only their main labels (no grey subtext). `vertical` stacks them for
+  // the hero card's top-right; the detail sheet keeps the horizontal row.
+  // Handlers are unchanged: feed posts op 'use', pet posts op 'pet'
+  // (daily 3-times limit enforced server-side), evolve opens the preview.
+  function petActsHtml(id, row, target, vertical) {
+    const petAttr = target ? ` data-pet="${esc(id)}"` : '';
+    return `<div class="petacts${vertical ? ' col' : ''}">
+        <button type="button" data-a="petact" data-op="use" data-item="royal_feed"${petAttr}><b>餵食飼料</b></button>
+        <button type="button" data-a="petact" data-op="pet"${petAttr}><b>撫摸互動</b></button>
+        <button type="button" data-a="petact" data-op="evolve" data-pet="${esc(id)}"><b>升星進化</b></button>
       </div>`;
   }
   // Evolution preview: tapping 升星進化 shows the next two stages
@@ -121,6 +128,7 @@
     return `<div class="pdetail">
       <div class="pd-head"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"><div><h2>${esc(meta.name)} <span class="rarity ${esc(meta.rarity)}">${esc(meta.rarity)}</span></h2><div class="tiny muted">Lv.${row.level} · ${esc(stageName(row.stage))}${isOut ? ' · 出戰中' : ''}</div></div></div>
       ${petStatsHtml(id, row, meta, true)}
+      ${petActsHtml(id, row, true)}
     </div>`;
   }
   // The main app script runs inside an IIFE, so its openModal/closeModal
@@ -362,8 +370,10 @@
     const owned = econ ? Object.keys(econ.pets) : [];
     const all = (econ && econ.catalog && econ.catalog.pets) || [];
     const hero = row ? `<section class="pet-hero">
-      <h2>當前出戰 · ${esc(meta.name)} <span class="rarity ${esc(meta.rarity)}">${esc(meta.rarity)}</span> Lv.${row.level}</h2>
-      <span class="livepill">待機動態中</span>
+      <div class="hero-top">
+        <h2>當前出戰 · ${esc(meta.name)} <span class="rarity ${esc(meta.rarity)}">${esc(meta.rarity)}</span> Lv.${row.level}</h2>
+        ${petActsHtml(id, row, false, true)}
+      </div>
       <div class="stage">
         <button type="button" class="hero-pet pa-${esc(id)}" data-a="petjump" data-pet="${esc(id)}" aria-label="拍一拍"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"></button>
       </div>

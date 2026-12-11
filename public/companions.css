@@ -20,7 +20,13 @@
 .petnav button.on{color:#3a6ce0;font-weight:700}
 .pet-hero{background:#fff;border:1px solid #e6e8ef;border-radius:18px;padding:12px 12px 14px;position:relative}
 .pet-hero h2{margin:0;font-size:16px}
-.livepill{float:right;font-size:11px;color:#1aa37a;background:#e9f8f2;border-radius:999px;padding:3px 8px}
+/* Hero header: title left, the three pet actions stacked vertically at
+   the top-right (feed top, pet middle, evolve bottom). The stack sits
+   above the pet stage, so it never covers the pet, the bars or the bonus. */
+.hero-top{display:flex;align-items:flex-start;gap:10px}
+.hero-top h2{flex:1;min-width:0}
+.petacts.col{display:flex;flex-direction:column;gap:6px;flex:none;width:88px}
+.petacts.col button{padding:7px 4px;font-size:12px}
 .stage{position:relative;height:230px;margin:8px 0 4px}
 .hero-pet{position:absolute;left:50%;top:54%;width:168px;height:168px;margin:-84px 0 0 -84px;animation:petBreath 2.8s ease-in-out infinite;background:transparent;border:0;padding:0}
 .hero-pet.jump{animation:petJump .45s ease}
@@ -33,7 +39,6 @@
 .barline.love i{background:linear-gradient(90deg,#ff8fab,#ff5a8a)}
 .petacts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .petacts button{background:#fff;border:1px solid #e6e8ef;border-radius:14px;padding:8px 4px;font-size:12px;color:#1d2333}
-.petacts button small{display:block;color:#8b93a7;font-size:10px;font-weight:400}
 .cycles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
 .cycles button{background:#fff;border:1px solid #e6e8ef;border-radius:14px;padding:6px;font-size:11px;color:#1d2333}
 .cycles img{width:100%;height:54px;object-fit:contain}

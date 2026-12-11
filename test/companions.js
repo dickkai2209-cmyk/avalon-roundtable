@@ -434,6 +434,11 @@ async function until(f, ms = 8000) {
       ok(p.st.game.me.role, 'the player still receives their own role');
     }
     players.forEach(p => p.s.close());
+    // Hatch result cards must resolve pet art through petSrc (data URIs
+    // for the 4 new pets), not a hardcoded /img/pets/*.png — the new pets'
+    // base PNGs were never pushed to the live server and 404 there.
+    assert(!uiSrc.includes('"/img/pets/${esc(m.art)}.png"'), 'hatch cards do not hardcode a PNG path');
+    assert(uiSrc.includes('<img src="${esc(petSrc(m.art))}"'), 'hatch cards resolve art via petSrc');
     // Collection sorts by rarity (SSR, SR, R) and each cell shows its
     // rarity badge at the top-left.
     const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'companions-ui.js'), 'utf8');

@@ -299,7 +299,7 @@
     }
     const m = petMeta(x.pet);
     const dup = x.duplicate ? '<em>重複 +10碎</em>' : (x.guaranteed ? '<em>保底</em>' : (x.pity ? '<em>大保底</em>' : ''));
-    return `<div class="hcard ${esc(x.rarity)}" style="animation-delay:${delayS}s"><img src="/img/pets/${esc(m.art)}.png" alt="${esc(m.name)}"><b>${esc(m.name)}</b><span class="rarity ${esc(x.rarity)}">${esc(x.rarity)}</span>${dup}</div>`;
+    return `<div class="hcard ${esc(x.rarity)}" style="animation-delay:${delayS}s"><img src="${esc(petSrc(m.art))}" alt="${esc(m.name)}"><b>${esc(m.name)}</b><span class="rarity ${esc(x.rarity)}">${esc(x.rarity)}</span>${dup}</div>`;
   }
   function revealHatch(r) {
     if (!hatchEl) return;

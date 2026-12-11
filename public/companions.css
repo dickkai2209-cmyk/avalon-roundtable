@@ -188,6 +188,7 @@ body{background:#f5f7fa}
 .petnav{position:fixed;left:0;right:0;bottom:0;margin:0;box-shadow:0 -4px 16px rgba(20,30,60,.06)}
 .petnav button{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px}
 .petnav button i{font-style:normal;font-size:16px;line-height:1}
+.petnav button i svg{width:22px;height:22px;display:block}
 .petpage{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 .shop-box h2{font-size:16px;font-weight:800;color:#1d2333}
 .eggrow{align-items:flex-end;gap:4px}

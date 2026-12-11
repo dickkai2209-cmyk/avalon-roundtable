@@ -311,9 +311,20 @@
     if (typeof render === 'function') render();
   }
 
+  // Bottom nav: one unified refined line-icon set (same 24px grid, same
+  // 1.8px stroke, round caps) so the five tabs read as one family. The old
+  // text glyphs (⌂ ✦ ▣ ◈ ☺) rendered inconsistently — the smiley even
+  // became a yellow emoji on some phones.
+  const NAV_ICON = {
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10.2V20h12v-9.8"/><path d="M10 20v-5.5h4V20"/><path d="M16.5 5.5v3"/></svg>',
+    pets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="15.5" rx="4.4" ry="3.6"/><ellipse cx="5.8" cy="11" rx="1.6" ry="2.1" transform="rotate(-18 5.8 11)"/><ellipse cx="9.4" cy="8.2" rx="1.6" ry="2.1" transform="rotate(-6 9.4 8.2)"/><ellipse cx="14.6" cy="8.2" rx="1.6" ry="2.1" transform="rotate(6 14.6 8.2)"/><ellipse cx="18.2" cy="11" rx="1.6" ry="2.1" transform="rotate(18 18.2 11)"/></svg>',
+    bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/><path d="M9 13.5h6v3.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 17z"/></svg>',
+    shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9 5.5 4.5h13L19.5 9"/><path d="M4.5 9a2.3 2.3 0 0 0 4.6 0 2.3 2.3 0 0 0 4.6 0 2.3 2.3 0 0 0 4.6 0"/><path d="M5.5 11.5V20h13v-8.5"/><path d="M10 20v-5h4v5"/></svg>',
+    me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>'
+  };
   function nav(cur) {
-    const tabs = [['home', '大廳', '⌂'], ['pets', '夥伴', '✦'], ['bag', '背包', '▣'], ['shop', '商城', '◈'], ['home', '我的', '☺']];
-    return `<nav class="petnav">${tabs.map(([v, n, ic], i) => `<button type="button" data-a="go" data-v="${v}" class="${(i === 4 ? cur === 'home' : cur === v) ? 'on' : ''}"><i>${ic}</i>${n}</button>`).join('')}</nav>`;
+    const tabs = [['home', '大廳', 'home'], ['pets', '夥伴', 'pets'], ['bag', '背包', 'bag'], ['shop', '商城', 'shop'], ['home', '我的', 'me']];
+    return `<nav class="petnav">${tabs.map(([v, n, k], i) => `<button type="button" data-a="go" data-v="${v}" class="${(i === 4 ? cur === 'home' : cur === v) ? 'on' : ''}"><i>${NAV_ICON[k]}</i>${n}</button>`).join('')}</nav>`;
   }
   function pills() {
     if (!econ) return '';

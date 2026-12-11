@@ -1825,7 +1825,10 @@ function roundTable(seats, o = {}) {
   // clears that numeral without dragging the digits toward the centre.
   const numR = n >= 12 ? 21.5 : n >= 10 ? 22 : 23.1;
   const R = n >= 12 ? 44 : n >= 10 ? 44.5 : n >= 8 ? 43.5 : 44;
-  const avSize = o.avSize || (n >= 12 ? 46 : n >= 10 ? 52 : 58);
+  // iPad / 平板：畫面闊過 768px 用大一級頭像，等圓桌放大後頭像唔會顯細。
+  // （CSS media query 同步放大 .rt 同座位盒；.mini-pet 跟 --av 自動放大。）
+  const wide = typeof window !== 'undefined' && window.innerWidth >= 768;
+  const avSize = o.avSize || (wide ? (n >= 12 ? 60 : n >= 10 ? 68 : 76) : (n >= 12 ? 46 : n >= 10 ? 52 : 58));
   const nums = [];
   const st = canonicalSlots(seats).map((s, i) => {
     const seatNo = i + 1;
@@ -2546,6 +2549,13 @@ function render() {
   }
 }
 window.render = render;
+// iPad / 平板：轉向（直向↔橫向）跨過 768px／1024px 斷點嗰陣重新 render，
+// 等頭像尺寸（avSize）跟返新闊度。只喺跨斷點先 render，唔會拖慢平時縮放。
+let lastWideBand = typeof window !== 'undefined' ? (window.innerWidth >= 1024 ? 2 : window.innerWidth >= 768 ? 1 : 0) : 0;
+window.addEventListener('resize', () => {
+  const band = window.innerWidth >= 1024 ? 2 : window.innerWidth >= 768 ? 1 : 0;
+  if (band !== lastWideBand) { lastWideBand = band; render(); }
+});
 function resumeCard() {
   const liveS = S && S.code ? S : null;
   const code = liveS ? liveS.code : (heldRoom && heldRoom.code);

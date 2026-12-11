@@ -63,6 +63,6 @@ ok(appJs.includes("s.pet.stage === 'awaken' ? 'awaken' : s.pet.stage === 'growth
 
 // Version bumps so browsers fetch the new CSS + seat HTML.
 ok(html.includes('petAnimations.css?v=9'), 'petAnimations.css cache is v6');
-ok(html.includes('app.js?v=135'), 'app cache is v128');
+ok(html.includes('app.js?v=136'), 'app cache is v128');
 
 console.log('mini-pet size: all 10 pets x 3 stages render at ~68% of the avatar');

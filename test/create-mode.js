@@ -100,6 +100,18 @@ async function guest(name) {
   assert(appSrc.includes("if (r.room) { clearHeld(); waitingRoom = r.room; saveHeld(); go('room'); }"), 'createRoom records waitingRoom before entering the room');
   assert(appSrc.includes("if (r.room) { closeModal(); waitingRoom = r.room; go('room');"), 'joinRoom records waitingRoom before entering the room');
 
+  // iPad / tablet adaptation: wider main column and bigger round table
+  // with larger seats and avatars at 768px+, and a further step at 1024px.
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+  assert(cssSrc.includes('@media (min-width: 768px)'), 'tablet breakpoint exists');
+  assert(cssSrc.includes('main{max-width:720px'), 'tablet widens the main column');
+  assert(cssSrc.includes('.rt{max-width:560px}'), 'tablet enlarges the round table');
+  assert(cssSrc.includes('@media (min-width: 1024px)'), 'large-tablet breakpoint exists');
+  assert(cssSrc.includes('.rt{max-width:640px}'), 'large tablet enlarges the round table further');
+  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert(appSrc.includes("window.innerWidth >= 768"), 'avatar size is responsive to tablet width');
+  assert(appSrc.includes("lastWideBand"), 'rotation across breakpoints re-renders');
+
   console.log('create-mode tests passed');
   killAll();
   process.exit(0);

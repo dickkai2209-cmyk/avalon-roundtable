@@ -121,7 +121,6 @@
     return `<div class="pdetail">
       <div class="pd-head"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"><div><h2>${esc(meta.name)} <span class="rarity ${esc(meta.rarity)}">${esc(meta.rarity)}</span></h2><div class="tiny muted">Lv.${row.level} · ${esc(stageName(row.stage))}${isOut ? ' · 出戰中' : ''}</div></div></div>
       ${petStatsHtml(id, row, meta, true)}
-      ${isOut ? '' : `<button type="button" class="btn wide" data-a="petact" data-op="equip" data-pet="${esc(id)}">出戰呢隻夥伴</button>`}
     </div>`;
   }
   // The main app script runs inside an IIFE, so its openModal/closeModal
@@ -170,8 +169,21 @@
   }
 
   async function act(op, data) {
-    // Opening a pet detail sheet is a view, not a server action.
-    if (op === 'detail') { openPetDetail(data && data.pet); return; }
+    // Opening a pet detail sheet is a view, not a server action — but
+    // tapping an owned pet in the collection also equips it directly, so
+    // there is no need to tap 出戰呢隻夥伴 afterwards. Unowned pets and
+    // the already-equipped pet just open the sheet as before.
+    if (op === 'detail') {
+      const id = data && data.pet;
+      if (id && econ && econ.pets && econ.pets[id] && econ.equipped !== id) {
+        try {
+          const r = await authed('/api/companions', { method: 'POST', body: JSON.stringify({ op: 'equip', pet: id }) });
+          econ = r; window.__econ = r;
+          if (typeof render === 'function') render();
+        } catch (e) { /* equip failed; still show the detail sheet */ }
+      }
+      openPetDetail(id); return;
+    }
     // 升星進化 first shows the next two stages; the confirm inside the
     // preview posts the real evolve.
     if (op === 'evolve') { openEvolvePreview(data && data.pet); return; }

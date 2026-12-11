@@ -352,14 +352,7 @@
         <button type="button" class="hero-pet pa-${esc(id)}" data-a="petjump" data-pet="${esc(id)}" aria-label="拍一拍"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"></button>
       </div>
       ${petStatsHtml(id, row, meta, false)}
-    </section>
-    <h3 class="colhead">動態動作一覽</h3>
-    <div class="cycles">
-      <button type="button" class="c1" data-a="petjump"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt=""><span>待機</span></button>
-      <button type="button" class="c2" data-a="petact" data-op="pet"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt=""><span>觸摸喜悅</span></button>
-      <button type="button" class="c3" data-a="petact" data-op="use" data-item="royal_feed"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt=""><span>餵食飽餐</span></button>
-      <button type="button" class="c4"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt=""><span>局後勝利</span></button>
-    </div>` : '<div class="card">未有出戰夥伴</div>';
+    </section>` : '<div class="card">未有出戰夥伴</div>';
     const cells = all.map(p => {
       const have = econ.pets[p.id];
       return `<button type="button" class="${id === p.id ? 'on' : ''} ${have ? '' : 'lock'}" data-a="petact" data-op="detail" data-pet="${esc(p.id)}"><img src="${esc(petSrc(have ? stageArt(p.art, have.stage) : p.art))}" alt="" loading="lazy" decoding="async"><span>${esc(p.name)}</span></button>`;

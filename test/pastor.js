@@ -48,7 +48,7 @@ assert(sees('liar').sort().join() === 'mordred,morgana' && sees('percival').sort
 
 const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
-assert(html.includes('app.js?v=142') && html.includes('style.css?v=123'), 'app cache is 116 and style cache is 109');
+assert(html.includes('app.js?v=143') && html.includes('style.css?v=123'), 'app cache is 116 and style cache is 109');
 assert(app.includes('第二個任務開始前') && app.includes('不能再選擇'), 'rules say the liar chooses before quest 2 and then cannot');
 assert(app.includes("boardBtn('pastor', '牧師'") && app.includes('牧師板子只供 10 人') && app.includes('data-pastor-table="1"'), 'picker, refusal and the rules table are in the client');
 assert(app.includes('三人互坑邏輯') && app.includes('概率信息') && app.includes('確定信息'), 'rules intro keeps the probability table');
@@ -197,7 +197,11 @@ async function playRound(cs, members, failer) {
     assert(cs.filter(c => c !== liar).every(c => !c.st.game.me.veil) && cs.every(c => c.st.game.liarVeil == null), 'the choice is not on anyone else or the public game');
 
     await playRound(cs, [trouble, servants[0], servants[1]], null);
-    await until(() => cs[0].st.game.phase === 'pastor');
+    // Wait for every client's own view of the pastor phase (and the
+    // pastor's private result) before asserting on them: the server
+    // broadcasts per socket, so cs[0] alone seeing the new phase does not
+    // mean the other clients have it yet.
+    await until(() => cs.every(c => c.st.game && c.st.game.phase === 'pastor') && pastor.st.game.me && pastor.st.game.me.pastorCheck);
     assert(cs.every(c => c.st.game.phase === 'pastor'), 'after quest 1 the phase is pastor, not lady');
     assert(cs.every(c => (c.st.game.ladyLog || []).length === 0), 'lady has not run');
     assert(pastor.st.game.me.pastorCheck && pastor.st.game.me.pastorCheck.side === 'evil' && pastor.st.game.me.pastorCheck.self === false, '牧師 sees 👎 for 搗蛋鬼');
@@ -210,6 +214,10 @@ async function playRound(cs, members, failer) {
     assert(liar.st.game.me.veil.open && cs[0].st.game.round === 0, 'the pastor step is still before quest 2, so the choice stays open');
     assert((await pastor.act('pastorack')).ok, '牧師 continues');
     await until(() => cs[0].st.game.phase === 'team' && cs[0].st.game.round === 1);
+    // The veil locks server-side in the same step, but the liar's socket
+    // may not have received that broadcast yet: wait on the liar's own
+    // view before asserting on it.
+    await until(() => liar.st.game.me.veil && liar.st.game.me.veil.locked && liar.st.game.me.veil.side === 'evil');
     assert(cs[0].st.game.phase !== 'lady', 'quest 1 does not also open lady');
     assert(liar.st.game.me.veil.locked && liar.st.game.me.veil.side === 'evil' && !liar.st.game.me.veil.open, 'a missed choice locks to evil when quest 2 starts');
     assert((await liar.act('veil', { side: 'good' })).error, 'the choice cannot change after quest 2 starts');
@@ -277,7 +285,7 @@ async function playRound(cs, members, failer) {
       const team = [leaderC, who(group, 'merlin'), who(group, 'percival')].filter((c, i, arr) => arr.indexOf(c) === i);
       while (team.length < 3) team.push(group.find(c => !team.includes(c) && c.st.game.me.role === 'servant'));
       await playRound(group, team.slice(0, 3), null);
-      await until(() => group[0].st.game.phase === 'pastor');
+      await until(() => group[0].st.game.phase === 'pastor' && p.st.game.me && p.st.game.me.pastorCheck);
       assert(p.st.game.me.pastorCheck.pending === false && p.st.game.me.pastorCheck.side === side && !p.st.game.me.pastorCheck.lied, side + ' pastor uses the committed thumb immediately');
       assert(group.filter(c => c !== p).every(c => !c.st.game.me.pastorCheck), side + ' pastor result stays private');
       assert((await p.act('pastorack')).ok, side + ' pastor continues');
@@ -315,7 +323,7 @@ async function playRound(cs, members, failer) {
       const l = who(group, 'liar');
       const leaderC = group.find(c => c.st.meId === group[0].st.game.leaderId);
       await playRound(group, [leaderC, who(group, 'merlin'), who(group, 'percival')], null);
-      await until(() => group[0].st.game.phase === 'pastor' && group[0].st.game.round === 0);
+      await until(() => group[0].st.game.phase === 'pastor' && group[0].st.game.round === 0 && p.st.game.me && p.st.game.me.pastorCheck && l.st.game.me && l.st.game.me.veil && l.st.game.me.veil.locked);
       assert(p.st.game.me.pastorCheck.pending === false && p.st.game.me.pastorCheck.side === 'evil', 'pastor defaults an uncommitted liar to evil, like lady');
       assert(l.st.game.me.veil.locked && l.st.game.me.veil.side === 'evil' && !l.st.game.me.veil.open, 'the missed choice locks to evil when pastor opens');
       assert(group.filter(c => c !== l).every(c => !c.st.game.me.veil) && group.every(c => c.st.game.liarVeil == null), 'the default stays off other screens and the public game');
@@ -358,7 +366,7 @@ async function playRound(cs, members, failer) {
     }
     const rotated = gb[0].st.game.leaderId;
     await playRound(gb, [who(gb, 'merlin'), who(gb, 'percival'), who(gb, 'servant') || gb.find(c => c.st.game.me.role === 'servant')], null);
-    await until(() => gb[0].st.game.phase === 'pastor');
+    await until(() => gb[0].st.game.phase === 'pastor' && pastorB().st.game.me && pastorB().st.game.me.pastorCheck);
     const check = pastorB().st.game.me.pastorCheck;
     assert(check.self === true && check.side === 'good' && check.targetId === firstLeader && check.targetId !== rotated, 'self-check uses the recorded round-1 leader, not the rotated leader');
     assert(gb.filter(c => c !== pastorB()).every(c => !c.st.game.me.pastorCheck), 'self-check stays private');
@@ -382,7 +390,7 @@ async function playRound(cs, members, failer) {
       await until(() => gb[0].st.game.phase === 'team' && gb[0].st.game.leaderId !== first2);
     }
     await playRound(gb, gb.slice(0, 3), null);
-    await until(() => gb[0].st.game.phase === 'pastor');
+    await until(() => gb[0].st.game.phase === 'pastor' && pastorB().st.game.me && pastorB().st.game.me.pastorCheck);
     const again = pastorB().st.game.me.pastorCheck;
     assert(gb[0].st.game.gid === gid2 && again.targetId === first2 && again.self === true && again.side === 'good', 'rematch records the new round-1 leader');
     gb.forEach(c => c.s.close());

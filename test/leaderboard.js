@@ -204,7 +204,9 @@ function walk(v, where) {
     assert(!blob.includes(secret), 'response hides ' + secret);
   }
   const rowKeys = Object.keys(direct[0]).sort();
-  assert(JSON.stringify(rowKeys) === JSON.stringify(['avatar', 'bg', 'mvp', 'name', 'pendant', 'photoUrl', 'played', 'pubId', 'rank', 'won']), 'rows expose the public MVP count and no private fields');
+  assert(JSON.stringify(rowKeys) === JSON.stringify(['avatar', 'bg', 'mvp', 'name', 'pendant', 'pet', 'photoUrl', 'played', 'pubId', 'rank', 'won']), 'rows expose the public MVP count and the equipped-pet badge, and no private fields');
+  const PET_IDS = ['shiba', 'blackcat', 'owl', 'panda', 'cat', 'dragon', 'bunny', 'hamster', 'moonwolf', 'fairy'];
+  assert(direct.every(r => r.pet === null || (r.pet && typeof r.pet === 'object' && PET_IDS.includes(r.pet.petId) && ['young', 'growth', 'awaken'].includes(r.pet.stage) && Object.keys(r.pet).sort().join() === 'petId,stage')), 'the pet badge is null or a catalog pet with a valid stage');
 
   const outside = eligible[100];
   const tokAlpha = await db2.createSession(alpha.id);

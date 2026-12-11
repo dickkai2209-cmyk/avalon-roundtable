@@ -267,7 +267,7 @@ function saveHeld() {
   } catch (e) {}
 }
 function clearHeld() { heldRoom = null; waitingRoom = null; saveHeld(); }
-const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail' || v === 'pets' || v === 'bag' || v === 'shop' || v === 'gmhistory' || v === 'gmconsole';
+const browsingView = (v) => v === 'skins' || v === 'rules' || v === 'ach' || v === 'board' || v === 'history' || v === 'stats' || v === 'detail' || v === 'pets' || v === 'bag' || v === 'shop' || v === 'gmhistory' || v === 'gmconsole' || v === 'backup';
 let selected = new Set(), lastSeatIds = [];
 // 再選 hides the full-team ask without clearing the seats. It arms again once the team is no longer full.
 let teamAskOff = false;
@@ -2497,7 +2497,7 @@ function render() {
   if (view === 'room' && !inRoom && !waitingRoom) view = 'home';
   if (window.AvalonAudio) AvalonAudio.scene(view === 'room' && S && S.code && S.game && S.game.phase !== 'end' ? 'game' : 'lobby');
   $('#backBtn').classList.toggle('hidden', view === 'home');
-  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', gmhistory: '全部遊戲歷史', gmconsole: 'GM 控制台', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
+  const titles = { home: 'HK阿瓦隆', support: '支持我哋', room: inRoom ? null : '房間', history: '歷史記錄', gmhistory: '全部遊戲歷史', gmconsole: 'GM 控制台', backup: '恢復或備份數據', stats: '數據統計', rules: '規則介紹', skins: '角色皮膚', detail: '對局詳情', ach: '成就', board: '排行榜', pets: '圓桌夥伴', bag: '道具背包', shop: '聖杯商城' };
   const inRoomView = !!(view === 'room' && inRoom);
   const liveGame = !!(inRoomView && S.game && S.game.phase !== 'end');
   const bar = document.querySelector('.topbar');
@@ -2603,6 +2603,7 @@ function render() {
   else if (view === 'history') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadHistory(); }
   else if (view === 'gmhistory') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadGmHistory(); }
   else if (view === 'gmconsole') { app.innerHTML = gmConsoleHtml(); }
+  else if (view === 'backup') { app.innerHTML = backupHtml(); mountBackup(); }
   else if (view === 'stats') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadStats(); }
   else if (view === 'ach') { app.innerHTML = '<div class="card center muted">載入中…</div>'; refreshStats().catch(() => {}).then(() => { if (view === 'ach') app.innerHTML = achHtml(); }); }
   else if (view === 'board') loadBoard();
@@ -3394,6 +3395,100 @@ async function loadHistory() {
     return `<div class="card hitem" data-a="detail" data-g="${g.gid}"><img src="${thumb(g.myRole)}" alt=""><div class="grow"><div><b class="serif">${shown}</b> ${g.winner === 'none' ? '<span class="badge">提前結束</span>' : won ? '<span class="badge ok">勝</span>' : '<span class="badge evil">負</span>'}${g.mvp === g.myId ? '<span class="badge">🏅 MVP</span>' : ''}</div>
       <div class="small muted">${g.n} 人局 · 座位 ${me.seat || '-'} · ${winTitle(g.winner)}</div><div class="tiny muted">${fmtTime(g.endedAt)}　${g.quests.map(q => q ? (q.success ? '🔵' : '🔴') : '⚪').join('')}</div></div><span class="gold">›</span></div>`;
   }).join('') : '<div class="card center muted">還未有完成的對局<br><span class="small">完成一局後會自動記錄</span></div>';
+}
+// ---- account backup / restore （恢復或備份數據） ----
+// Backup is a JSON snapshot of this account's restorable state (coins,
+// diamonds, veto cards, pets, backpack, cosmetics). Game history is a
+// server-side record and is never in the file; the file never contains a
+// password, token, Google id or GM flag. Restore previews the summary
+// first and only overwrites after an in-app confirm.
+function backupHtml() {
+  const e = window.__econ;
+  const petCount = e && e.pets ? Object.keys(e.pets).length : 0;
+  const cur = e ? `${petCount} 隻夥伴 · ${e.coins} 金幣 · ${e.diamonds} 鑽石` : '載入中…';
+  return `<div class="petpage"><section class="shop-box">
+      <h2>恢復或備份數據</h2>
+      <p class="small">備份會將你而家嘅帳號資料匯出做一個 JSON 檔：金幣、鑽石、迴避卡、寵物（等級／階段／親密度／出戰中邊隻）、背包道具、已擁有外觀（皮膚／掛件／頭像框／桌布）。對局歷史係伺服器記錄，唔會寫入備份檔，還原嗰陣亦唔會改動。</p>
+      <div class="card menu">
+        <div class="item" data-a="backupdl"><span class="ic">💾</span><span class="grow">下載備份檔</span><span class="chev">›</span></div>
+        <div class="item" data-a="backuppick"><span class="ic">📂</span><span class="grow">選擇備份檔還原…</span><span class="chev">›</span></div>
+      </div>
+      <input id="backupfile" type="file" accept=".json,application/json" hidden>
+      <p class="small muted">而家：${cur}</p>
+      <p class="tiny muted">還原之前會先顯示將會還原嘅內容，要你確認先會覆寫，覆寫後唔可以還原返。備份檔只係你自己帳號嘅資料，唔包含密碼、登入憑證或 GM 身份；唔好將備份檔交畀其他人。</p>
+    </section></div>`;
+}
+function mountBackup() {
+  if (!window.__econ && window.AvalonPets && typeof window.AvalonPets.load === 'function') {
+    try { window.AvalonPets.load(); } catch (e) {}
+  }
+  const f = $('#backupfile'); if (!f) return;
+  f.onchange = async () => {
+    const file = f.files[0]; f.value = '';
+    if (!file) return;
+    let doc;
+    try { doc = JSON.parse(await file.text()); } catch (e) { return toast('呢個唔係有效嘅備份檔', 'bad'); }
+    let preview;
+    try { preview = await api('/api/account/import', { method: 'POST', body: JSON.stringify({ doc }) }); }
+    catch (e) { return toast(e.message || '備份檔校驗失敗', 'bad'); }
+    if (!preview || !preview.summary) return toast('備份檔校驗失敗', 'bad');
+    openBackupConfirm(doc, preview.summary);
+  };
+}
+async function downloadBackup() {
+  let doc;
+  try { doc = await api('/api/account/export'); } catch (e) { return toast(e.message || '未能下載備份', 'bad'); }
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const fname = `avalon-backup-${day}.json`;
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const file = new File([blob], fname, { type: 'application/json' });
+  if (IS_IOS && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) {} setTimeout(() => URL.revokeObjectURL(url), 5000); return toast('已分享備份檔', 'ok'); }
+  const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast('已下載備份檔', 'ok');
+}
+function openBackupConfirm(doc, s) {
+  const it = s.items || {};
+  const itemBits = [];
+  if (it.feed) itemBits.push(`飼料 ${it.feed}`);
+  if (it.potion) itemBits.push(`經驗藥水 ${it.potion}`);
+  if (it.double) itemBits.push(`雙倍金幣卡 ${it.double}`);
+  if (it.mvp_badge) itemBits.push(`MVP 徽章 ${it.mvp_badge}`);
+  if (it.rename) itemBits.push(`改名契約 ${it.rename}`);
+  if (it.universal) itemBits.push(`萬能碎片 ${it.universal}`);
+  const looks = [];
+  const frameName = s.frame ? (((s.frames || []).find(f => f.id === s.frame) || {}).name || s.frame) : '';
+  if (frameName) looks.push(`頭像框：${esc(frameName)}`);
+  if ((s.cloths || []).length) looks.push(`桌布：${s.cloths.map(c => esc(c.name)).join('、')}`);
+  if ((s.frames || []).length) looks.push(`已擁有頭像框：${s.frames.map(c => esc(c.name)).join('、')}`);
+  const petLines = (s.pets || []).map(p => `${esc(p.name)} Lv.${p.level}`).join('、') || '無';
+  openModal(`<h2>確認還原備份？</h2>
+    <p class="small">以下內容會覆寫你而家嘅帳號資料，覆寫後唔可以還原返。對局歷史同戰績唔會受影響。</p>
+    <div class="card">
+      <div class="small">暱稱：<b>${esc(s.name || '')}</b></div>
+      <div class="small">金幣 <b>${s.coins}</b> · 鑽石 <b>${s.diamonds}</b> · 迴避卡 <b>${s.gm ? '∞' : s.vetoCards}</b></div>
+      <div class="small">夥伴 ${(s.pets || []).length} 隻（出戰：${s.equipped ? esc(s.equipped.name) : '無'}）：${petLines}</div>
+      <div class="small">背包：${itemBits.length ? itemBits.join(' · ') : '無'}</div>
+      ${looks.length ? `<div class="small">${looks.join('<br>')}</div>` : ''}
+      <div class="tiny muted">備份時戰績：${(s.stats || {}).played || 0} 場 · ${(s.stats || {}).won || 0} 勝 · ${(s.stats || {}).mvp || 0} MVP（只供參考，還原唔會改寫戰績）</div>
+    </div>
+    <div class="btns"><button type="button" class="btn ghost" id="bk-cancel">取消</button><button type="button" class="btn" id="bk-ok">確認還原</button></div>`, el => {
+    $('#bk-cancel', el).onclick = () => closeModal();
+    $('#bk-ok', el).onclick = async () => {
+      const ok = $('#bk-ok', el), cancel = $('#bk-cancel', el);
+      if (!ok || ok.disabled) return;
+      ok.disabled = true; if (cancel) cancel.disabled = true; modalLock = true;
+      try {
+        await api('/api/account/import', { method: 'POST', body: JSON.stringify({ doc, apply: true }) });
+        closeModal();
+        try { const me = await api('/api/me'); applyUser(me.user, me.stats); } catch (e) {}
+        try { if (window.AvalonPets && typeof window.AvalonPets.load === 'function') await window.AvalonPets.load(); else { const e2 = await api('/api/companions'); window.__econ = e2; } } catch (e2) {}
+        toast('已還原備份', 'ok');
+        if (view === 'backup') render();
+      } catch (e) { closeModal(); toast(e.message || '還原失敗', 'bad'); }
+    };
+  });
 }
 // Stats page pet: the equipped pet sits in the blank space to the right
 // of the player's name, with its name and level.
@@ -5147,10 +5242,13 @@ document.addEventListener('click', async (e) => {
       // GM-only: view every room's completed-game history, and the GM console
       // (free pulls, GM tools). Non-GM never sees these rows.
       const gmItem = isGM() ? '<div class="item" data-a="gmhistory"><span class="ic">📜</span><span class="grow">全部遊戲歷史</span><span class="chev">›</span></div><div class="item" data-a="gmconsole"><span class="ic">🛡️</span><span class="grow">GM 控制台</span><span class="chev">›</span></div>' : '';
-      return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>${gmItem}${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+      return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div><div class="item" data-a="backup"><span class="ic">💾</span><span class="grow">恢復或備份數據</span><span class="chev">›</span></div>${gmItem}${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
     }
     case 'gmhistory': return go('gmhistory');
     case 'gmconsole': return go('gmconsole');
+    case 'backup': return go('backup');
+    case 'backupdl': return downloadBackup();
+    case 'backuppick': { const f = $('#backupfile'); if (f) f.click(); return; }
     case 'teamhist': teamHistOpen = !teamHistOpen; render(); return;
     case 'petact': return window.AvalonPets && AvalonPets.act(el.dataset.op, el.dataset);
     case 'bubblemute': if (window.AvalonPets) AvalonPets.toggleBubbles(); return render();

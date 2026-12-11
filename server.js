@@ -8,6 +8,7 @@ const { Server } = require('socket.io');
 const db = require('./db');
 const support = require('./support');
 const companions = require('./companions');
+const backup = require('./backup');
 const { build: buildReview } = require('./review');
 const {
   TEAM_SIZES, EVIL_COUNT, ROLE_SIDE, ROLE_NAME,
@@ -1631,6 +1632,63 @@ app.post('/api/companions', authUser, async (req, res) => {
     console.error('companions', e.message);
     res.status(400).json({ error: '未能完成' });
   }
+});
+// ---- account backup / restore （恢復或備份數據） ----
+// Export is a JSON snapshot of this account's restorable state: profile
+// cosmetics, economy, pets, backpack and owned cosmetics. It never contains
+// a password hash, token, Google id, email or GM flag (see backup.js).
+app.get('/api/account/export', authUser, async (req, res) => {
+  try {
+    const gm = db.isGM(req.user);
+    const econ = await db.getEconomy(req.user.id);
+    const stats = await db.getStats(req.user.id);
+    const storedVeto = req.user.veto_cards == null ? 1 : req.user.veto_cards;
+    res.set('Cache-Control', 'no-store').json(backup.buildExport({ user: req.user, econ, vetoCards: storedVeto, stats, gm }));
+  } catch (e) { console.error('backup export', e.message); res.status(500).json({ error: '未能匯出備份' }); }
+});
+// Import a backup file. Without { apply: true } this only validates the
+// file and returns the summary of what would be restored (preview);
+// nothing is written. With apply, the validated snapshot overwrites this
+// account's restorable state. The file can only ever affect the
+// authenticated user's own account: the user id comes from authUser, never
+// from the file. Game history / stats / support entitlements are never
+// touched by a restore.
+app.post('/api/account/import', authUser, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const doc = body.doc !== undefined ? body.doc : body;
+    const checked = backup.validateImport(doc);
+    if (!checked.ok) return res.status(400).json({ error: checked.error });
+    const gm = db.isGM(req.user);
+    const cur = await db.getEconomy(req.user.id);
+    const merged = backup.mergeEconomy(cur, checked.data.economy, gm);
+    // Profile: only the fields present in the file change. The same
+    // unlock enforcement as saving a profile applies (support cosmetics
+    // stay locked without a verified webhook, ladder unlocks stay).
+    const p = checked.data.profile || {};
+    const prof = {};
+    if (p.name != null) prof.name = cleanName(p.name);
+    if (p.avatar != null) prof.avatar = cleanAvatar(p.avatar);
+    if (p.bg != null) prof.bg = cleanBg(p.bg);
+    if (p.fx != null) prof.fx = cleanFx(p.fx);
+    if (p.pendant != null) prof.pendant = cleanPendant(p.pendant);
+    if (p.skins != null) prof.skins = p.skins;
+    const lockErr = await enforceUnlocks(req.user, prof);
+    if (lockErr) return res.status(403).json({ error: lockErr });
+    const storedVeto = req.user.veto_cards == null ? 1 : req.user.veto_cards;
+    const nextVeto = checked.data.economy && checked.data.economy.vetoCards != null ? checked.data.economy.vetoCards : storedVeto;
+    const summary = backup.summarize({
+      name: prof.name != null ? prof.name : req.user.name,
+      avatar: prof.avatar != null ? prof.avatar : req.user.avatar,
+      pendant: prof.pendant != null ? prof.pendant : req.user.pendant,
+      econ: merged, vetoCards: nextVeto, gm, stats: await db.getStats(req.user.id),
+    });
+    if (!body.apply) return res.json({ ok: true, preview: true, summary });
+    await db.withEconomy(req.user.id, async () => { await db.saveEconomy(req.user.id, merged); });
+    if (Object.keys(prof).length) await db.updateUser(req.user.id, prof);
+    await db.setVetoCards(req.user.id, nextVeto);
+    res.json({ ok: true, applied: true, summary });
+  } catch (e) { console.error('backup import', e.message); res.status(400).json({ error: '未能還原備份' }); }
 });
 app.get('/api/support', authUser, (req, res) => {
   const owned = db.parseBenefits(req.user);

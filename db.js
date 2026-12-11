@@ -546,6 +546,24 @@ async function getVetoCards(id) {
   if (isGM(u)) return 999;
   return u.veto_cards == null ? 1 : u.veto_cards;
 }
+// Set the stored veto-card count (used by backup restore). Clamped 0-30.
+// A GM's stored value is meaningless at runtime (getVetoCards returns 999),
+// so it is left untouched.
+async function setVetoCards(id, n) {
+  n = Math.max(0, Math.min(30, Math.round(Number(n) || 0)));
+  const u0 = await getUser(id);
+  if (!u0) return 0;
+  if (isGM(u0)) return 999;
+  if (mode === 'pg') {
+    const r = await pool.query(`UPDATE users SET veto_cards=$2, updated_at=now() WHERE id=$1 RETURNING veto_cards`, [id, n]);
+    return r.rows[0] ? r.rows[0].veto_cards : 0;
+  }
+  const u = mem.users.find(x => x.id === id);
+  if (!u) return 0;
+  u.veto_cards = n;
+  saveJson();
+  return u.veto_cards;
+}
 async function consumeVeto(id) {
   const u0 = await getUser(id);
   if (isGM(u0)) return 999; // unlimited inventory; game eligibility is enforced by the caller
@@ -821,5 +839,5 @@ module.exports = {
   createGuest, updateUser, setPhoto, getPhoto,
   validUsername, validPassword, registerOrUpgrade, verifyLogin,
   createSession, deleteSession, saveGame, listHistory, listAllHistory, getGame, getStats, leaderboard, leaderboardView, cmpBoard,
-  getVetoCards, consumeVeto, addVeto, getEconomy, saveEconomy, withEconomy, grantRegistrationBonus, getUserByGoogle, linkGoogle,
+  getVetoCards, consumeVeto, addVeto, setVetoCards, getEconomy, saveEconomy, withEconomy, grantRegistrationBonus, getUserByGoogle, linkGoogle,
 };

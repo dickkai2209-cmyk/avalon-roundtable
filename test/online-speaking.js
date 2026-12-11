@@ -281,7 +281,7 @@ async function seatGame(url, mic, n = 5) {
   assert(srvSrc.includes('grantTimers = new Map()'), 'grant timers live in a module-level map');
   assert(srvSrc.includes('phaseTimers = new Map()'), 'phase timers live in a module-level map');
   assert(!/room\.game\.\w*[Tt]imer\s*=/.test(srvSrc) && !/g\.\w*[Tt]imer\s*=/.test(srvSrc), 'no timer is ever assigned onto the game object');
-  assert(indexSrc.includes('app.js?v=142'), 'index.html loads app.js v141');
+  assert(indexSrc.includes('app.js?v=143'), 'index.html loads app.js v141');
   assert(indexSrc.includes('style.css?v=123'), 'index.html loads style.css v123');
   assert(indexSrc.includes('voice.js?v=8'), 'index.html loads voice.js v8');
 

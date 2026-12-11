@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=117') && html.includes('app.js?v=128'), 'style cache is 115 and app cache is 124');
+assert(html.includes('style.css?v=120') && html.includes('app.js?v=137'), 'style cache is 115 and app cache is 124');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(html.includes('review.js?v=4') && html.includes('voice.js?v=7'), 'review and voice caches stay put');
 assert(appSrc.includes('function rulesLadyDemo') && appSrc.includes('data-lady-view') && appSrc.includes('lady-reveal'), 'lady demo is in the rules helpers');

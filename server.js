@@ -220,6 +220,10 @@ async function startGame(room) {
   const seats = players.map((p, i) => ({ pid: p.pid, id: p.id, name: p.name, avatar: p.avatar, bg: p.bg, fx: p.fx, pendant: p.pendant, pv: p.pv || 0, role: assign[i], badge: !!p.badge, spotlight: !!p.spotlight, pet: companions.publicPet(p.pet), speechFrame: !!p.speechFrame, frame: companions.FRAMES.includes(p.frame) ? p.frame : '' }));
   const leader = pickFirstLeader(n);
   const lance = !!(room.settings.lancelot && seats.some(s => s.role === 'lancelot_good'));
+  // Online (網殺, mic on) opens with the 15s NIGHT phase for role reveal and
+  // recognition; face-to-face (mic off) keeps the old flow and opens directly
+  // in team discussion, discussion 1.
+  const online = micMode(room);
   room.game = {
     gid: crypto.randomUUID(), startedAt: Date.now(), n, seats, settings: { ...room.settings },
     round: 0, leader, rejects: 0,
@@ -233,7 +237,7 @@ async function startGame(room) {
     pastorThenLady: false,
     ladyHold: null,
     liarVeil: seats.some(s => s.role === 'liar') ? { side: null, locked: false } : null,
-    phase: 'team', discuss: 1, team: [], votes: {}, questVotes: {},
+    phase: online ? 'night' : 'team', discuss: online ? 0 : 1, team: [], votes: {}, questVotes: {},
     quests: [null, null, null, null, null],
     rounds: [[], [], [], [], []],
     assassinTarget: null, winner: null, reason: '', endedAt: null,
@@ -384,6 +388,99 @@ function openDiscussion(g) {
   g.discuss = (g.discuss || 0) + 1;
 }
 
+// Online (網殺) phase clock: every timed phase has a fixed server-side
+// deadline. When the clock runs out the server advances the phase with the
+// safe default (night -> team, vote -> reject, quest -> success, assassin
+// -> good wins, end -> back to the lobby). Team discussion is timed only
+// when the mic is on; without a mic the leader picks at leisure. The key
+// (phase:round:discuss) makes arming idempotent: repeated calls while the
+// phase is unchanged do not reset the clock.
+const PHASE_MS = {
+  night: Number(process.env.PHASE_NIGHT_MS) > 0 ? Number(process.env.PHASE_NIGHT_MS) : 15000,
+  vote: Number(process.env.PHASE_VOTE_MS) > 0 ? Number(process.env.PHASE_VOTE_MS) : 20000,
+  quest: Number(process.env.PHASE_QUEST_MS) > 0 ? Number(process.env.PHASE_QUEST_MS) : 15000,
+  assassin: Number(process.env.PHASE_ASSASSIN_MS) > 0 ? Number(process.env.PHASE_ASSASSIN_MS) : 30000,
+  end: Number(process.env.PHASE_END_MS) > 0 ? Number(process.env.PHASE_END_MS) : 15000,
+};
+const TEAM_DISCUSS_MS = Number(process.env.TEAM_DISCUSS_MS) > 0 ? Number(process.env.TEAM_DISCUSS_MS) : 60000;
+// Phase timers live in this module-level map, NOT on the game object:
+// roomSnapshot() JSON-serialises the room for persistence, and a Timeout
+// object is circular (JSON.stringify throws and kills the server).
+const phaseTimers = new Map();
+function clearPhaseTimer(room) {
+  if (!room) return;
+  const t = phaseTimers.get(room.code);
+  if (t) { clearTimeout(t); phaseTimers.delete(room.code); }
+}
+function phaseKey(g) { return g.phase + ':' + (g.round || 0) + ':' + (g.discuss || 0); }
+function armPhaseTimer(room) {
+  const g = room && room.game;
+  if (!g) return;
+  // Phase clocks are an online-mode (mic on) feature. Face-to-face keeps the
+  // old untimed flow: no countdown, no auto-defaults.
+  if (!micMode(room)) { clearPhaseTimer(room); g.phaseEndsAt = 0; g._timedKey = ''; return; }
+  const key = phaseKey(g);
+  if (g._timedKey === key) return;
+  clearPhaseTimer(room);
+  g._timedKey = key;
+  let ms = PHASE_MS[g.phase];
+  if (g.phase === 'team') ms = TEAM_DISCUSS_MS;
+  if (!ms) { g.phaseEndsAt = 0; return; }
+  g.phaseEndsAt = Date.now() + ms;
+  const token = key;
+  phaseTimers.set(room.code, setTimeout(() => {
+    phaseTimers.delete(room.code);
+    if (!rooms.has(room.code) || !room.game || room.game._timedKey !== token) return;
+    phaseTimeout(room).catch(e => console.error('phaseTimeout', e));
+  }, ms));
+}
+async function phaseTimeout(room) {
+  const g = room.game;
+  if (!g) return;
+  switch (g.phase) {
+    case 'night': {
+      // Night is over: roles are dealt, move to the first team discussion.
+      openDiscussion(g);
+      break;
+    }
+    case 'team': {
+      // Discussion time is up: force the floor into select so the leader picks.
+      const f = floors.get(room.code);
+      if (f && f.status === 'speak') finishSpeaking(room);
+      break;
+    }
+    case 'vote': {
+      // Anyone who has not voted defaults to reject, then settle as normal.
+      for (const s of g.seats) if (!(s.id in g.votes)) await castVote(room, s, false);
+      break;
+    }
+    case 'quest': {
+      // Anyone who has not played defaults to success, then settle as normal.
+      for (const s of g.seats) if (g.team.includes(s.id) && !(s.id in g.questVotes)) await castQuest(room, s, 'success');
+      break;
+    }
+    case 'assassin': {
+      await endGame(room, 'good', '刺殺時間已過，刺客未能指認梅林，好人勝利');
+      break;
+    }
+    case 'end': {
+      // Recap time is over: back to the lobby, seats kept.
+      clearPhaseTimer(room);
+      room.game = null;
+      room.seats.forEach(p => { if (p) p.ready = false; });
+      room.lastEvent = { seq: ++room.eventSeq, type: 'lobby' };
+      break;
+    }
+    default:
+      break;
+  }
+  // The floor follows the phase: it opens when team discussion starts and is
+  // cleared when the game leaves team discussion.
+  syncFloor(room);
+  armPhaseTimer(room);
+  broadcast(room);
+}
+
 function openAssassin(g) {
   g.phase = 'assassin';
   g.defectorId = null;
@@ -499,6 +596,56 @@ function finishLady(room, holderId, targetIdx, side) {
   g.lady = targetIdx;
   room.lastEvent = { seq: ++room.eventSeq, type: 'lady', holder: holderId, target: t.id };
   openNextTeam(room);
+}
+
+// Record one team vote and settle the ballot once everyone has voted.
+// Shared by the player's vote action and the phase timer (unvoted players
+// default to reject when the 20s clock runs out).
+async function castVote(room, seat, approve) {
+  const g = room.game;
+  if (!g || g.phase !== 'vote' || seat.id in g.votes) return false;
+  g.votes[seat.id] = !!approve;
+  if (Object.keys(g.votes).length === g.n) {
+    const yes = Object.values(g.votes).filter(Boolean).length;
+    const approved = yes * 2 > g.n;
+    const rec = { leader: g.seats[g.leader].id, team: g.team.slice(), votes: { ...g.votes }, approved, yes, no: g.n - yes, attempt: g.rejects + 1 };
+    g.rounds[g.round].push(rec);
+    room.lastEvent = { seq: ++room.eventSeq, type: 'vote', round: g.round, ...rec };
+    if (approved) {
+      g.rejects = 0;
+      if (g.settings.excalibur) { g.phase = 'sword'; g.sword = null; }
+      else { g.phase = 'quest'; g.questVotes = {}; }
+    } else {
+      g.rejects++;
+      if (g.rejects >= 5) {
+        g.team = [];
+        await endGame(room, 'evil', '連續 5 次組隊被否決，壞人勝利');
+        room.lastEvent = { ...room.lastEvent, prev: rec };
+      } else {
+        passLeader(g);
+        g.team = [];
+        openDiscussion(g);
+      }
+    }
+    g.votes = {};
+    return true;
+  }
+  return false;
+}
+
+// Record one quest card and finish the quest once the whole team has played.
+// Shared by the player's quest action and the phase timer (unplayed team
+// members default to success when the 15s clock runs out).
+async function castQuest(room, seat, card) {
+  const g = room.game;
+  if (!g || g.phase !== 'quest' || !g.team.includes(seat.id) || seat.id in g.questVotes) return false;
+  g.questVotes[seat.id] = card === 'magic' ? 'magic' : card === 'success';
+  if (Object.keys(g.questVotes).length === g.team.length) {
+    if (g.sword) { g.phase = 'swordflip'; }
+    else await finishQuest(room);
+    return true;
+  }
+  return false;
 }
 
 async function act(room, pid, type, data) {
@@ -718,13 +865,14 @@ async function act(room, pid, type, data) {
     case 'endearly': {
       if (!isHost) return '只有房主可以提前結束';
       if (!g || g.phase === 'end') return '目前沒有進行中的遊戲';
-      clearTimeout(g.timer);
+      clearPhaseTimer(room);
       await endGame(room, 'none', '提前結束');
       return null;
     }
     case 'abort': {
       if (!isHost) return '只有房主可以結束';
       if (!g) return null;
+      clearPhaseTimer(room);
       room.game = null; room.lastEvent = { seq: ++room.eventSeq, type: 'abort' };
       room.seats.forEach(p => { if (p) p.ready = false; });
       return null;
@@ -732,6 +880,7 @@ async function act(room, pid, type, data) {
     case 'lobby': {
       if (!isHost) return '只有房主可以操作';
       if (g && g.phase !== 'end') return '遊戲進行中';
+      clearPhaseTimer(room);
       room.game = null; room.seats.forEach(p => { if (p) p.ready = false; });
       return null;
     }
@@ -856,31 +1005,7 @@ async function act(room, pid, type, data) {
     case 'vote': {
       if (g.phase !== 'vote') return '現在不是投票階段';
       if (seat.id in g.votes) return '你已經投票';
-      g.votes[seat.id] = !!data.approve;
-      if (Object.keys(g.votes).length === g.n) {
-        const yes = Object.values(g.votes).filter(Boolean).length;
-        const approved = yes * 2 > g.n;
-        const rec = { leader: g.seats[g.leader].id, team: g.team.slice(), votes: { ...g.votes }, approved, yes, no: g.n - yes, attempt: g.rejects + 1 };
-        g.rounds[g.round].push(rec);
-        room.lastEvent = { seq: ++room.eventSeq, type: 'vote', round: g.round, ...rec };
-        if (approved) {
-          g.rejects = 0;
-          if (g.settings.excalibur) { g.phase = 'sword'; g.sword = null; }
-          else { g.phase = 'quest'; g.questVotes = {}; }
-        } else {
-          g.rejects++;
-          if (g.rejects >= 5) {
-            g.team = [];
-            await endGame(room, 'evil', '連續 5 次組隊被否決，壞人勝利');
-            room.lastEvent = { ...room.lastEvent, prev: rec };
-          } else {
-            passLeader(g);
-            g.team = [];
-            openDiscussion(g);
-          }
-        }
-        g.votes = {};
-      }
+      await castVote(room, seat, !!data.approve);
       return null;
     }
     case 'sword': {
@@ -900,11 +1025,7 @@ async function act(room, pid, type, data) {
       // Players who cannot play Failure do not get the card rewritten into
       // Success. The ballot stays uncounted. Magic is stored as a card.
       if (play.error) return play.error;
-      g.questVotes[seat.id] = play.card === 'magic' ? 'magic' : play.card === 'success';
-      if (Object.keys(g.questVotes).length === g.team.length) {
-        if (g.sword) { g.phase = 'swordflip'; }
-        else await finishQuest(room);
-      }
+      await castQuest(room, seat, play.card);
       return null;
     }
     case 'swordflip': {
@@ -1079,7 +1200,7 @@ function viewFor(room, pid) {
     const revealEvil = g.phase === 'assassin' && isPlayer;
     const actor = assassinActor(g.seats);
     v.game = {
-      gid: g.gid, n: g.n, phase: g.phase, earlyAssassin: !!g.earlyAssassin, round: g.round, leaderId: g.seats[g.leader].id, rejects: g.rejects,
+      gid: g.gid, n: g.n, phase: g.phase, phaseEndsAt: g.phaseEndsAt || 0, earlyAssassin: !!g.earlyAssassin, round: g.round, leaderId: g.seats[g.leader].id, rejects: g.rejects,
       teamSizes: TEAM_SIZES[g.n], twoFailRound: g.n >= 7 ? 3 : -1, settings: g.settings,
       seats: g.seats.map((s, i) => ({
         seat: i + 1,
@@ -1163,6 +1284,7 @@ function forgetPid(code, pid) { if (pid && pidRoom.get(pid) === code) pidRoom.de
 function dropRoom(code) {
   const room = rooms.get(code);
   if (room) {
+    clearPhaseTimer(room);
     for (const pid of memberList(room)) forgetPid(code, pid);
     for (const p of room.seats || []) if (p) forgetPid(code, p.pid);
     if (room.game && room.game.seats) for (const s of room.game.seats) if (s) forgetPid(code, s.pid);
@@ -1188,6 +1310,9 @@ function reviveRoom(raw) {
   if (room.watchers && typeof room.watchers === 'object') {
     for (const pid of room.members) if (isSeatedPid(room, pid)) delete room.watchers[pid];
   } else room.watchers = {};
+  // A restored mid-game room lost its live timer in the restart: drop the
+  // stale key/deadline so armPhaseTimer starts a fresh phase clock.
+  if (room.game) { delete room.game._timedKey; room.game.phaseEndsAt = 0; }
   return room;
 }
 async function restoreRooms() {
@@ -1198,6 +1323,7 @@ async function restoreRooms() {
       rooms.set(room.code, room);
       adoptDiscover(room);
       for (const pid of room.members) pidRoom.set(pid, room.code);
+      if (room.game) armPhaseTimer(room);
     }
     if (rooms.size) console.log('restored rooms:', rooms.size);
   } catch (e) { console.error('restoreRooms', e.message); }
@@ -2093,7 +2219,7 @@ io.on('connection', (socket) => {
     try { err = await act(room, pid, String(type), data || {}); } catch (e) { console.error(e); err = '伺服器錯誤'; }
     if (err === 'dissolved') return cb({ ok: true, dissolved: true });
     if (err) return cb({ error: err });
-    if (rooms.has(room.code)) syncFloor(room);
+    if (rooms.has(room.code)) { armPhaseTimer(room); syncFloor(room); }
     broadcast(room); cb({ ok: true });
   });
   socket.on('resync', () => { socket.data.sent = null; socket.data.lastJ = null; const room = socket.data.room && rooms.get(socket.data.room); if (room) broadcast(room); });

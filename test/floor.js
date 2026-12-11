@@ -132,7 +132,7 @@ async function voteAll(cs, approve) {
   await until(() => cs[0].st.game.phase !== 'vote', 5000);
 }
 async function rejectionGate() {
-  const gate = await boot(41800 + (process.pid % 200), { SPEAK_MS: '200', PRESENCE_GRACE_MS: '300' });
+  const gate = await boot(41800 + (process.pid % 200), { PHASE_NIGHT_MS: '400', SPEAK_MS: '200', PRESENCE_GRACE_MS: '300' });
   const g = await five(gate.url);
   const cs = g.cs;
   const speech = () => cs[0].st.floor && cs[0].st.floor.status === 'speak' && !cs[0].st.floor.skipped && cs[0].st.floor.speaker;
@@ -199,7 +199,7 @@ async function rejectionGate() {
   cs.forEach(c => { try { c.s.close(); } catch (err) {} });
 }
 async function fifthReject() {
-  const gate = await boot(41900 + (process.pid % 200), { SPEAK_MS: '200', PRESENCE_GRACE_MS: '300' });
+  const gate = await boot(41900 + (process.pid % 200), { PHASE_NIGHT_MS: '400', SPEAK_MS: '200', PRESENCE_GRACE_MS: '300' });
   const g = await five(gate.url);
   const cs = g.cs;
   for (let n = 1; n <= 4; n++) {
@@ -239,7 +239,7 @@ async function fifthReject() {
   cs.forEach(c => { try { c.s.close(); } catch (err) {} });
 }
 async function pauseClock() {
-  const gate = await boot(42100 + (process.pid % 200), { SPEAK_MS: '800', PRESENCE_GRACE_MS: '5000' });
+  const gate = await boot(42100 + (process.pid % 200), { PHASE_NIGHT_MS: '400', SPEAK_MS: '800', PRESENCE_GRACE_MS: '5000' });
   const host = await mk(gate.url, '主');
   const room = (await host.emit('create')).room;
   await host.act('capacity', { n: 5 });
@@ -296,7 +296,7 @@ async function pauseClock() {
   cs.forEach(c => { try { c.s.close(); } catch (e) {} });
 }
 async function skipTurn() {
-  const gate = await boot(42200 + (process.pid % 200), { SPEAK_MS: '500', PRESENCE_GRACE_MS: '5000' });
+  const gate = await boot(42200 + (process.pid % 200), { PHASE_NIGHT_MS: '400', SPEAK_MS: '500', PRESENCE_GRACE_MS: '5000' });
   const host = await mk(gate.url, '主');
   const room = (await host.emit('create')).room;
   await host.act('capacity', { n: 5 });
@@ -387,7 +387,7 @@ async function table(url) {
   const from3 = speakOrder(10, 2, Array(10).fill(true)).map(i => i + 1);
   assert(from3[0] === 2 && from3[from3.length - 1] === 3 && from3.length === 10, 'seat 3 also starts at their own right and speaks last ' + from3.join(','));
 
-  const main = await boot(41200 + (process.pid % 200), {});
+  const main = await boot(41200 + (process.pid % 200), { PHASE_NIGHT_MS: '400' });
   const game = await table(main.url);
   const floor = game.host.st.floor;
   const leader = game.host.st.game.leaderId;
@@ -441,7 +441,7 @@ async function table(url) {
   assert(game.host.st.floor == null && game.host.st.game.leaderId === leaderBefore, 'voting clears the speaking turn without changing the leader');
   game.cs.forEach(c => c.s.close()); late.s.close();
 
-  const quick = await boot(41400 + (process.pid % 200), { SPEAK_MS: '2000', PRESENCE_GRACE_MS: '350' });
+  const quick = await boot(41400 + (process.pid % 200), { PHASE_NIGHT_MS: '400', SPEAK_MS: '2000', PRESENCE_GRACE_MS: '350' });
   const q = await table(quick.url);
   assert(q.host.st.floor.ms === 2000, 'test server uses its speaking budget');
   const firstDeadline = q.host.st.floor.deadline;
@@ -484,7 +484,7 @@ async function table(url) {
   await until(() => q.host.st.game.phase === 'vote' && q.host.st.floor == null);
   assert((await q.host.act('propose', { team: picked })).error, 'a second submit does not reopen selection');
   q.cs.forEach(c => { try { c.s.close(); } catch (e) {} });
-  const exp = await boot(41600 + (process.pid % 200), { SPEAK_MS: '200', PRESENCE_GRACE_MS: '300' });
+  const exp = await boot(41600 + (process.pid % 200), { PHASE_NIGHT_MS: '400', SPEAK_MS: '200', PRESENCE_GRACE_MS: '300' });
   const e = await table(exp.url);
   const leaderId = e.host.st.game.leaderId;
   await until(() => e.host.st.floor && e.host.st.floor.status === 'select', 5000);

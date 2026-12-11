@@ -3133,6 +3133,27 @@ async function loadDetail(gid) {
   if (view !== 'detail') return;
   $('#app').innerHTML = r && !r.error ? detailHtml(r) : '<div class="card center muted">找不到此對局</div>';
 }
+// GM-only: all rooms' completed-game history. The server enforces the GM
+// gate; a 403 here only toasts and never renders the list.
+async function openGmHistory() {
+  let list;
+  try { list = await api('/api/gm/history'); }
+  catch (e) { toast(e.message || '載入失敗', 'bad'); return; }
+  const rows = (list || []).map(g => {
+    const mvp = (g.players || []).find(p => p.id === g.mvp);
+    const pls = (g.players || []).map(p => {
+      const r = ROLE[p.role];
+      const nm = pairName(p.role) || (r && r.n) || p.role;
+      const side = r ? r.side : 'good';
+      return `<span class="badge ${side === 'good' ? 'good' : 'evil'}">${esc(p.name)} · ${esc(nm)}</span>`;
+    }).join(' ');
+    return `<div class="card" style="text-align:left;margin-bottom:10px"><div class="row between"><b>${esc(winTitle(g.winner))}</b><span class="small muted">${esc(fmtTime(g.endedAt))}</span></div>
+      <div class="small muted" style="margin-top:4px">房間 ${esc(g.room || '-')} · ${g.n} 人局${mvp ? ` · 🏅 MVP ${esc(mvp.name)}` : ''}</div>
+      ${g.reason ? `<div class="tiny muted" style="margin-top:2px">${esc(g.reason)}</div>` : ''}
+      <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${pls}</div></div>`;
+  }).join('');
+  openModal(`<h2>全部遊戲歷史</h2><p class="small muted center">最近 ${(list || []).length} 場已完成嘅遊戲（全部房間）</p>${rows || '<div class="card center muted">暫時未有已完成嘅遊戲</div>'}<button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+}
 async function loadHistory() {
   const list = await api('/api/history').catch(() => []);
   if (view !== 'history') return;
@@ -4887,8 +4908,11 @@ document.addEventListener('click', async (e) => {
     case 'sys': {
       const guest = !(account && (account.username || account.google));
       const auth = guest ? '<div class="item" data-a="login"><span class="ic">🔑</span><span class="grow">登入</span><span class="chev">›</span></div><div class="item" data-a="register"><span class="ic">✎</span><span class="grow">註冊帳號</span><span class="chev">›</span></div>' : '';
-      return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
+      // GM-only: view every room's completed-game history. Non-GM never sees this row.
+      const gmItem = isGM() ? '<div class="item" data-a="gmhistory"><span class="ic">📜</span><span class="grow">全部遊戲歷史</span><span class="chev">›</span></div>' : '';
+      return openModal(`<h2>系統設置</h2><p class="small muted">HK阿瓦隆 · Amigosparty · Teddy Design Limited</p><div class="card menu sys-menu"><div class="item" data-a="go" data-v="support"><span class="ic">☕</span><span class="grow">支持我哋</span><span class="chev">›</span></div><div class="item" data-a="about"><span class="ic">ℹ️</span><span class="grow">版本</span><span class="muted small">v3.1</span><span class="chev">›</span></div>${gmItem}${auth}</div><p class="small">出戰夥伴、背包同商城喺大廳。桌布同發言規則由房主喺房間裡面調。金幣同鑽石唔會連接任何付款。</p><button class="btn" id="ok">關閉</button>`, el2 => $('#ok', el2).onclick = closeModal);
     }
+    case 'gmhistory': return openGmHistory();
     case 'petact': return window.AvalonPets && AvalonPets.act(el.dataset.op, el.dataset);
     case 'bubblemute': if (window.AvalonPets) AvalonPets.toggleBubbles(); return render();
     case 'bubble': return emit('pet:bubble', { text: el.dataset.t || '加油' });

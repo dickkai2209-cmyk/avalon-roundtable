@@ -1486,6 +1486,16 @@ app.get('/api/history', authUser, async (req, res) => {
     return { ...rest, players, myId: me && me.id, myRole: me && me.role };
   }));
 });
+// GM-only: history of ALL rooms' completed games. Server-side GM gate;
+// the frontend flag alone never grants this. pids (internal user ids) are stripped.
+app.get('/api/gm/history', authUser, async (req, res) => {
+  if (!db.isGM(req.user)) return res.status(403).json({ error: '只有 GM 可以查看全部遊戲歷史' });
+  const list = await db.listAllHistory(100);
+  res.json(list.map(g => {
+    const { pids, ...rest } = g;
+    return rest;
+  }));
+});
 app.get('/api/stats', authUser, async (req, res) => res.json(await db.getStats(req.user.id)));
 app.get('/api/leaderboard', async (req, res) => {
   try {

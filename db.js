@@ -447,6 +447,15 @@ async function listHistory(userId) {
   }
   return mem.games.filter(g => g.pids.includes(userId)).slice(-50).reverse();
 }
+// GM-only: every completed game, newest first, regardless of who played.
+async function listAllHistory(limit = 100) {
+  const n = Math.max(1, Math.min(100, limit | 0 || 100));
+  if (mode === 'pg') {
+    const r = await pool.query(`SELECT * FROM games ORDER BY ended_at DESC LIMIT $1`, [n]);
+    return r.rows.map(rowToGame);
+  }
+  return mem.games.slice(-n).reverse().map(rowToGame);
+}
 async function getGame(gid) {
   if (mode === 'pg') {
     const r = await pool.query('SELECT * FROM games WHERE gid=$1', [gid]);
@@ -798,6 +807,6 @@ module.exports = {
   getUser, getUserByUsername, getUserByGuestKey, getUserByPubId, getUserByToken,
   createGuest, updateUser, setPhoto, getPhoto,
   validUsername, validPassword, registerOrUpgrade, verifyLogin,
-  createSession, deleteSession, saveGame, listHistory, getGame, getStats, leaderboard, leaderboardView, cmpBoard,
+  createSession, deleteSession, saveGame, listHistory, listAllHistory, getGame, getStats, leaderboard, leaderboardView, cmpBoard,
   getVetoCards, consumeVeto, addVeto, getEconomy, saveEconomy, withEconomy, getUserByGoogle, linkGoogle,
 };

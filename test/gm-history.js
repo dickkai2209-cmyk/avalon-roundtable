@@ -105,7 +105,6 @@ const get = (p, token) => fetch('http://127.0.0.1:' + PORT + p, {
   // Frontend: GM history is a full page (like the personal history list),
   // not a modal. Rows open the shared game-detail page, and back returns
   // to the GM list.
-  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
   assert(appSrc.includes('async function loadGmHistory()'), 'loadGmHistory full-page view exists');
   assert(!appSrc.includes('function openGmHistory()'), 'old openGmHistory modal is gone');
   assert(appSrc.includes("v === 'gmhistory'"), 'gmhistory is a browsing view (no kick back to room)');

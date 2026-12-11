@@ -150,7 +150,7 @@ function fits(state, tag) {
   const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
   const appSrc = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
   const serverSrc = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-  assert(html.includes('app.js?v=119') && html.includes('style.css?v=112'), 'app cache is 116 and style cache is 109');
+  assert(html.includes('app.js?v=120') && html.includes('style.css?v=112'), 'app cache is 116 and style cache is 109');
   for (const v of [95, 96, 97, 98, 103, 104, 105, 106, 107, 108]) assert(!html.includes('app.js?v=' + v), 'app cache ' + v + ' is not reused');
   for (const v of [98, 99, 102, 103, 104, 105, 106]) assert(!html.includes('style.css?v=' + v), 'style cache ' + v + ' is not reused');
   assert(appSrc.includes('data-prevphoto') && appSrc.includes('已上載相片') && appSrc.includes('上載相片'), 'picker keeps both the stored photo and the camera tile');

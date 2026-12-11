@@ -187,7 +187,11 @@
     if (changed) markTalk();
     document.querySelectorAll('.rt .st').forEach(el => {
       const id = el.dataset.id;
-      el.classList.toggle('is-talk', !!(id && liveFor(id) && talking[id]));
+      const talk = !!(id && liveFor(id) && talking[id]);
+      el.classList.toggle('is-talk', talk);
+      // 寵物講話微動：講緊嘢嗰個座位隻迷你寵物輕輕郁（0.7s 循環）。
+      // onMicTalk 做到冪等，狀態冇變就唔掂 DOM。
+      if (window.PetAnims && PetAnims.onMicTalk) { try { PetAnims.onMicTalk(el, talk); } catch (e) {} }
     });
   }
   function closePeer(id) {

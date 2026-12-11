@@ -18,9 +18,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const appSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=112') && html.includes('app.js?v=119'), 'style cache is 112 and app cache is 119');
+assert(html.includes('style.css?v=112') && html.includes('app.js?v=120'), 'style cache is 112 and app cache is 120');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
-assert(html.includes('review.js?v=4') && html.includes('voice.js?v=6'), 'review and voice caches stay put');
+assert(html.includes('review.js?v=4') && html.includes('voice.js?v=7'), 'review and voice caches stay put');
 assert(appSrc.includes('function rulesLadyDemo') && appSrc.includes('data-lady-view') && appSrc.includes('lady-reveal'), 'lady demo is in the rules helpers');
 assert(appSrc.includes('data-sword-view="holder"') && appSrc.includes('data-sword-view="room"') && appSrc.includes('不再計入魔法'), 'sword demo keeps the original card private and drops magic from the count');
 assert(appSrc.includes('data-lance-deck') && appSrc.includes("rulesFaces(['lancelot_good', 'lancelot_evil'])"), 'lancelot demo has both role cards and the swap deck');

@@ -1829,7 +1829,7 @@ function roundTable(seats, o = {}) {
     const pres = (window.AvalonVoice && AvalonVoice.presence(!!s.online)) || '';
     const speakCls = (S && S.settings && S.settings.mic === true && S.floor && S.floor.speaker === s.id) ? ' is-speak' : '';
     const goldSay = s.speechFrame ? ' gold-say' : '';
-    const petHtml = s.pet && s.pet.id ? `<span class="mini-pet" data-pet="${esc(s.pet.id)}"><img src="${esc(petSrc(petStageArt(s.pet.id, s.pet.stage)))}" alt=""></span>` : '';
+    const petHtml = s.pet && s.pet.id ? `<span class="mini-pet pa-${esc(s.pet.id)}" data-pet="${esc(s.pet.id)}"><img src="${esc(petSrc(petStageArt(s.pet.id, s.pet.stage)))}" alt=""></span>` : '';
     const lastBub = (S && Array.isArray(S.bubbles) ? S.bubbles : []).filter(b => b && b.id === s.id).slice(-1)[0];
     const bubOn = !(window.AvalonPets && AvalonPets.bubblesMuted && AvalonPets.bubblesMuted());
     const bubHtml = lastBub && bubOn ? `<span class="pet-bub${s.frame === 'lady_bubble' ? ' lady' : ''}">${esc(lastBub.text)}</span>` : '';
@@ -2307,6 +2307,10 @@ function showEnd() {
   const g = S && S.game; if (!g || g.phase !== 'end') return;
   refreshStats();
   openScoreSheet(liveRecord(g));
+  // 夥伴結算動畫：MVP／靈感暴擊／招財掉落等，喺自己隻寵物上面播。
+  if (window.PetAnims && PetAnims.onSettlement) {
+    try { PetAnims.onSettlement({ mvp: g.mvp, myId: S.meId, winner: g.winner, petRewards: g.petRewards || [] }); } catch (err) {}
+  }
 }
 
 // ================= views =================
@@ -2366,6 +2370,29 @@ function liveWatchers(state) {
   for (const p of list) if (p && p.online === true) n += 1;
   return n;
 }
+// 熊貓鼓舞：偵測新加入房間又攜帶夥伴嘅玩家。第一次只記低現有人（唔播），
+ // 之後有新面孔先叫自己隻騎士小熊貓歡呼。PetAnims 嗰邊只會喺自己裝備咗
+ // 熊貓嗰陣先播，唔係就靜靜哋唔做嘢。
+let petSeatSeen = new Set();
+let petSeatSeeded = false;
+function watchPetJoins() {
+  if (!S || !S.code || (S.game && S.game.phase === 'end')) return;
+  const seats = (S.game && S.game.seats) || S.seats || [];
+  const now = new Set();
+  let joined = false;
+  for (const s of seats) {
+    if (s && s.id && s.pet && s.pet.id) {
+      now.add(s.id);
+      if (petSeatSeeded && !petSeatSeen.has(s.id) && s.id !== S.meId) joined = true;
+    }
+  }
+  petSeatSeen = now;
+  petSeatSeeded = true;
+  if (joined && window.PetAnims && PetAnims.onTeammateJoin) {
+    try { PetAnims.onTeammateJoin(); } catch (e) {}
+  }
+}
+
 function render() {
   const app = $('#app'); const inRoom = S && S.code;
   if (view !== 'skins') app.dataset.v = view || '';
@@ -2472,6 +2499,7 @@ function render() {
     }
     restoreSayDraft();
     paintUnshown();
+    watchPetJoins();
   }
   else if (view === 'rules') { app.innerHTML = rulesHtml(); mountRules(); }
   else if (view === 'history') { app.innerHTML = '<div class="card center muted">載入中…</div>'; loadHistory(); }
@@ -4802,6 +4830,12 @@ window.AvalonAudio = {
 };
 
 document.addEventListener('click', async (e) => {
+  // 撳座位旁邊隻迷你寵物：跳躍＋氣泡，唔會觸發座位選擇／頭像操作。
+  const petEl = e.target.closest('.mini-pet');
+  if (petEl && document.body.contains(petEl)) {
+    if (window.PetAnims && PetAnims.onPetClick) { try { PetAnims.onPetClick(petEl); } catch (err) {} }
+    return;
+  }
   const el = e.target.closest('[data-a]'); if (!el || !document.body.contains(el)) return;
   if (el.tagName === 'BUTTON' || el.tagName === 'A' || el.closest('form')) e.preventDefault();
   const a = el.dataset.a;

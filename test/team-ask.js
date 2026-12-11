@@ -43,7 +43,7 @@ function bot(key, name) {
   fs.mkdirSync(DATA, { recursive: true });
   fs.mkdirSync(OUT, { recursive: true });
   const html = fs.readFileSync(path.join(__dirname, '..', 'public/index.html'), 'utf8');
-  assert(html.includes('app.js?v=119') && html.includes('style.css?v=112'), 'team ask ships with app 110 and style 106');
+  assert(html.includes('app.js?v=120') && html.includes('style.css?v=112'), 'team ask ships with app 110 and style 106');
   const srv = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: '', PURGE_TEST_DATA: '0', GM_EMAIL: '', GM_USER_ID: '' },

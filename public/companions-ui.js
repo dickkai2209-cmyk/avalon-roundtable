@@ -286,7 +286,7 @@
       <h2>當前出戰 · ${esc(meta.name)} <span class="rarity ${esc(meta.rarity)}">${esc(meta.rarity)}</span> Lv.${row.level}</h2>
       <span class="livepill">待機動態中</span>
       <div class="stage">
-        <button type="button" class="hero-pet" data-a="petjump" aria-label="拍一拍"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"></button>
+        <button type="button" class="hero-pet pa-${esc(id)}" data-a="petjump" data-pet="${esc(id)}" aria-label="拍一拍"><img src="${esc(petSrc(stageArt(meta.art, row.stage)))}" alt="${esc(meta.name)}"></button>
       </div>
       ${petStatsHtml(id, row, meta, false)}
     </section>
@@ -375,7 +375,10 @@
     const jump = e.target.closest('[data-a="petjump"]');
     if (jump) {
       const hero = document.querySelector('.hero-pet');
-      if (hero) { hero.classList.remove('jump'); void hero.offsetWidth; hero.classList.add('jump'); }
+      if (!hero) return;
+      // 拍一拍：有 PetAnims 就用佢（跳躍＋氣泡，2 秒冷卻防洗版）；冇就用返舊嘅手動跳躍。
+      if (window.PetAnims && PetAnims.onPetClick) { try { PetAnims.onPetClick(hero); return; } catch (err) {} }
+      hero.classList.remove('jump'); void hero.offsetWidth; hero.classList.add('jump');
     }
   });
 

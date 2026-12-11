@@ -39,6 +39,12 @@ main{max-width:520px;margin:0 auto;padding:8px 14px 48px}
 /* avatar */
 .av{border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;background:#f3d9a4;position:relative;z-index:1;isolation:isolate}
 .av img{width:100%;height:100%;object-fit:cover;object-position:center;border-radius:50%;display:block}
+/* Loading placeholder: a soft gold shimmer behind the avatar image so the
+   circle never flashes empty on first load. The img sits above it. */
+.av::before{content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(100deg,#f3e2c4 30%,#fbf3dd 50%,#f3e2c4 70%);background-size:200% 100%;animation:imgShimmer 1.4s linear infinite}
+.av img{position:relative;z-index:1}
+@keyframes imgShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion: reduce){.av::before{animation:none}}
 .av.s56{width:56px;height:56px;font-size:32px}.av.s44{width:44px;height:44px;font-size:25px}.av.s36{width:36px;height:36px;font-size:20px}.av.s28{width:28px;height:28px;font-size:16px}.av.s22{width:22px;height:22px;font-size:13px}
 .name{font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* buttons */
@@ -208,6 +214,9 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .qr{display:block;margin:6px auto;width:220px;height:220px;border-radius:14px;border:4px solid var(--gold);background:#fff}
 /* tabs */
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+/* Right-edge fade so it is obvious the tab row scrolls (11 tabs, the
+   scrollbar is hidden). The active tab is also scrolled into view by JS. */
+.rules-shell .tabs{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent 100%);mask-image:linear-gradient(90deg,#000 82%,transparent 100%)}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{flex-shrink:0;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--muted);padding:8px 13px;border-radius:20px;font-size:13px;cursor:pointer}
 .tabs button.sel{background:linear-gradient(180deg,#f6dc96,#cf9f45);color:#2a1c05;font-weight:700;border-color:transparent}
@@ -261,7 +270,9 @@ input.code-inp{text-transform:uppercase;letter-spacing:10px;text-align:center;fo
 .skin{flex-shrink:0;width:148px;text-align:center;font-size:12px;cursor:pointer}
 .skin .rc{height:188px;border-width:2px;border-radius:10px}
 .skin .rc::after{inset:3px;border-radius:7px}
-.skin.lock .rc{filter:grayscale(1) brightness(.4)}
+.skin.lock{position:relative}
+.skin.lock .rc{filter:grayscale(.65) brightness(.78)}
+.skin.lock::after{content:"🔒";position:absolute;left:50%;top:82px;transform:translateX(-50%);font-size:30px;z-index:5;text-shadow:0 2px 8px rgba(0,0,0,.6);pointer-events:none}
 .skin.sel .rc{outline:3px solid var(--gold2);outline-offset:2px}
 .footer{font-size:12px;color:var(--muted);text-align:center;margin-top:24px;line-height:1.8}
 

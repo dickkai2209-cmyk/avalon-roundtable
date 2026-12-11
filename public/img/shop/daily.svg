@@ -1,7 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 120">
-  <rect x="30" y="36" width="80" height="58" rx="12" fill="#fff" stroke="#f0b4c8" stroke-width="3"/>
-  <path d="M30 52h80" stroke="#f0b4c8" stroke-width="3"/>
-  <rect x="48" y="28" width="10" height="16" rx="3" fill="#ff8fab"/>
-  <rect x="82" y="28" width="10" height="16" rx="3" fill="#ff8fab"/>
-  <circle cx="70" cy="74" r="10" fill="#ffd56a"/>
+  <defs>
+    <linearGradient id="dcal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffe4ec"/>
+    </linearGradient>
+    <linearGradient id="dcoin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe992"/>
+      <stop offset=".5" stop-color="#f0b429"/>
+      <stop offset="1" stop-color="#c9920e"/>
+    </linearGradient>
+    <linearGradient id="dsack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8c795"/>
+      <stop offset="1" stop-color="#cfa96f"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="70" cy="106" rx="44" ry="7" fill="#f3d9e2"/>
+  <!-- calendar -->
+  <rect x="26" y="30" width="88" height="72" rx="14" fill="url(#dcal)" stroke="#f0a6bd" stroke-width="3"/>
+  <path d="M26 48 h88" stroke="#f0a6bd" stroke-width="3"/>
+  <rect x="44" y="20" width="12" height="20" rx="5" fill="#ff8fab" stroke="#e0708f" stroke-width="1.6"/>
+  <rect x="84" y="20" width="12" height="20" rx="5" fill="#ff8fab" stroke="#e0708f" stroke-width="1.6"/>
+  <!-- date dots -->
+  <circle cx="44" cy="62" r="3.4" fill="#f9a8c0"/>
+  <circle cx="62" cy="62" r="3.4" fill="#f9a8c0"/>
+  <circle cx="80" cy="62" r="3.4" fill="#f9a8c0"/>
+  <circle cx="98" cy="62" r="3.4" fill="#f9a8c0"/>
+  <circle cx="44" cy="80" r="3.4" fill="#f9a8c0"/>
+  <circle cx="80" cy="80" r="3.4" fill="#f9a8c0"/>
+  <circle cx="98" cy="80" r="3.4" fill="#f9a8c0"/>
+  <!-- gold coin (today) -->
+  <circle cx="62" cy="82" r="13" fill="url(#dcoin)" stroke="#a87408" stroke-width="2.4"/>
+  <circle cx="62" cy="82" r="9" fill="none" stroke="#a87408" stroke-width="1.4" stroke-dasharray="2 2"/>
+  <text x="62" y="87" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="800" fill="#7c2d12">$</text>
+  <!-- mini feed sack -->
+  <g transform="translate(96 84)">
+    <path d="M2 4 L18 4 L16 18 Q15 21 11 21 L9 21 Q5 21 4 18 Z" fill="url(#dsack)" stroke="#a97e46" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M4 4 L6 0 L14 0 L16 4 Z" fill="#dcbd8a" stroke="#a97e46" stroke-width="1.4"/>
+    <ellipse cx="10" cy="12" rx="3" ry="2.4" fill="#7a4a28"/>
+  </g>
+  <!-- sparkles -->
+  <path d="M28 16 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6z" fill="#ff8fab"/>
+  <path d="M116 14 l1.4 3.4 3.4 1.4 -3.4 1.4 -1.4 3.4 -1.4 -3.4 -3.4 -1.4 3.4 -1.4z" fill="#fbbf24"/>
+  <path d="M124 58 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2z" fill="#ff8fab"/>
 </svg>

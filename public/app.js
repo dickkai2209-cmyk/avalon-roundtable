@@ -984,7 +984,7 @@ const pendantBack = (p) => { const k = (p && p.pendant) || 'none'; return PD_BAC
 function faceCirc(p) {
   return `<span class="pdcirc"><img src="${esc(photoSrc(p))}" alt=""></span>`;
 }
-function av(p, size = 36, palSide = '', hitLook = false, hitRelease = false) {
+function av(p, size = 36, palSide = '', hitLook = false, hitRelease = false, lazy = false) {
   const src = esc(photoSrc(p));
   // Avatar background is always white: a profile bg colour shows through
   // the transparent padding of the avatar art as a coloured ring (the
@@ -996,7 +996,7 @@ function av(p, size = 36, palSide = '', hitLook = false, hitRelease = false) {
   let look = '';
   if (hitLook) look = ' data-a="lobbylook" style="cursor:pointer"';
   else if (hitRelease && p && p.id) look = ` data-a="hostrelease" data-id="${esc(p.id)}" role="button" aria-label="釋出${esc((p && p.name) || '這位玩家')}的座位" style="cursor:pointer"`;
-  return `<span class="av-wrap${pdFxCls(k)}"${look}>${pendantBack(p)}<span class="av s${size}" style="width:${size}px;height:${size}px;background:${bg}"><img src="${src}" alt="" width="${size}" height="${size}" decoding="async"></span>${pendantHtml(p)}${pdPalHtml(k, palSide, hitLook)}</span>`;
+  return `<span class="av-wrap${pdFxCls(k)}"${look}>${pendantBack(p)}<span class="av s${size}" style="width:${size}px;height:${size}px;background:${bg}"><img src="${src}" alt="" width="${size}" height="${size}" decoding="async"${lazy ? ' loading="lazy"' : ''}></span>${pendantHtml(p)}${pdPalHtml(k, palSide, hitLook)}</span>`;
 }
 const chip = (id, list) => { const p = P(id, list); return `<span class="chip">${av(p, 22)}${esc(p.name)}</span>`; };
 function voteTeamHtml(ids, list) {
@@ -2675,8 +2675,8 @@ function lbMvpAria(mvp) {
 // badge sits inside the avatar cell (bottom-right, 22px on a 44px face) so
 // it can never reach across the gap into the player's name.
 function lbAv(p, size) {
-  const badge = p && p.pet && p.pet.petId ? `<img class="lb-pet" src="${esc(petSrc(petStageArt(p.pet.petId, p.pet.stage)))}" alt="">` : '';
-  return `<span class="lb-av">${av(p, size)}${badge}</span>`;
+  const badge = p && p.pet && p.pet.petId ? `<img class="lb-pet" src="${esc(petSrc(petStageArt(p.pet.petId, p.pet.stage)))}" alt="" loading="lazy" decoding="async">` : '';
+  return `<span class="lb-av">${av(p, size, '', false, false, true)}${badge}</span>`;
 }
 function boardPin(me) {
   if (!me || typeof me !== 'object') {

@@ -1,6 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <rect x="48" y="16" width="24" height="16" rx="4" fill="#d7c4ef"/>
-  <path d="M44 36h32l10 18c8 20-2 48-26 48S28 74 36 54z" fill="#b388ff" stroke="#7a5cff" stroke-width="2"/>
-  <ellipse cx="60" cy="78" rx="16" ry="8" fill="#efe6ff" opacity=".7"/>
-  <circle cx="52" cy="64" r="3" fill="#fff" opacity=".8"/>
+  <defs>
+    <linearGradient id="pglass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9b8ff"/>
+      <stop offset=".45" stop-color="#a06bff"/>
+      <stop offset="1" stop-color="#6a2fd6"/>
+    </linearGradient>
+    <linearGradient id="pliq" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c084fc"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <linearGradient id="pcork" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8c795"/>
+      <stop offset="1" stop-color="#b98d54"/>
+    </linearGradient>
+    <radialGradient id="pglow" cx="50%" cy="62%" r="55%">
+      <stop offset="0" stop-color="#c084fc" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#c084fc" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="60" cy="104" rx="34" ry="7" fill="#e9dcf9"/>
+  <ellipse cx="60" cy="72" rx="42" ry="40" fill="url(#pglow)"/>
+  <!-- bottle -->
+  <path d="M50 30h20l3 12c10 8 16 18 16 32 0 20-14 32-29 32S31 94 31 74c0-14 6-24 16-32z" fill="url(#pglass)" stroke="#5b21b6" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- liquid -->
+  <path d="M38 62c4-3 8 2 12 0s8-2 12 0 8 2 12 0c3-1 5 0 6 2 2 6 2 12-1 16-4 6-11 9-19 9s-15-3-19-9c-3-4-3-10-1-16 1-2 3-3 6-2z" fill="url(#pliq)" opacity=".92"/>
+  <!-- glass highlight -->
+  <path d="M42 40c-4 8-6 16-5 26" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".65"/>
+  <path d="M84 46c2 6 3 12 2 18" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".4"/>
+  <!-- bubbles -->
+  <circle cx="52" cy="72" r="4" fill="#ede9fe" opacity=".9"/>
+  <circle cx="66" cy="80" r="3" fill="#ede9fe" opacity=".85"/>
+  <circle cx="60" cy="64" r="2.4" fill="#fff" opacity=".9"/>
+  <circle cx="72" cy="68" r="2" fill="#ede9fe" opacity=".8"/>
+  <!-- neck + cork -->
+  <rect x="48" y="22" width="24" height="12" rx="3" fill="#b79cff" stroke="#5b21b6" stroke-width="2"/>
+  <rect x="46" y="10" width="28" height="14" rx="4" fill="url(#pcork)" stroke="#8a5a2b" stroke-width="2"/>
+  <line x1="54" y1="12" x2="54" y2="22" stroke="#8a5a2b" stroke-width="1.4" opacity=".6"/>
+  <line x1="66" y1="12" x2="66" y2="22" stroke="#8a5a2b" stroke-width="1.4" opacity=".6"/>
+  <!-- star label -->
+  <path d="M60 84l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#fde68a" stroke="#d97706" stroke-width="1"/>
+  <!-- sparkles -->
+  <path d="M24 34l1.8 4.6 4.6 1.8-4.6 1.8-1.8 4.6-1.8-4.6-4.6-1.8 4.6-1.8z" fill="#a78bfa"/>
+  <path d="M98 44l1.5 3.8 3.8 1.5-3.8 1.5-1.5 3.8-1.5-3.8-3.8-1.5 3.8-1.5z" fill="#f0abfc"/>
+  <path d="M92 24l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z" fill="#fff" opacity=".9"/>
 </svg>

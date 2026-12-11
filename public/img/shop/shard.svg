@@ -1,5 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <path d="M60 16l28 22-10 52H42L32 38z" fill="#9ad0ff" stroke="#3a7bd5" stroke-width="3"/>
-  <path d="M60 16l8 36H42z" fill="#eaf6ff"/>
-  <path d="M48 88l12 16 12-16" fill="#5aa0e8"/>
+  <defs>
+    <linearGradient id="sface" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dbeafe"/>
+      <stop offset=".5" stop-color="#7cc4ff"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="sface2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eff6ff"/>
+      <stop offset="1" stop-color="#60a5fa"/>
+    </linearGradient>
+    <linearGradient id="sface3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#93c5fd"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <radialGradient id="sglow" cx="50%" cy="55%" r="55%">
+      <stop offset="0" stop-color="#7cc4ff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#7cc4ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="60" cy="106" rx="30" ry="6" fill="#dbeafe"/>
+  <ellipse cx="60" cy="60" rx="40" ry="42" fill="url(#sglow)"/>
+  <!-- crystal -->
+  <path d="M60 10 L88 34 L80 88 L60 110 L40 88 L32 34 Z" fill="url(#sface)" stroke="#1e40af" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- facets -->
+  <path d="M60 10 L88 34 L60 44 Z" fill="url(#sface2)" stroke="#1e40af" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M60 10 L32 34 L60 44 Z" fill="#bfdbfe" stroke="#1e40af" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M60 44 L88 34 L80 88 L60 78 Z" fill="url(#sface3)" stroke="#1e40af" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M60 44 L32 34 L40 88 L60 78 Z" fill="#3b82f6" stroke="#1e40af" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M60 78 L80 88 L60 110 L40 88 Z" fill="#1e40af" stroke="#1d4ed8" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- inner light -->
+  <path d="M60 22 L70 38 L60 70 L50 38 Z" fill="#fff" opacity=".45"/>
+  <path d="M46 40 L58 36 L54 50 Z" fill="#fff" opacity=".7"/>
+  <!-- sparkles -->
+  <path d="M24 36l1.8 4.6 4.6 1.8-4.6 1.8-1.8 4.6-1.8-4.6-4.6-1.8 4.6-1.8z" fill="#93c5fd"/>
+  <path d="M98 48l1.5 3.8 3.8 1.5-3.8 1.5-1.5 3.8-1.5-3.8-3.8-1.5 3.8-1.5z" fill="#fff"/>
+  <path d="M92 84l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z" fill="#bfdbfe"/>
+  <circle cx="60" cy="60" r="2.5" fill="#fff" opacity=".9"/>
 </svg>

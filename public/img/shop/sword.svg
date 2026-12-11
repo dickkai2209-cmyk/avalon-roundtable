@@ -1,6 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <path d="M78 18l8 8-40 40-8-8z" fill="#e8eef8" stroke="#8aa0c4" stroke-width="2"/>
-  <path d="M40 62l8 8-16 6 8-14z" fill="#f0c14a"/>
-  <rect x="28" y="74" width="10" height="22" rx="3" fill="#8a5a2b" transform="rotate(-45 33 85)"/>
-  <path d="M86 14l6 4-4 8z" fill="#ffd56a"/>
+  <defs>
+    <linearGradient id="swblade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".5" stop-color="#dbe4f0"/>
+      <stop offset="1" stop-color="#9fb2cc"/>
+    </linearGradient>
+    <linearGradient id="swgold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe992"/>
+      <stop offset=".5" stop-color="#f0b429"/>
+      <stop offset="1" stop-color="#c9920e"/>
+    </linearGradient>
+    <linearGradient id="swgem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7cc4ff"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+    <radialGradient id="swglow" cx="50%" cy="45%" r="60%">
+      <stop offset="0" stop-color="#fde68a" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#fde68a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="60" cy="108" rx="30" ry="6" fill="#e9e2c9"/>
+  <ellipse cx="60" cy="56" rx="42" ry="44" fill="url(#swglow)"/>
+  <g transform="rotate(45 60 60)">
+    <!-- blade -->
+    <path d="M60 6 L70 18 L70 62 L60 74 L50 62 L50 18 Z" fill="url(#swblade)" stroke="#7d8aa5" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M60 6 L70 18 L70 62 L60 74 Z" fill="#fff" opacity=".45"/>
+    <line x1="60" y1="14" x2="60" y2="66" stroke="#7d8aa5" stroke-width="1.6" opacity=".6"/>
+    <!-- fuller dots -->
+    <circle cx="60" cy="26" r="2" fill="#fff" opacity=".8"/>
+    <!-- guard -->
+    <rect x="36" y="70" width="48" height="10" rx="5" fill="url(#swgold)" stroke="#a87408" stroke-width="2"/>
+    <circle cx="36" cy="75" r="4" fill="url(#swgold)" stroke="#a87408" stroke-width="1.4"/>
+    <circle cx="84" cy="75" r="4" fill="url(#swgold)" stroke="#a87408" stroke-width="1.4"/>
+    <!-- grip -->
+    <rect x="54" y="80" width="12" height="20" rx="4" fill="#7c2d12" stroke="#451a03" stroke-width="1.8"/>
+    <line x1="54" y1="86" x2="66" y2="86" stroke="#fbbf24" stroke-width="1.6"/>
+    <line x1="54" y1="92" x2="66" y2="92" stroke="#fbbf24" stroke-width="1.6"/>
+    <!-- pommel jewel -->
+    <circle cx="60" cy="106" r="8" fill="url(#swgem)" stroke="#1e40af" stroke-width="2"/>
+    <path d="M56 102 L60 98 L64 102 L60 106 Z" fill="#fff" opacity=".7"/>
+  </g>
+  <!-- sparkles -->
+  <path d="M92 22 l1.8 4.6 4.6 1.8 -4.6 1.8 -1.8 4.6 -1.8 -4.6 -4.6 -1.8 4.6 -1.8z" fill="#fde68a"/>
+  <path d="M22 44 l1.5 3.8 3.8 1.5 -3.8 1.5 -1.5 3.8 -1.5 -3.8 -3.8 -1.5 3.8 -1.5z" fill="#93c5fd"/>
+  <path d="M100 74 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2z" fill="#fde68a"/>
 </svg>

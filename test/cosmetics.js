@@ -70,7 +70,7 @@ const serverSrc = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(root, 'public/style.css'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 
-assert(html.includes('style.css?v=113') && html.includes('app.js?v=122'), 'style cache is 113 and app cache is 122');
+assert(html.includes('style.css?v=114') && html.includes('app.js?v=123'), 'style cache is 114 and app cache is 123');
 assert(!html.includes('style.css?v=105') && !html.includes('style.css?v=104') && !html.includes('style.css?v=103') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('app.js?v=108') && !html.includes('app.js?v=107'), 'previous caches are not reused');
 assert(!html.includes('style.css?v=105') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109') && !html.includes('style.css?v=105') && !html.includes('app.js?v=117') && !html.includes('app.js?v=109'), 'live cache versions are not reused');
 assert(appSrc.includes('const PD_V = 12'), 'pendant image cache key bumped');

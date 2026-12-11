@@ -281,3 +281,22 @@ body{background:#f5f7fa}
 .evo-state{font-size:12px;font-weight:700;color:#2f6fe8;background:#e8f0ff;border-radius:999px;padding:3px 8px;white-space:nowrap}
 .evo-arrow{text-align:center;color:#8a909c;font-size:18px;line-height:1;margin-top:6px}
 .pdetail .btn.wide{margin-top:10px}
+
+/* Bag rows: fitting icon per item (reuses the shop art). */
+.bag-ic{width:46px;height:46px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#f8f9fb;border:1px solid #eef0f4;border-radius:12px}
+.bag-ic img{width:40px;height:40px;object-fit:contain}
+/* Shop: unaffordable cards are greyed out and cannot be tapped. */
+.goods button.cant{opacity:.55;cursor:not-allowed}
+.goods button.cant .gic{filter:grayscale(.6)}
+.cant-note{display:block;color:#d23a52;font-size:11px;font-weight:700;margin-top:2px}
+/* Loading placeholders: a soft gold shimmer behind shop goods and pet
+   collection images so they never flash empty on first load. The img
+   sits above it. */
+.goods .gic{position:relative;background:linear-gradient(100deg,#f3e2c4 30%,#fbf3dd 50%,#f3e2c4 70%);background-size:200% 100%;animation:imgShimmer 1.4s linear infinite;border-radius:12px}
+.goods .gic img{position:relative;z-index:1}
+.collect button{position:relative}
+.collect button::before{content:"";position:absolute;inset:0;border-radius:12px;background:linear-gradient(100deg,#f3e2c4 30%,#fbf3dd 50%,#f3e2c4 70%);background-size:200% 100%;animation:imgShimmer 1.4s linear infinite}
+.collect button img{position:relative;z-index:1}
+.collect button span{position:relative;z-index:1}
+@media (prefers-reduced-motion: reduce){.goods .gic,.collect button::before{animation:none}}
+@keyframes imgShimmer{from{background-position:200% 0}to{background-position:-200% 0}}

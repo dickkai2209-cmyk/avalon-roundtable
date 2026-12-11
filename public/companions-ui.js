@@ -173,11 +173,15 @@
     // 升星進化 first shows the next two stages; the confirm inside the
     // preview posts the real evolve.
     if (op === 'evolve') { openEvolvePreview(data && data.pet); return; }
+    // Buying first shows a confirm sheet (name, price, balance); the
+    // confirm inside posts the real buy. Cancel just closes the sheet.
+    if (op === 'buy') { openBuyConfirm(data && data.item); return; }
+    if (op === 'buycancel') { modalClose(); return; }
     if (busy) return;
     busy = true;
     try {
       if (op === 'pull') { await hatchPull(data); return; }
-      const serverOp = op === 'evolveconfirm' ? 'evolve' : op;
+      const serverOp = op === 'evolveconfirm' ? 'evolve' : op === 'buyconfirm' ? 'buy' : op;
       const body = Object.assign({}, data || {}, { op: serverOp });
       const r = await authed('/api/companions', { method: 'POST', body: JSON.stringify(body) });
       econ = r;
@@ -186,7 +190,9 @@
       if (typeof render === 'function') render();
       // Keep the open detail sheet in step: actions in it update its numbers
       // live; equipping from it closes it (the pet becomes the hero behind).
-      if (op === 'equip' && detailId) closePetDetail();
+      // A confirmed purchase closes the confirm sheet.
+      if (op === 'buyconfirm') modalClose();
+      else if (op === 'equip' && detailId) closePetDetail();
       else if (detailId) refreshPetDetail();
     } catch (e) {
       closeHatch();
@@ -354,13 +360,16 @@
     </div>` : '<div class="card">未有出戰夥伴</div>';
     const cells = all.map(p => {
       const have = econ.pets[p.id];
-      return `<button type="button" class="${id === p.id ? 'on' : ''} ${have ? '' : 'lock'}" data-a="petact" data-op="detail" data-pet="${esc(p.id)}"><img src="${esc(petSrc(have ? stageArt(p.art, have.stage) : p.art))}" alt=""><span>${esc(p.name)}</span></button>`;
+      return `<button type="button" class="${id === p.id ? 'on' : ''} ${have ? '' : 'lock'}" data-a="petact" data-op="detail" data-pet="${esc(p.id)}"><img src="${esc(petSrc(have ? stageArt(p.art, have.stage) : p.art))}" alt="" loading="lazy" decoding="async"><span>${esc(p.name)}</span></button>`;
     }).join('');
     return `<div class="petpage">${pills()}${hero}<h3 class="colhead">我的夥伴庫（${owned.length}/${all.length}）</h3><div class="collect">${cells}</div>${nav('pets')}</div>`;
   }
 
   function bagHtml() {
     const items = econ.items || {};
+    // Bag rows reuse the shop art so every item has a fitting icon.
+    const BAG_ART = { feed: '/img/shop/feed.svg?v=3', potion: '/img/shop/potion.svg?v=2', double: '/img/shop/double.svg?v=3', mvp_badge: '/img/shop/mvp.svg?v=2', rename: '/img/shop/rename.svg?v=2', neon: '/img/shop/neon.svg?v=3', camelot: '/img/shop/camelot.svg?v=3', shard: '/img/shop/shard.svg?v=2', frame: '/img/shop/frame.svg?v=3' };
+    const bagIc = (k) => `<span class="bag-ic"><img src="${BAG_ART[k] || '/img/shop/backpack.svg?v=2'}" alt="" loading="lazy" decoding="async"></span>`;
     const rows = [
       ['feed', '皇室寵物飼料', items.feed, 'use', 'royal_feed'],
       ['potion', '高濃經驗藥水', items.potion, 'use', 'exp_potion'],
@@ -368,17 +377,17 @@
       ['mvp_badge', 'MVP 榮耀徽章', items.mvp_badge, '', ''],
       ['rename', '改名契約', items.rename, '', ''],
     ];
-    const list = rows.map(([k, name, n, op, item]) => `<div class="bag-row"><div class="grow"><b>${name}</b><div class="tiny muted">持有 ${n || 0}</div></div>${op && n ? `<button type="button" class="btn sm" data-a="petact" data-op="${op}" data-item="${item}">使用</button>` : `<em>${n ? '已收入' : '未有'}</em>`}</div>`).join('');
-    const cloths = [['neon', '霓虹夜色桌布'], ['camelot', '卡美洛金紋桌布']].map(([id, name]) => `<div class="bag-row"><div class="grow"><b>${name}</b><div class="tiny muted">${econ.cloths && econ.cloths[id] ? '已擁有 · 房主可喺房間套用' : '未擁有'}</div></div></div>`).join('');
+    const list = rows.map(([k, name, n, op, item]) => `<div class="bag-row">${bagIc(k)}<div class="grow"><b>${name}</b><div class="tiny muted">持有 ${n || 0}</div></div>${op && n ? `<button type="button" class="btn sm" data-a="petact" data-op="${op}" data-item="${item}">使用</button>` : `<em>${n ? '已收入' : '未有'}</em>`}</div>`).join('');
+    const cloths = [['neon', '霓虹夜色桌布'], ['camelot', '卡美洛金紋桌布']].map(([id, name]) => `<div class="bag-row">${bagIc(id)}<div class="grow"><b>${name}</b><div class="tiny muted">${econ.cloths && econ.cloths[id] ? '已擁有 · 房主可喺房間套用' : '未擁有'}</div></div></div>`).join('');
     const frames = Object.entries(econ.frames || {}).filter(([, on]) => on).map(([id]) => `<span class="price">${esc(id)}</span>`).join(' ') || '<span class="tiny muted">未有裝扮</span>';
-    return `<div class="petpage">${pills()}<div class="bag-list">${list}${cloths}<div class="bag-row"><div class="grow"><b>萬能碎片</b><div class="tiny muted">${econ.universal || 0} 塊，進化時自動補上</div></div></div><div class="bag-row"><div class="grow"><b>裝扮</b><div>${frames}</div></div></div><div class="bag-row"><div class="grow"><b>下場雙倍</b><div class="tiny muted">已預留 ${econ.pendingDouble || 0} 張</div></div></div></div>${nav('bag')}</div>`;
+    return `<div class="petpage">${pills()}<div class="bag-list">${list}${cloths}<div class="bag-row">${bagIc('shard')}<div class="grow"><b>萬能碎片</b><div class="tiny muted">${econ.universal || 0} 塊，進化時自動補上</div></div></div><div class="bag-row">${bagIc('frame')}<div class="grow"><b>裝扮</b><div>${frames}</div></div></div><div class="bag-row">${bagIc('double')}<div class="grow"><b>下場雙倍</b><div class="tiny muted">已預留 ${econ.pendingDouble || 0} 張</div></div></div></div>${nav('bag')}</div>`;
   }
 
   const SHOP_ART = {
-    royal_feed: '/img/shop/feed.svg?v=2', double_gold: '/img/shop/double.svg?v=2', grail_frame: '/img/shop/frame.svg?v=2', neon_cloth: '/img/shop/neon.svg?v=2',
-    exp_potion: '/img/shop/potion.svg', veto_pack: '/img/shop/veto.svg', mvp_badge: '/img/shop/mvp.svg', universal_shard: '/img/shop/shard.svg',
-    cat_ear: '/img/shop/catear.svg', merlin_hat: '/img/shop/hat.svg', sword_fx: '/img/shop/sword.svg', lady_bubble: '/img/shop/bubble.svg',
-    camelot_cloth: '/img/shop/camelot.svg?v=2', rename: '/img/shop/rename.svg', starter_pack: '/img/shop/starter.svg',
+    royal_feed: '/img/shop/feed.svg?v=3', double_gold: '/img/shop/double.svg?v=3', grail_frame: '/img/shop/frame.svg?v=3', neon_cloth: '/img/shop/neon.svg?v=3',
+    exp_potion: '/img/shop/potion.svg?v=2', veto_pack: '/img/shop/veto.svg?v=2', mvp_badge: '/img/shop/mvp.svg?v=2', universal_shard: '/img/shop/shard.svg?v=2',
+    cat_ear: '/img/shop/catear.svg?v=2', merlin_hat: '/img/shop/hat.svg?v=2', sword_fx: '/img/shop/sword.svg?v=2', lady_bubble: '/img/shop/bubble.svg?v=2',
+    camelot_cloth: '/img/shop/camelot.svg?v=3', rename: '/img/shop/rename.svg?v=2', starter_pack: '/img/shop/starter.svg?v=2',
   };
   const SHOP_LABEL = { neon_cloth: '旺角霓虹桌布', camelot_cloth: '卡美洛金紋桌布' };
   const SHOP_FIRST = ['royal_feed', 'double_gold', 'grail_frame', 'neon_cloth'];
@@ -387,8 +396,30 @@
     const unit = it.currency === 'diamonds' ? '鑽石' : '金幣';
     const kind = it.currency === 'diamonds' ? 'gem' : 'coin';
     const name = SHOP_LABEL[it.id] || it.name;
-    const art = SHOP_ART[it.id] || '/img/shop/starter.svg';
-    return `<button type="button" data-a="petact" data-op="buy" data-item="${esc(it.id)}"><span class="gic"><img src="${art}" alt=""></span><b>${esc(name)}</b><span class="price ${kind}">${comma(it.cost)} ${unit}</span></button>`;
+    const art = SHOP_ART[it.id] || '/img/shop/starter.svg?v=2';
+    // Unaffordable cards are greyed out and disabled so a tap can never
+    // spend money the player does not have (the server re-checks anyway).
+    const bal = it.currency === 'diamonds' ? (econ.diamonds || 0) : (econ.coins || 0);
+    const afford = bal >= it.cost;
+    return `<button type="button" data-a="petact" data-op="buy" data-item="${esc(it.id)}"${afford ? '' : ' disabled class="cant"'}><span class="gic"><img src="${art}" alt="" loading="lazy" decoding="async"></span><b>${esc(name)}</b><span class="price ${kind}">${comma(it.cost)} ${unit}</span>${afford ? '' : `<span class="cant-note">${it.currency === 'diamonds' ? '鑽石不足' : '金幣不足'}</span>`}</button>`;
+  }
+  // Purchase confirmation: tapping a shop card shows name, price and
+  // current balance first; only the confirm inside posts the real buy.
+  function buyConfirmHtml(it) {
+    const unit = it.currency === 'diamonds' ? '鑽石' : '金幣';
+    const bal = it.currency === 'diamonds' ? (econ.diamonds || 0) : (econ.coins || 0);
+    const art = SHOP_ART[it.id] || '/img/shop/starter.svg?v=2';
+    const name = SHOP_LABEL[it.id] || it.name;
+    return `<div class="pdetail"><div class="pd-head"><img src="${esc(art)}" alt=""><div><h2>確認購買</h2><div class="tiny muted">${esc(name)}</div></div></div>
+      <div class="bonus-box"><div>價格：${comma(it.cost)} ${unit}</div><div>你而家有：${comma(bal)} ${unit}</div><div>買完剩低：${comma(bal - it.cost)} ${unit}</div></div>
+      <button type="button" class="btn wide" data-a="petact" data-op="buyconfirm" data-item="${esc(it.id)}">確認購買</button>
+      <button type="button" class="btn ghost wide" data-a="petact" data-op="buycancel">取消</button></div>`;
+  }
+  function openBuyConfirm(itemId) {
+    if (!econ || !itemId) return;
+    const it = ((econ.catalog && econ.catalog.items) || []).find(x => x.id === itemId);
+    if (!it) return;
+    modalOpen(buyConfirmHtml(it));
   }
   function shopHtml() {
     const catalog = (econ.catalog && econ.catalog.items) || [];
@@ -415,8 +446,8 @@
         <p class="tiny muted">每 50 抽必中 SSR（大保底）· 十連必得 SR 或以上夥伴</p>
       </details>
     </section>
-    <h3 class="colhead"><img src="/img/shop/gift.svg" alt=""> 特惠道具 &amp; 裝扮</h3>
-    <div class="goods">${cards}<button type="button" data-a="petact" data-op="claim"><span class="gic"><img src="/img/shop/daily.svg" alt=""></span><b>每日免費補給包</b><span class="price coin">50 金幣 + 1 飼料</span></button></div>
+    <h3 class="colhead"><img src="/img/shop/gift.svg?v=2" alt="" loading="lazy" decoding="async"> 特惠道具 &amp; 裝扮</h3>
+    <div class="goods">${cards}<button type="button" data-a="petact" data-op="claim"><span class="gic"><img src="/img/shop/daily.svg?v=2" alt="" loading="lazy" decoding="async"></span><b>每日免費補給包</b><span class="price coin">50 金幣 + 1 飼料</span></button></div>
     <p class="tiny muted shop-pity">保底計數 ${econ.pity || 0}/50 · SSR 3%</p>
     ${nav('shop')}</div>`;
   }

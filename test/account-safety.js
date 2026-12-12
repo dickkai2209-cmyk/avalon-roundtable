@@ -205,7 +205,7 @@ const del = (p, token) => call('DELETE', p, token);
   assert(serverSrc.includes('GM 帳號不能刪除'), 'server refuses GM deletion');
 
   // ---------- source assertions: client ----------
-  assert(indexSrc.includes('app.js?v=145'), 'index pins app.js v145');
+  assert(indexSrc.includes('app.js?v=146'), 'index pins app.js v145');
   assert(appSrc.includes('data-a="delaccount"'), 'settings lists a 刪除帳號 row');
   assert(appSrc.includes('刪除帳號'), 'settings delete row is labelled');
   assert(appSrc.includes('data-a="guestclear"'), 'settings lists 清除本地訪客資料 for guests');

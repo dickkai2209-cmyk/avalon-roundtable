@@ -134,7 +134,7 @@ assert(cssSrc.includes('pointer-events:none'), 'crosshair never blocks seat taps
 assert(cssSrc.includes('.reveal .flip{touch-action:none'), 'role card disables touch scrolling while holding');
 
 // 8. Versions bumped together.
-assert(indexSrc.includes('app.js?v=145'), 'index.html loads app.js v141');
+assert(indexSrc.includes('app.js?v=146'), 'index.html loads app.js v141');
 assert(indexSrc.includes('style.css?v=123'), 'index.html loads style.css v123');
 
 // 9. Live server: boot, create an online (mic on) room, start a game, and
@@ -158,7 +158,7 @@ async function until(fn, ms = 8000) {
 (async () => {
   const port = 3450 + (process.pid % 200) + 50;
   const { url } = await boot(port);
-  const served = await get(url + '/app.js?v=145');
+  const served = await get(url + '/app.js?v=146');
   assert(served.includes('function phaseClockHtml'), 'served app.js carries the phase countdown strip');
   assert(served.includes('function gamebarHtml'), 'served app.js carries the bottom action bar');
   assert(served.includes("f.addEventListener('pointerdown'"), 'served app.js carries the press-and-hold identity card');

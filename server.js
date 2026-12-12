@@ -1903,7 +1903,7 @@ app.get('/api/game/:gid', async (req, res) => {
 const G_ID = process.env.GOOGLE_CLIENT_ID, G_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 const oauthStates = new Map();
 const baseUrl = (req) => process.env.PUBLIC_URL || `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
-app.get('/api/config', (req, res) => { const pub = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || ''; res.json({ google: !!(G_ID && G_SECRET), publicUrl: pub && !/localhost|127\.0\.0\.1/.test(pub) ? pub.replace(/\/$/, '') : 'https://avalon-roundtable-10t9.onrender.com' }); });
+app.get('/api/config', (req, res) => { const pub = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || ''; res.json({ google: !!(G_ID && G_SECRET), apple: !!appleWebClientId(), appleClientId: appleWebClientId(), publicUrl: pub && !/localhost|127\.0\.0\.1/.test(pub) ? pub.replace(/\/$/, '') : 'https://avalon-roundtable-10t9.onrender.com' }); });
 app.post('/api/auth/google/start', async (req, res) => {
   if (!G_ID || !G_SECRET) return res.status(503).json({ error: 'Google 登入尚未設定' });
   const u = await db.getUserByToken(bearer(req));
@@ -1932,6 +1932,114 @@ app.get('/auth/google/callback', async (req, res) => {
     const token = await db.createSession(u.id);
     res.redirect('/#gauth=' + token + (st.room ? '&room=' + encodeURIComponent(st.room) : ''));
   } catch (e) { console.error('google oauth', e.message); res.redirect('/?gerr=google'); }
+});
+// ---------- Sign in with Apple (enabled when APPLE_CLIENT_ID / APPLE_BUNDLE_ID are set) ----------
+// App Store guideline 4.8: offering Google sign-in means Sign in with
+// Apple must be offered too. The web button uses Apple's JS SDK with the
+// Services ID (APPLE_CLIENT_ID); the future app shell will get an identity
+// token from the native plugin (aud = bundle id, APPLE_BUNDLE_ID) and POST
+// it to the same endpoint. Both env vars accept comma-separated values;
+// the union is the audience allowlist. Until they are set the endpoint
+// answers 503 and /api/config reports apple:false so no broken button
+// shows. Apple accounts are separate rows keyed by the Apple `sub` —
+// never auto-merged with Google/username accounts, and never GM (isGM
+// only matches a verified Google email or GM_USER_ID).
+function appleAudiences() {
+  return [process.env.APPLE_CLIENT_ID, process.env.APPLE_BUNDLE_ID]
+    .flatMap(v => String(v || '').split(',')).map(s => s.trim()).filter(Boolean);
+}
+function appleWebClientId() {
+  const first = String(process.env.APPLE_CLIENT_ID || '').split(',')[0].trim();
+  return first || null;
+}
+const APPLE_ISS = 'https://appleid.apple.com';
+let appleKeys = { byKid: new Map(), fetchedAt: 0 };
+function appleJwksUrl() {
+  // Test seam only: a localhost override lets test/apple-auth.js serve a
+  // mock JWKS. Any non-localhost value is ignored, so production always
+  // verifies against Apple's real keys.
+  const u = String(process.env.APPLE_JWKS_URL || '');
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(u) ? u : APPLE_ISS + '/auth/keys';
+}
+async function appleKeyFor(kid) {
+  const fresh = Date.now() - appleKeys.fetchedAt < 3600 * 1000;
+  if (fresh && appleKeys.byKid.has(kid)) return appleKeys.byKid.get(kid);
+  if (fresh && Date.now() - appleKeys.fetchedAt < 60 * 1000) return null; // unknown kid: refetch at most once a minute
+  const res = await fetch(appleJwksUrl());
+  if (!res.ok) throw new Error('jwks fetch failed');
+  const jwks = await res.json();
+  const byKid = new Map();
+  for (const jwk of (jwks && jwks.keys) || []) {
+    if (!jwk || !jwk.kid || jwk.kty !== 'RSA') continue;
+    try { byKid.set(jwk.kid, crypto.createPublicKey({ key: jwk, format: 'jwk' })); } catch (e) { /* skip unusable key */ }
+  }
+  appleKeys = { byKid, fetchedAt: Date.now() };
+  return byKid.get(kid) || null;
+}
+const b64urlJson = (s) => JSON.parse(Buffer.from(String(s), 'base64url').toString('utf8'));
+// Verify an Apple identity token (RS256 JWT). Throws on any problem; the
+// caller answers a generic 401 so no detail leaks.
+async function verifyAppleToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) throw new Error('bad token');
+  const header = b64urlJson(parts[0]);
+  if (!header || header.alg !== 'RS256' || !header.kid) throw new Error('bad header');
+  const key = await appleKeyFor(String(header.kid));
+  if (!key) throw new Error('unknown kid');
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), key, Buffer.from(parts[2], 'base64url'));
+  if (!ok) throw new Error('bad signature');
+  const claims = b64urlJson(parts[1]);
+  if (!claims || claims.iss !== APPLE_ISS) throw new Error('bad iss');
+  const auds = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!auds.some(a => appleAudiences().includes(a))) throw new Error('bad aud');
+  if (!claims.sub || !(Number(claims.exp) > Math.floor(Date.now() / 1000) - 60)) throw new Error('expired');
+  return claims;
+}
+// Find-or-create the Apple account, mirroring the Google callback's
+// economy rules: a returning user gets the one-time backfill check, a
+// brand-new account starts at 2500 coins / 100 diamonds and receives the
+// +2000 registration bonus exactly once.
+async function appleSignIn(identityToken, name, emailHint) {
+  const claims = await verifyAppleToken(identityToken);
+  let u = await db.getUserByApple(claims.sub);
+  if (u) { await db.backfillRegistrationBonus(u.id); return u; }
+  const email = String(claims.email || emailHint || '').trim().slice(0, 120);
+  u = await db.createGuest({ guestKey: 'a:' + claims.sub, name: cleanName(name) });
+  u = await db.linkApple(u.id, claims.sub, email.includes('@') ? email : null);
+  await db.grantRegistrationBonus(u.id);
+  return u;
+}
+app.post('/api/auth/apple', async (req, res) => {
+  if (!appleAudiences().length) return res.status(503).json({ error: 'Apple 登入尚未設定' });
+  try {
+    const body = req.body || {};
+    const u = await appleSignIn(body.identityToken || body.id_token, body.name, body.email);
+    const token = await db.createSession(u.id);
+    const ready = await db.ensureSupportFrames(u);
+    res.json({ token, user: db.pubUser(ready), stats: await db.getStats(ready.id) });
+  } catch (e) { res.status(401).json({ error: 'Apple 登入失敗，請再試一次' }); }
+});
+// form_post fallback: when the JS SDK popup is unavailable (in-app
+// browsers), Apple redirects here with the identity token. This is the
+// return URL registered on the Services ID. Name/email arrive only on
+// the first authorization, in the `user` JSON field.
+app.post('/auth/apple/callback', express.urlencoded({ extended: false, limit: '64kb' }), async (req, res) => {
+  if (!appleAudiences().length) return res.redirect('/?aerr=apple');
+  try {
+    let name = '', email = '';
+    try { const extra = JSON.parse(String(req.body.user || '{}')); name = [extra.name && extra.name.firstName, extra.name && extra.name.lastName].filter(Boolean).join(' '); email = extra.email || ''; } catch (e) { /* first-auth extras are optional */ }
+    const u = await appleSignIn(req.body.id_token, name, email);
+    const token = await db.createSession(u.id);
+    res.redirect('/#aauth=' + token);
+  } catch (e) { console.error('apple oauth', e.message); res.redirect('/?aerr=apple'); }
+});
+// Domain verification file for the Apple Developer console: paste the
+// downloaded file's contents into APPLE_DOMAIN_ASSOCIATION and this
+// route serves it; unset means 404.
+app.get('/.well-known/apple-developer-domain-association.txt', (req, res) => {
+  const body = process.env.APPLE_DOMAIN_ASSOCIATION;
+  if (!body) return res.status(404).type('text/plain').send('not found');
+  res.type('text/plain').send(body);
 });
 app.get('/g/:gid', (req, res) => res.redirect('/?game=' + encodeURIComponent(req.params.gid)));
 app.get(['/r/:code', '/room/:code'], (req, res) => res.redirect('/?room=' + encodeURIComponent(req.params.code.toUpperCase())));

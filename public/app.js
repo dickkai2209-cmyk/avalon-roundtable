@@ -461,8 +461,10 @@ let seenEvent = 0;
 (function pickGoogleToken() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('gauth')) { token = h.get('gauth'); LS.setItem('cc.token', token); if (h.get('room')) history.replaceState(null, '', '/?room=' + h.get('room')); else history.replaceState(null, '', '/'); setTimeout(() => toast('已用 Google 登入'), 800); }
+  if (h.get('aauth')) { token = h.get('aauth'); LS.setItem('cc.token', token); history.replaceState(null, '', '/'); setTimeout(() => toast('已用 Apple 登入'), 800); }
   const q = new URLSearchParams(location.search);
   if (q.get('gerr')) { setTimeout(() => toast(q.get('gerr') === 'notconfigured' ? 'Google 登入尚未設定' : 'Google 登入未完成，請再試'), 800); history.replaceState(null, '', '/'); }
+  if (q.get('aerr')) { setTimeout(() => toast('Apple 登入未完成，請再試'), 800); history.replaceState(null, '', '/'); }
 })();
 let pendingGame = (location.pathname.match(/^\/g\/([\w-]{8,})/) || [])[1] || new URLSearchParams(location.search).get('game');
 if (pendingGame) history.replaceState(null, '', '/');
@@ -1717,8 +1719,11 @@ function authDialog(mode) {
     <button class="btn ghost" id="sw">${mode==='login'?'沒有帳號？改為註冊':'已有帳號？改為登入'}</button>
     <div class="or"><span>或</span></div>
     <button class="btn gbtn" id="gg"><svg viewBox="0 0 48 48" width="18" height="18"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg> 使用 Google 登入</button>
-    <div class="tiny muted center" style="margin-top:6px">用 Google 登入會綁定你目前的訪客資料（戰績、頭像會保留）</div>`, (el) => {
+    <div class="tiny muted center" style="margin-top:6px">用 Google 登入會綁定你目前的訪客資料（戰績、頭像會保留）</div>
+    <div id="appleWrap" class="hidden" style="margin-top:10px;text-align:center"><div id="appleid-signin" data-color="black" data-border="true" data-type="sign-in" data-border-radius="12" data-height="44"></div>
+    <div class="tiny muted center" style="margin-top:6px">用 Apple 登入會建立獨立帳號，唔會同訪客或 Google 資料合併</div></div>`, (el) => {
     $('#gg', el).onclick = () => googleLogin();
+    initAppleButton(el);
     $('#ok', el).onclick = async () => {
       try {
         await ensureSession();
@@ -1739,6 +1744,53 @@ async function googleLogin() {
     const r = await api('/api/auth/google/start', { method: 'POST', body: JSON.stringify({ room: S && S.code || '' }) });
     if (r.url) location.href = r.url;
   } catch (e) { toast(e.message || 'Google 登入失敗'); }
+}
+// Sign in with Apple (web): the button is rendered by Apple's official
+// JS SDK and only appears when the server reports a configured Services
+// ID via /api/config — unconfigured servers show no Apple button at all.
+// Popup flow posts the identity token to /api/auth/apple; if the popup
+// is unavailable Apple falls back to the /auth/apple/callback redirect.
+let appleSdkPromise = null, appleListenersOn = false;
+function loadAppleSdk() {
+  if (window.AppleID) return Promise.resolve();
+  if (!appleSdkPromise) appleSdkPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js';
+    s.onload = resolve; s.onerror = reject;
+    document.head.appendChild(s);
+  });
+  return appleSdkPromise;
+}
+async function initAppleButton(el) {
+  try {
+    const cfg = await fetch('/api/config').then(r => r.json()).catch(() => ({}));
+    if (!cfg.apple || !cfg.appleClientId) return;
+    await loadAppleSdk();
+    const wrap = $('#appleWrap', el), btn = $('#appleid-signin', el);
+    if (!wrap || !btn || !window.AppleID) return;
+    btn.dataset.width = String(Math.max(200, Math.min(375, (wrap.clientWidth || 320))));
+    AppleID.auth.init({ clientId: cfg.appleClientId, scope: 'name email', redirectURI: location.origin + '/auth/apple/callback', usePopup: true });
+    if (AppleID.auth.renderButton) AppleID.auth.renderButton();
+    wrap.classList.remove('hidden');
+    if (!appleListenersOn) {
+      appleListenersOn = true;
+      document.addEventListener('AppleIDSignInOnSuccess', async (e) => {
+        try {
+          const auth = (e.detail && e.detail.authorization) || {};
+          const extra = (e.detail && e.detail.user) || {};
+          const name = [extra.name && extra.name.firstName, extra.name && extra.name.lastName].filter(Boolean).join(' ');
+          const r = await api('/api/auth/apple', { method: 'POST', body: JSON.stringify({ identityToken: auth.id_token, name, email: extra.email || '' }) });
+          token = r.token; LS.setItem('cc.token', token); applyUser(r.user, r.stats);
+          socket.emit('hello', { token, ...authIdentity(), ...helloProfile() }, () => {});
+          closeModal(); render(); toast('已用 Apple 登入');
+        } catch (err) { toast(err.message || 'Apple 登入失敗'); }
+      });
+      document.addEventListener('AppleIDSignInOnFailure', (e) => {
+        const err = e.detail && e.detail.error;
+        if (err && err !== 'popup_closed_by_user') toast('Apple 登入未完成，請再試');
+      });
+    }
+  } catch (e) { /* Apple button is optional chrome; never break the dialog */ }
 }
 async function doLogout() { try { await api('/api/auth/logout', { method:'POST' }); } catch(e){} token=''; LS.removeItem('cc.token'); account=null; await ensureSession(); socket.emit('hello', { token, ...authIdentity(), ...helloProfile() }, ()=>{}); render(); toast('已登出，現為訪客'); }
 
@@ -2696,14 +2748,14 @@ function currencyPills(plus) {
 function homeHtml() {
   const inRoom = (S && S.code) || (heldRoom && heldRoom.code);
   const vc = account ? account.vetoCards : null;
-  const signed = account && (account.username || account.google);
+  const signed = account && (account.username || account.google || account.apple);
   return `<div class="card prof-head">
     <div class="prof-row">
     <div class="row home-id" data-a="profile" style="cursor:pointer;flex:1;min-width:0"><span class="home-av">${av(profile, 64)}${homePetBadge()}</span>
       <div class="grow"><div class="name">${profile.name ? esc(profile.name) : '未設定暱稱'}${isGM() ? '<span class="gmb" title="Game Master">GM</span>' : ''}${hasBenefit('badge') ? '<span class="supb">支持者</span>' : ''}</div>${account ? `<div class="muted small">${myStats.played || 0} 場 · 勝率 ${pct(myStats.won, myStats.played)}%</div>` : '<div class="skel" style="width:110px"></div>'}${vc != null ? `<div class="vchip" data-a="vetoinfo"><img src="/img/veto_t.webp" alt="" width="18" height="24">迴避卡 <b>${vetoAmt(vc)}</b>${isGM()?'':'/30'}</div>` : ''}</div></div>
     <div class="prof-actions"><button type="button" class="btn sm ghost pa" data-a="profile">✎ 編輯檔案</button><button type="button" class="btn sm ghost pa" data-a="ptab" data-t="pendant">🎀 頭像掛件</button></div>
     </div>
-    ${signed ? `<div class="acct"><div class="row between acct-row"><div class="acct-status">已登入${account.google ? '<span class="badge">Google</span>' : ''}</div><button type="button" class="btn sm dark acct-out" data-a="logout">登出</button></div></div>` : ''}
+    ${signed ? `<div class="acct"><div class="row between acct-row"><div class="acct-status">已登入${account.google ? '<span class="badge">Google</span>' : account.apple ? '<span class="badge">Apple</span>' : ''}</div><button type="button" class="btn sm dark acct-out" data-a="logout">登出</button></div></div>` : ''}
   </div>
   ${inRoom ? resumeCard() : ''}
   ${inRoom ? '' : `<div class="bigcards">
@@ -3518,7 +3570,7 @@ function openDeleteAccount() {
   if (isGM()) {
     return openModal(`<h2>刪除帳號</h2><p class="small">GM 帳號係遊戲管理員帳號，唔可以喺呢度刪除。刪咗會鎖死管理功能。如需處理，請聯絡管理員。</p><button class="btn" id="ok">知道了</button>`, el => { $('#ok', el).onclick = closeModal; });
   }
-  const guest = !(account && (account.username || account.google));
+  const guest = !(account && (account.username || account.google || account.apple));
   if (guest) return openGuestClear();
   if (S && S.game && S.game.phase !== 'end') {
     return openModal(`<h2>刪除帳號</h2><p class="small">而家對局進行中，請等本局結束後再刪除帳號。</p><button class="btn" id="ok">知道了</button>`, el => { $('#ok', el).onclick = closeModal; });
@@ -5444,7 +5496,7 @@ document.addEventListener('click', async (e) => {
       // right after load would otherwise see no GM rows at all. After the
       // first restore ensureSession is memoised and returns immediately.
       try { await ensureSession(); } catch (e) {}
-      const guest = !(account && (account.username || account.google));
+      const guest = !(account && (account.username || account.google || account.apple));
       const auth = guest ? '<div class="item" data-a="login"><span class="ic">🔑</span><span class="grow">登入</span><span class="chev">›</span></div><div class="item" data-a="register"><span class="ic">✎</span><span class="grow">註冊帳號</span><span class="chev">›</span></div>' : '';
       // GM-only: view every room's completed-game history, and the GM console
       // (free pulls, GM tools). Non-GM never sees these rows.

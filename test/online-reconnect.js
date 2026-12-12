@@ -226,7 +226,7 @@ async function waitSelect(host) {
   assert(appSrc.includes('recon-pill'), 'reconnecting pill class is used');
   assert(appSrc.includes('s.reconnecting'), 'seat render reads the reconnecting flag');
   assert(cssSrc.includes('.recon-pill'), 'reconnecting pill is styled');
-  assert(indexSrc.includes('app.js?v=145'), 'index.html loads app.js v141');
+  assert(indexSrc.includes('app.js?v=146'), 'index.html loads app.js v141');
   assert(indexSrc.includes('style.css?v=123'), 'index.html loads style.css v123');
 
   console.log('online-reconnect tests passed');

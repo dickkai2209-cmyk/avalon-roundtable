@@ -9,7 +9,7 @@ const JSON_FILE = path.join(DATA_DIR, 'db.json');
 const PHOTO_DIR = path.join(DATA_DIR, 'photos');
 const BCRYPT_ROUNDS = 10;
 // never pull the photo BYTEA on ordinary user lookups (it is served separately via /api/avatar)
-const UCOLS = 'id,username,username_norm,password_hash,guest_key,pub_id,name,avatar,bg,fx,pendant,skins,created_at,updated_at,veto_cards,google_sub,email,support_benefits,support_frames,economy,(photo IS NOT NULL) AS has_photo';
+const UCOLS = 'id,username,username_norm,password_hash,guest_key,pub_id,name,avatar,bg,fx,pendant,skins,created_at,updated_at,veto_cards,google_sub,apple_sub,email,support_benefits,support_frames,economy,(photo IS NOT NULL) AS has_photo';
 const UCOLS_U = UCOLS.split(',').map(c => c.startsWith('(') ? '(u.photo IS NOT NULL) AS has_photo' : 'u.' + c).join(',');
 
 let mode = 'json';
@@ -80,6 +80,7 @@ async function init() {
         ALTER TABLE users ADD COLUMN IF NOT EXISTS pub_id TEXT UNIQUE;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS veto_cards INT NOT NULL DEFAULT 1;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT UNIQUE;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS apple_sub TEXT UNIQUE;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS support_benefits JSONB NOT NULL DEFAULT '[]';
         ALTER TABLE users ADD COLUMN IF NOT EXISTS support_frames JSONB;
@@ -168,8 +169,8 @@ function pubUser(u) {
   if (!u) return null;
   return {
     gm: isGM(u),
-    id: u.id, username: u.username || null, guest: !u.username && !u.google_sub,
-    google: !!u.google_sub, email: u.email || null,
+    id: u.id, username: u.username || null, guest: !u.username && !u.google_sub && !u.apple_sub,
+    google: !!u.google_sub, apple: !!u.apple_sub, email: u.email || null,
     vetoCards: u.veto_cards == null ? 1 : u.veto_cards,
     name: u.name, avatar: u.avatar, bg: u.bg, fx: u.fx, pendant: u.pendant,
     benefits: support.normalizeBenefits(u.support_benefits),
@@ -563,7 +564,7 @@ async function grantRegistrationBonus(id) {
 async function backfillRegistrationBonus(id) {
   return withEconomy(id, async () => {
     const u = await getUser(id);
-    if (!u || (!u.username && !u.google_sub)) return false;
+    if (!u || (!u.username && !u.google_sub && !u.apple_sub)) return false;
     const econ = await getEconomy(id);
     const r = require('./companions').grantRegistrationBonus(econ);
     if (r.granted) await saveEconomy(id, r.state);
@@ -625,6 +626,20 @@ async function getUserByGoogle(sub) {
 async function linkGoogle(id, sub, email) {
   if (mode === 'pg') await pool.query('UPDATE users SET google_sub=$2, email=COALESCE($3,email), updated_at=now() WHERE id=$1', [id, sub, email || null]);
   else { const u = mem.users.find(x => x.id === id); if (u) { u.google_sub = sub; if (email) u.email = email; } saveJson(); }
+  return getUser(id);
+}
+// Sign in with Apple mirrors the Google pair above. Apple accounts are
+// separate rows keyed by the Apple `sub`: they are never auto-merged with
+// a Google or username account, and isGM() only ever matches a verified
+// Google email (or GM_USER_ID), so an Apple sign-in can never grant GM
+// even when the Apple email equals GM_EMAIL.
+async function getUserByApple(sub) {
+  if (mode === 'pg') return (await pool.query(`SELECT ${UCOLS} FROM users WHERE apple_sub=$1`, [sub])).rows[0] || null;
+  return mem.users.find(u => u.apple_sub === sub) || null;
+}
+async function linkApple(id, sub, email) {
+  if (mode === 'pg') await pool.query('UPDATE users SET apple_sub=$2, email=COALESCE($3,email), updated_at=now() WHERE id=$1', [id, sub, email || null]);
+  else { const u = mem.users.find(x => x.id === id); if (u) { u.apple_sub = sub; if (email) u.email = email; } saveJson(); }
   return getUser(id);
 }
 
@@ -1139,6 +1154,6 @@ module.exports = {
   createGuest, updateUser, setPhoto, getPhoto,
   validUsername, validPassword, registerOrUpgrade, verifyLogin,
   createSession, deleteSession, saveGame, listHistory, listAllHistory, getGame, getStats, leaderboard, leaderboardView, cmpBoard,
-  getVetoCards, consumeVeto, addVeto, setVetoCards, getEconomy, saveEconomy, withEconomy, grantRegistrationBonus, backfillRegistrationBonus, getUserByGoogle, linkGoogle,
+  getVetoCards, consumeVeto, addVeto, setVetoCards, getEconomy, saveEconomy, withEconomy, grantRegistrationBonus, backfillRegistrationBonus, getUserByGoogle, linkGoogle, getUserByApple, linkApple,
   pubIdOf, deleteAccount, findUserByPub, createReport, listReports, setReportStatus, getBlocks, setBlock, removeBlock, REPORT_REASONS,
 };
